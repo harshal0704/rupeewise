@@ -1,4 +1,5 @@
 import React from 'react';
+import { safeUrl } from '@/lib/format';
 
 /**
  * Complete Markdown renderer for AI responses & course content.
@@ -21,27 +22,32 @@ const renderInline = (text: string, keyOffset = 0): React.ReactNode[] => {
         }
         if (match[2] || match[3]) {
             // **bold** or __bold__
-            parts.push(<strong key={key++} className="font-bold text-white">{match[2] || match[3]}</strong>);
+            parts.push(<strong key={key++} className="font-bold text-text-main">{match[2] || match[3]}</strong>);
         } else if (match[4]) {
             // ~~strikethrough~~
-            parts.push(<del key={key++} className="line-through text-zinc-500">{match[4]}</del>);
+            parts.push(<del key={key++} className="line-through text-text-muted">{match[4]}</del>);
         } else if (match[5] || match[6]) {
             // *italic* or _italic_
-            parts.push(<em key={key++} className="italic text-zinc-300">{match[5] || match[6]}</em>);
+            parts.push(<em key={key++} className="italic text-text-secondary">{match[5] || match[6]}</em>);
         } else if (match[7]) {
             // `code`
             parts.push(
-                <code key={key++} className="px-1.5 py-0.5 bg-zinc-800 text-emerald-400 rounded text-[0.85em] font-mono border border-zinc-700/60">
+                <code key={key++} className="px-1.5 py-0.5 bg-surface-3 text-success rounded text-[0.85em] font-mono border border-surface-3/60">
                     {match[7]}
                 </code>
             );
         } else if (match[8] && match[9]) {
-            // [link](url)
+            // [link](url) — only http(s) URLs are turned into anchors
+            const href = safeUrl(match[9]);
             parts.push(
-                <a key={key++} href={match[9]} target="_blank" rel="noopener noreferrer"
-                    className="text-blue-400 underline underline-offset-2 hover:text-blue-300 transition-colors">
-                    {match[8]}
-                </a>
+                href ? (
+                    <a key={key++} href={href} target="_blank" rel="noopener noreferrer nofollow"
+                        className="text-primary underline underline-offset-2 hover:opacity-80 transition-opacity">
+                        {match[8]}
+                    </a>
+                ) : (
+                    <span key={key++} className="text-text-secondary">{match[8]}</span>
+                )
             );
         }
         lastIndex = match.index + match[0].length;
@@ -89,7 +95,7 @@ const parseListItems = (lines: string[], startIndex: number, baseIndent: number,
 
         const isOrdered = /^\s*\d+[.)] /.test(line);
         items.push(
-            <li key={keyRef.k++} className="flex items-start gap-2 text-zinc-300 leading-relaxed">
+            <li key={keyRef.k++} className="flex items-start gap-2 text-text-secondary leading-relaxed">
                 <span className={`shrink-0 mt-1 ${isOrdered ? 'text-primary font-bold text-xs min-w-[1.4em]' : 'text-primary'}`}>
                     {isOrdered ? '' : '•'}
                 </span>
@@ -131,11 +137,11 @@ const MarkdownRenderer: React.FC<MarkdownRendererProps> = ({ content, className 
             elements.push(
                 <div key={key++} className="relative group my-4">
                     {lang && (
-                        <div className="absolute top-0 right-0 px-3 py-1 text-[10px] font-bold text-zinc-400 uppercase tracking-widest bg-zinc-800 rounded-bl-lg rounded-tr-xl border-l border-b border-zinc-700">
+                        <div className="absolute top-0 right-0 px-3 py-1 text-[10px] font-bold text-text-secondary uppercase tracking-widest bg-surface-3 rounded-bl-lg rounded-tr-xl border-l border-b border-surface-3">
                             {lang}
                         </div>
                     )}
-                    <pre className="bg-zinc-900/80 border border-zinc-700/60 rounded-xl p-4 overflow-x-auto text-sm font-mono text-emerald-300 leading-relaxed">
+                    <pre className="bg-surface-1/80 border border-surface-3/60 rounded-xl p-4 overflow-x-auto text-sm font-mono text-success leading-relaxed">
                         <code>{codeLines.join('\n')}</code>
                     </pre>
                 </div>
@@ -145,16 +151,16 @@ const MarkdownRenderer: React.FC<MarkdownRendererProps> = ({ content, className 
 
         // ── Headings ───────────────────────────────────────────
         if (trimmed.startsWith('#### ')) {
-            elements.push(<h4 key={key++} className="text-sm font-bold text-white mt-4 mb-1.5 tracking-tight">{renderInline(trimmed.slice(5), key)}</h4>);
+            elements.push(<h4 key={key++} className="text-sm font-bold text-text-main mt-4 mb-1.5 tracking-tight">{renderInline(trimmed.slice(5), key)}</h4>);
             i++; continue;
         }
         if (trimmed.startsWith('### ')) {
-            elements.push(<h3 key={key++} className="text-base font-bold text-white mt-5 mb-2 tracking-tight">{renderInline(trimmed.slice(4), key)}</h3>);
+            elements.push(<h3 key={key++} className="text-base font-bold text-text-main mt-5 mb-2 tracking-tight">{renderInline(trimmed.slice(4), key)}</h3>);
             i++; continue;
         }
         if (trimmed.startsWith('## ')) {
             elements.push(
-                <h2 key={key++} className="text-xl font-black text-white mt-6 mb-3 pb-2 border-b border-zinc-800 tracking-tight">
+                <h2 key={key++} className="text-xl font-black text-text-main mt-6 mb-3 pb-2 border-b border-surface-3 tracking-tight">
                     {renderInline(trimmed.slice(3), key)}
                 </h2>
             );
@@ -162,7 +168,7 @@ const MarkdownRenderer: React.FC<MarkdownRendererProps> = ({ content, className 
         }
         if (trimmed.startsWith('# ')) {
             elements.push(
-                <h1 key={key++} className="text-2xl font-black text-white mt-6 mb-4 pb-3 border-b border-primary/30 tracking-tight">
+                <h1 key={key++} className="text-2xl font-black text-text-main mt-6 mb-4 pb-3 border-b border-primary/30 tracking-tight">
                     {renderInline(trimmed.slice(2), key)}
                 </h1>
             );
@@ -179,7 +185,7 @@ const MarkdownRenderer: React.FC<MarkdownRendererProps> = ({ content, className 
             elements.push(
                 <blockquote key={key++} className="my-3 pl-4 border-l-4 border-primary/60 bg-primary/5 py-2 pr-3 rounded-r-lg">
                     {quoteLines.map((ql, qi) => (
-                        <p key={qi} className="text-zinc-300 italic text-sm leading-relaxed">{renderInline(ql, key + qi)}</p>
+                        <p key={qi} className="text-text-secondary italic text-sm leading-relaxed">{renderInline(ql, key + qi)}</p>
                     ))}
                 </blockquote>
             );
@@ -198,12 +204,12 @@ const MarkdownRenderer: React.FC<MarkdownRendererProps> = ({ content, className 
             }
             if (tableRows.length > 0) {
                 elements.push(
-                    <div key={key++} className="overflow-x-auto my-4 rounded-xl border border-zinc-700/60">
+                    <div key={key++} className="overflow-x-auto my-4 rounded-xl border border-surface-3/60">
                         <table className="w-full text-sm">
                             <thead>
-                                <tr className="bg-zinc-800/80 border-b border-zinc-700">
+                                <tr className="bg-surface-2/80 border-b border-surface-3">
                                     {tableRows[0].map((cell, ci) => (
-                                        <th key={ci} className="px-4 py-3 text-left text-zinc-200 font-bold text-xs uppercase tracking-wider">
+                                        <th key={ci} className="px-4 py-3 text-left text-text-main font-bold text-xs uppercase tracking-wider">
                                             {renderInline(cell, key + ci)}
                                         </th>
                                     ))}
@@ -211,9 +217,9 @@ const MarkdownRenderer: React.FC<MarkdownRendererProps> = ({ content, className 
                             </thead>
                             <tbody>
                                 {tableRows.slice(1).map((row, ri) => (
-                                    <tr key={ri} className="border-b border-zinc-800/50 hover:bg-zinc-800/20 transition-colors">
+                                    <tr key={ri} className="border-b border-surface-3/50 hover:bg-surface-3/20 transition-colors">
                                         {row.map((cell, ci) => (
-                                            <td key={ci} className="px-4 py-3 text-zinc-300">
+                                            <td key={ci} className="px-4 py-3 text-text-secondary">
                                                 {renderInline(cell, key + ri * 10 + ci)}
                                             </td>
                                         ))}
@@ -245,7 +251,7 @@ const MarkdownRenderer: React.FC<MarkdownRendererProps> = ({ content, className 
                     }
                 }
                 listItems.push(
-                    <li key={keyRef.k++} className="flex items-start gap-2.5 text-zinc-300 leading-relaxed">
+                    <li key={keyRef.k++} className="flex items-start gap-2.5 text-text-secondary leading-relaxed">
                         <span className="text-primary mt-[0.3em] shrink-0 text-base">•</span>
                         <span className="flex-1">{renderInline(itemText, keyRef.k)}{nested}</span>
                     </li>
@@ -264,7 +270,7 @@ const MarkdownRenderer: React.FC<MarkdownRendererProps> = ({ content, className 
             while (i < lines.length && /^\s*\d+[.)]\s/.test(lines[i])) {
                 const itemText = lines[i].replace(/^\s*\d+[.)]\s/, '');
                 listItems.push(
-                    <li key={key++} className="flex items-start gap-2.5 text-zinc-300 leading-relaxed">
+                    <li key={key++} className="flex items-start gap-2.5 text-text-secondary leading-relaxed">
                         <span className="text-primary font-bold shrink-0 min-w-[1.6em] text-sm mt-[0.15em]">{num}.</span>
                         <span className="flex-1">{renderInline(itemText, key)}</span>
                     </li>
@@ -278,7 +284,7 @@ const MarkdownRenderer: React.FC<MarkdownRendererProps> = ({ content, className 
 
         // ── Horizontal Rule ────────────────────────────────────
         if (/^[-*_]{3,}$/.test(trimmed)) {
-            elements.push(<hr key={key++} className="border-zinc-700/60 my-5" />);
+            elements.push(<hr key={key++} className="border-surface-3/60 my-5" />);
             i++; continue;
         }
 
@@ -289,7 +295,7 @@ const MarkdownRenderer: React.FC<MarkdownRendererProps> = ({ content, className 
 
         // ── Paragraph ──────────────────────────────────────────
         elements.push(
-            <p key={key++} className="text-zinc-300 leading-relaxed my-2">
+            <p key={key++} className="text-text-secondary leading-relaxed my-2">
                 {renderInline(line, key)}
             </p>
         );
