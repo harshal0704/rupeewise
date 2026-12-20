@@ -1,0 +1,107 @@
+import { createRemoteJWKSet, jwtVerify, type JWTVerifyGetKey } from 'jose';
+import { getHeader, HttpError, type ApiRequest } from './http';
+
+export type AuthRequest = ApiRequest;
+
+export interface AuthUser {
+  userId: string;
+  email?: string;
+}
+
+export interface AuthOptions {
+  /** Injected JWKS resolver or local key set (tests / custom deployments). */
+  jwks?: JWTVerifyGetKey;
+  /** Override JWKS endpoint instead of deriving from NEON_AUTH_URL. */
+  jwksUrl?: string | URL;
+  /** Expected JWT issuer; defaults to NEON_AUTH_ISSUER or NEON_AUTH_URL. */
+  issuer?: string;
+  clockToleranceSec?: number;
+}
+
+const remoteJwksCache = new Map<string, JWTVerifyGetKey>();
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function normalizeIssuer(value: string): string {
+  return value.trim().replace(/\/+$/, '');
+}
+
+export function extractBearerToken(req: AuthRequest): string | null {
+  const raw = getHeader(req, 'authorization');
+  if (!raw) return null;
+  const match = /^Bearer\s+(.+)$/i.exec(raw.trim());
+  const token = match?.[1]?.trim();
+  return token ? token : null;
+}
+
+function resolveJwks(options?: AuthOptions): JWTVerifyGetKey {
+  if (options?.jwks) return options.jwks;
+
+  const envUrl = process.env.NEON_AUTH_URL?.trim();
+  const url = options?.jwksUrl
+    ? String(options.jwksUrl)
+    : envUrl
+      ? `${envUrl.replace(/\/+$/, '')}/.well-known/jwks.json`
+      : '';
+  if (!url) {
+    throw new HttpError(500, 'Authentication is not configured', 'AUTH_NOT_CONFIGURED');
+  }
+
+  let cached = remoteJwksCache.get(url);
+  if (!cached) {
+    cached = createRemoteJWKSet(new URL(url));
+    remoteJwksCache.set(url, cached);
+  }
+  return cached;
+}
+
+function resolveIssuer(options?: AuthOptions): string {
+  const issuer = options?.issuer ?? process.env.NEON_AUTH_ISSUER ?? process.env.NEON_AUTH_URL;
+  if (!issuer || !issuer.trim()) {
+    throw new HttpError(500, 'Authentication is not configured', 'AUTH_NOT_CONFIGURED');
+  }
+  return normalizeIssuer(issuer);
+}
+
+/**
+ * Verify a Neon Auth EdDSA (Ed25519) JWT from the Authorization: Bearer header.
+ * Returns null for missing/invalid tokens; throws HttpError(500) if the server
+ * has no JWKS/issuer configuration (fails closed rather than trusting tokens).
+ */
+export async function verifyAuth(
+  req: AuthRequest,
+  options?: AuthOptions
+): Promise<AuthUser | null> {
+  const token = extractBearerToken(req);
+  if (!token) return null;
+
+  const key = resolveJwks(options);
+  const expectedIssuer = resolveIssuer(options);
+
+  try {
+    const { payload } = await jwtVerify(token, key, {
+      algorithms: ['EdDSA'],
+      clockTolerance: options?.clockToleranceSec ?? 5,
+    });
+
+    if (typeof payload.exp !== 'number') return null;
+    if (typeof payload.iss !== 'string') return null;
+    if (normalizeIssuer(payload.iss) !== expectedIssuer) return null;
+    if (typeof payload.sub !== 'string' || !UUID_RE.test(payload.sub)) return null;
+
+    const email = typeof payload.email === 'string' && payload.email ? payload.email : undefined;
+    return email ? { userId: payload.sub, email } : { userId: payload.sub };
+  } catch {
+    return null;
+  }
+}
+
+export async function requireAuth(
+  req: AuthRequest,
+  options?: AuthOptions
+): Promise<AuthUser> {
+  const user = await verifyAuth(req, options);
+  if (!user) {
+    throw new HttpError(401, 'Authentication required', 'UNAUTHORIZED');
+  }
+  return user;
+}
