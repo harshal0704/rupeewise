@@ -1,4 +1,5 @@
 import { getDb } from './db';
+import { HttpError, type ApiRequest, type ApiResponse } from './http';
 
 export interface RateLimitInput {
   userId: string;
@@ -78,4 +79,88 @@ export async function checkRateLimit(input: RateLimitInput): Promise<RateLimitRe
     remaining: Math.max(0, limit - used),
     resetAt: count === 0 ? fallbackResetAt : resetAt,
   };
+}
+
+interface PublicWindow {
+  count: number;
+  resetAt: number;
+}
+
+const publicWindows = new Map<string, PublicWindow>();
+
+export function getClientIp(req: { headers?: unknown }): string {
+  const headers = req.headers;
+  let forwarded: string | undefined;
+  if (headers && typeof headers === 'object') {
+    const h = headers as Record<string, unknown> & { get?: (name: string) => string | null };
+    if (typeof h.get === 'function') {
+      forwarded = h.get('x-forwarded-for') ?? h.get('x-real-ip') ?? undefined;
+    } else {
+      const raw = h['x-forwarded-for'] ?? h['X-Forwarded-For'] ?? h['x-real-ip'] ?? h['X-Real-IP'];
+      if (Array.isArray(raw)) forwarded = typeof raw[0] === 'string' ? raw[0] : undefined;
+      else if (typeof raw === 'string') forwarded = raw;
+    }
+  }
+  const first = forwarded?.split(',')[0]?.trim();
+  return first || 'unknown';
+}
+
+/**
+ * Best-effort in-memory IP rate limit for public read endpoints. Protects
+ * upstream providers per warm serverless instance; CDN caching sits in front.
+ */
+export function checkPublicRateLimit(
+  req: { headers?: unknown },
+  bucket: string,
+  limit = 120,
+  windowSeconds = 60
+): { allowed: boolean; remaining: number; resetAt: Date } {
+  const key = `${bucket}:${getClientIp(req)}`;
+  const now = Date.now();
+  const windowMs = Math.max(1, windowSeconds) * 1000;
+
+  // Opportunistically prune expired windows so the map cannot grow unbounded.
+  if (publicWindows.size > 5000) {
+    for (const [k, w] of publicWindows) {
+      if (w.resetAt <= now) publicWindows.delete(k);
+    }
+  }
+
+  let entry = publicWindows.get(key);
+  if (!entry || entry.resetAt <= now) {
+    entry = { count: 0, resetAt: now + windowMs };
+    publicWindows.set(key, entry);
+  }
+  if (entry.count >= limit) {
+    return { allowed: false, remaining: 0, resetAt: new Date(entry.resetAt) };
+  }
+  entry.count += 1;
+  return {
+    allowed: true,
+    remaining: Math.max(0, limit - entry.count),
+    resetAt: new Date(entry.resetAt),
+  };
+}
+
+/** Test helper to clear in-memory public rate limit windows. */
+export function resetPublicRateLimitsForTests(): void {
+  publicWindows.clear();
+}
+
+/** Throw a 429 HttpError (with Retry-After header) when a public IP exceeds its window. */
+export function enforcePublicRateLimit(
+  req: ApiRequest,
+  res: ApiResponse,
+  bucket: string,
+  limit = 120,
+  windowSeconds = 60
+): void {
+  const result = checkPublicRateLimit(req, bucket, limit, windowSeconds);
+  if (result.allowed) return;
+  const retryAfterSec = Math.max(
+    1,
+    Math.ceil((result.resetAt.getTime() - Date.now()) / 1000)
+  );
+  res.setHeader('Retry-After', String(retryAfterSec));
+  throw new HttpError(429, 'Too many requests', 'RATE_LIMITED', { retryAfterSec });
 }

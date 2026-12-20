@@ -28,6 +28,7 @@ export async function getCached<T = unknown>(
   opts: GetCachedOptions = {}
 ): Promise<CacheEntry<T> | null> {
   const allowStale = opts.allowStale ?? true;
+  if (!process.env.DATABASE_URL?.trim()) return null;
   try {
     const sql = getDb();
     const rows = (await sql`
@@ -81,6 +82,7 @@ export async function setCached(
   ttlSeconds: number,
   source: string | null = null
 ): Promise<boolean> {
+  if (!process.env.DATABASE_URL?.trim()) return false;
   try {
     const sql = getDb();
     const ttl = Math.max(1, Math.floor(Number.isFinite(ttlSeconds) ? ttlSeconds : 60));

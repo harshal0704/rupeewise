@@ -23,6 +23,7 @@ export type ApiResponse = VercelLikeResponse;
 
 const MAX_BODY_BYTES = 4_500_000;
 const RESPONSE_SENT = Symbol('rupeewise.responseSent');
+const CACHE_CONTROL = Symbol('rupeewise.cacheControl');
 
 const DEFAULT_ALLOWED_ORIGINS = [
   'https://localhost',
@@ -74,9 +75,55 @@ export function sendJson(res: ApiResponse, status: number, body: unknown): void 
   if (isResponseSent(res)) return;
   res.statusCode = status;
   res.setHeader('Content-Type', 'application/json; charset=utf-8');
-  res.setHeader('Cache-Control', 'no-store');
+  const preset = (res as unknown as Record<PropertyKey, unknown>)[CACHE_CONTROL];
+  const cacheControl = typeof preset === 'string' ? preset : 'no-store';
+  res.setHeader('Cache-Control', cacheControl);
   res.end(body === undefined ? '' : JSON.stringify(body));
   (res as unknown as Record<PropertyKey, unknown>)[RESPONSE_SENT] = true;
+}
+
+/** Set a Cache-Control policy that sendJson preserves (e.g. public CDN caching). */
+export function setCacheControl(res: ApiResponse, value: string): void {
+  res.setHeader('Cache-Control', value);
+  (res as unknown as Record<PropertyKey, unknown>)[CACHE_CONTROL] = value;
+}
+
+/** Public CDN cache headers for unauthenticated market/MF/news endpoints. */
+export function setPublicCache(
+  res: ApiResponse,
+  maxAgeSeconds: number,
+  staleWhileRevalidateSeconds = maxAgeSeconds * 4
+): void {
+  const maxAge = Math.max(0, Math.floor(maxAgeSeconds));
+  const swr = Math.max(0, Math.floor(staleWhileRevalidateSeconds));
+  setCacheControl(res, `public, s-maxage=${maxAge}, stale-while-revalidate=${swr}`);
+}
+
+/** Read a query parameter from a Vercel (req.query) or Fetch Request (req.url). */
+export function getQueryParam(req: ApiRequest, name: string): string | undefined {
+  const r = req as unknown as {
+    query?: Record<string, unknown>;
+    url?: string;
+  };
+  if (r.query && typeof r.query === 'object') {
+    const value = r.query[name];
+    if (Array.isArray(value)) {
+      if (typeof value[0] === 'string') return value[0];
+    } else if (typeof value === 'string') {
+      return value;
+    } else if (typeof value === 'number') {
+      return String(value);
+    }
+  }
+  if (typeof r.url === 'string') {
+    try {
+      const parsed = new URL(r.url, 'https://localhost');
+      return parsed.searchParams.get(name) ?? undefined;
+    } catch {
+      return undefined;
+    }
+  }
+  return undefined;
 }
 
 export function requireMethod(req: ApiRequest, ...allowed: string[]): string {
