@@ -1,95 +1,145 @@
 <div align="center">
-
+  <img src="./public/logo.png" alt="RupeeWise Logo" width="120" />
   <h1>RupeeWise</h1>
-  <p><strong>AI-Powered Financial Wisdom for the Modern Indian Investor</strong></p>
+  <p><strong>AI-Powered Financial Intelligence for the Modern Indian Investor</strong></p>
 
   <p>
-    <a href="#features">Features</a> •
-    <a href="#tech-stack">Tech Stack</a> •
-    <a href="#getting-started">Getting Started</a> •
-    <a href="#deployment">Deployment</a>
+    <a href="https://rupeewisesp.vercel.app"><b>Website</b></a> •
+    <a href="#-key-features">Features</a> •
+    <a href="#-tech-stack">Tech Stack</a> •
+    <a href="#-getting-started">Getting Started</a> •
+    <a href="#-connect-with-us">Social</a>
   </p>
+
+  <br />
+
+  [![Vercel Deployment](https://img.shields.io/badge/Deployed%20on-Vercel-black?style=for-the-badge&logo=vercel)](https://rupeewisesp.vercel.app)
+  [![License: MIT](https://img.shields.io/badge/License-MIT-gold?style=for-the-badge)](https://opensource.org/licenses/MIT)
+  [![GitHub Stars](https://img.shields.io/github/stars/harshal0704/rupeewise?style=for-the-badge&color=D4AF37)](https://github.com/harshal0704/rupeewise/stargazers)
+
 </div>
 
 ---
 
 ## 🚀 Overview
 
-**RupeeWise** is a next-generation personal finance platform designed specifically for the Indian market. By leveraging the power of **Google Gemini AI**, it transforms complex financial data into actionable insights. Whether it's decoding your bank statement, calculating your tax liability under the latest regimes, or simulating investment strategies, RupeeWise is your intelligent financial companion.
+**RupeeWise** is a next-generation personal finance platform engineered for the Indian market. By fusing the power of **Google Gemini AI** with a stunning **Neo-Fintech** aesthetic, it transforms complex financial data into a clear, actionable roadmap for wealth creation.
 
-Built with a stunning **Neo-Fintech** aesthetic using **Glassmorphism**, RupeeWise offers a premium, intuitive user experience that makes managing money feel effortless.
+Whether it's decoding bank statements, optimizing tax liabilities under the latest regimes, or stress-testing investment strategies, RupeeWise is your intelligent financial companion.
+
+---
+
+## 📸 Visual Showcase
+
+<div align="center">
+  <p align="center">
+    <img src="./public/dashboard.png" alt="RupeeWise Dashboard" width="85%" style="border-radius: 20px; border: 1px solid #333;" />
+    <br /><em>Modern, high-performance dashboard with real-time analytics.</em>
+  </p>
+  
+  <table width="100%">
+    <tr>
+      <td width="50%" align="center">
+        <img src="./public/coach.png" alt="AI Coach" width="95%" style="border-radius: 15px;" />
+        <br /><b>AI Wealth Coach</b>
+      </td>
+      <td width="50%" align="center">
+        <img src="./public/wealth_pulse.png" alt="Market Pulse" width="95%" style="border-radius: 15px;" />
+        <br /><b>Market Pulse Tracking</b>
+      </td>
+    </tr>
+  </table>
+</div>
+
+---
 
 ## ✨ Key Features
 
-- **🧠 AI Transaction Categorization**: Automatically categorizes your UPI and bank transactions into meaningful groups (Food, Travel, Utilities, etc.) using Gemini AI.
-- **📄 Smart Statement Parsing**: Upload your bank statement (PDF/Image), and let our AI extract and organize your transaction history instantly.
-- **🤖 Personal Financial Advisor**: A chat interface tailored to Indian finance—ask about Mutual Funds, SIPs, Income Tax, or general savings advice.
-- **⚖️ Tax Regime Simplifier**: Compare your tax liability under the **Old vs. New Regime** with detailed explanations and breakdowns.
-- **🔮 Life Scenario Simulator**: Run "What If" scenarios (buying a car, saving for a home) to see how they impact your financial future.
-- **📈 Market Hub**: Get real-time status of **Nifty 50** & **Sensex**, screen stocks based on custom criteria, and visualize historical performance.
-- **💹 Investment Simulator**: Visualize how your money grows with different strategies (SIP, Lumpsum, Buy-on-Dip) over time.
-- **🎨 Modern UI/UX**: A sleek, dark-themed interface featuring smooth animations, gradients, and glassmorphism elements.
+- **🧠 AI Transaction Intelligence**: Automatically categorize UPI and bank transactions using Gemini AI.
+- **📄 Smart Statement Parsing**: Upload bank statements (PDF/Image) for instant extraction and organization.
+- **🤖 AI Financial Coach**: Tailored advice for Mutual Funds, SIPs, and Tax Planning via a sleek chat interface.
+- **⚖️ Tax Regime Advisor**: Dynamic comparison between Old vs. New Tax Regimes with personalized saving tips.
+- **📈 Market Hub Central**: Real-time Nifty 50 & Sensex monitoring with advanced stock screening.
+- **🔮 Simulation Sandbox**: Run "What If" scenarios for life goals (home, retirement, car) to see future impacts.
+- **💹 Investment Strategist**: Visualize growth with SIP, Lumpsum, and Buy-on-Dip simulations.
+- **🎨 Elite UI/UX**: Dark-themed experience featuring **Glassmorphism**, smooth animations, and premium gradients.
+
+---
 
 ## 🛠️ Tech Stack
 
-- **Frontend**: [React](https://react.dev/) + [Vite](https://vitejs.dev/) - Blazing fast build and performance.
-- **Styling**: Vanilla CSS (Modern CSS Variables, Flexbox/Grid, Glassmorphism).
-- **AI Integration**: [Google Gemini AI](https://deepmind.google/technologies/gemini/) - Powering all intelligence features.
-- **Backend & Auth**: [Supabase](https://supabase.com/) - Secure authentication and real-time database.
-- **Charts**: [Recharts](https://recharts.org/) - Beautiful, responsive data visualization.
-- **Icons**: [Lucide React](https://lucide.dev/) - Clean and consistent iconography.
+| Category         | Technologies                                  |
+| :--------------- | :-------------------------------------------- |
+| **Frontend**     | React 19, Vite, Framer Motion                 |
+| **Logic**        | TypeScript, Lucide React, Date-fns            |
+| **Intelligence** | Google Gemini AI (Flash 2.0)                  |
+| **Database**     | Supabase (PostgreSQL), Realtime               |
+| **Styling**      | Vanilla CSS (Modern Variables), Glassmorphism |
+| **Charts**       | Recharts, TradingView Widgets                 |
+
+---
 
 ## ⚡ Getting Started
 
 ### Prerequisites
-- **Node.js** (v18 or higher recommended)
-- **Supabase Account**
-- **Google Gemini API Key**
 
-### Installation
+- **Node.js** (v18+)
+- **Supabase Account** (Tables setup via `supabase_schema.sql`)
+- **Google AI Studio Key** (Gemini)
+- **Market Data Keys** (Finnhub, EODHD)
 
-1.  **Clone the repository**:
-    ```bash
-    git clone https://github.com/your-username/rupeewise.git
-    cd rupeewise
-    ```
+### Installation & Launch
 
-2.  **Install dependencies**:
-    ```bash
-    npm install
-    ```
+1. **Clone & Enter**:
+   ```bash
+   git clone https://github.com/harshal0704/rupeewise.git
+   cd rupeewise
+   ```
 
-3.  **Environment Setup**:
-    Create a `.env.local` file in the root directory and add your keys:
-    ```env
-    GEMINI_API_KEY=your_gemini_api_key_here
-    VITE_SUPABASE_URL=your_supabase_url
-    VITE_SUPABASE_ANON_KEY=your_supabase_anon_key
-    ```
+2. **Setup Dependencies**:
+   ```bash
+   npm install
+   ```
 
-4.  **Run Locally**:
-    ```bash
-    npm run dev
-    ```
-    Open [http://localhost:3000](http://localhost:3000) to view it in the browser.
+3. **Configure Environment**:
+   Create a `.env` file (see `SETUP.md` for full instructions):
+   ```env
+   VITE_SUPABASE_URL=...
+   VITE_SUPABASE_ANON_KEY=...
+   VITE_GEMINI_API_KEY=...
+   VITE_FINNHUB_API_KEY=...
+   VITE_EODHD_API_TOKEN=...
+   ```
 
-## 🚀 Deployment
+4. **Ignite Development**:
+   ```bash
+   npm run dev
+   ```
 
-RupeeWise is optimized for deployment on **Vercel**.
+---
 
-👉 **[Read the Full Deployment Guide](./DEPLOYMENT.md)**
+## 🌐 Connect With Us
 
-### Quick Vercel Setup:
-1.  Import project to Vercel.
-2.  Add Environment Variables (`GEMINI_API_KEY`, `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`) in Vercel.
-3.  Deploy!
+Stay updated with the latest in financial technology and investment strategies.
 
-## 🤝 Contributing
-
-Contributions are welcome! Please feel free to submit a Pull Request.
+<div align="left">
+  <a href="https://www.instagram.com/rupeewise.money/" target="_blank">
+    <img src="https://img.shields.io/badge/Instagram-E4405F?style=for-the-badge&logo=instagram&logoColor=white" alt="Instagram" />
+  </a>
+  <a href="https://www.youtube.com/@rupeewisesp" target="_blank">
+    <img src="https://img.shields.io/badge/YouTube-FF0000?style=for-the-badge&logo=youtube&logoColor=white" alt="YouTube" />
+  </a>
+  <a href="https://rupeewisesp.vercel.app" target="_blank">
+    <img src="https://img.shields.io/badge/Website-000000?style=for-the-badge&logo=google-chrome&logoColor=white" alt="Website" />
+  </a>
+  <a href="https://github.com/harshal0704/rupeewise" target="_blank">
+    <img src="https://img.shields.io/badge/GitHub-181717?style=for-the-badge&logo=github&logoColor=white" alt="GitHub" />
+  </a>
+</div>
 
 ---
 
 <div align="center">
-  <small>Built with ❤️ for India 🇮🇳</small>
+  <p>Built with ❤️ by <b>RupeeWise Team</b> 🇮🇳</p>
+  <p><em>Empowering 1.4 Billion people with Financial Intelligence.</em></p>
 </div>

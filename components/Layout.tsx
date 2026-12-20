@@ -5,7 +5,7 @@ import {
     LayoutDashboard, Smartphone, TrendingUp, FileText,
     MessageSquareText, Menu, X, LineChart, LogOut,
     Search, Bell, Settings, Activity, Briefcase, GraduationCap, Target,
-    ChevronsLeft, ChevronsRight, Home, Bot, MoreHorizontal, Sun, Moon
+    ChevronsLeft, ChevronsRight, Home, Bot, MoreHorizontal, Sun, Moon, BookOpen, Zap, BellRing
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useNotifications } from '../context/NotificationContext';
@@ -90,6 +90,9 @@ const Layout: React.FC = () => {
                 { path: '/stocks', icon: LineChart, label: 'Market Hub' },
                 { path: '/watchlist', icon: Activity, label: 'Market Pulse' },
                 { path: '/portfolio', icon: Briefcase, label: 'Portfolio' },
+                { path: '/paper-trading', icon: BookOpen, label: 'Paper Trading' },
+                { path: '/options', icon: Zap, label: 'Options Sim' },
+                { path: '/alerts', icon: BellRing, label: 'Price Alerts' },
             ]
         },
         {

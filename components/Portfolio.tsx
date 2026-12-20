@@ -8,6 +8,21 @@ import { finnhub } from '../services/finnhub';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 
+const SECTOR_MAPPING: Record<string, string> = {
+  'RELIANCE': 'Energy', 'TCS': 'IT', 'INFOSYS': 'IT', 'HDFCBANK': 'Banking',
+  'ICICIBANK': 'Banking', 'SBIN': 'Banking', 'KOTAKBANK': 'Banking', 'AXISBANK': 'Banking',
+  'LT': 'Infrastructure', 'SBILIFE': 'Insurance', 'HDFCLIFE': 'Insurance', 'TITAN': 'Consumer',
+  'SUNPHARMA': 'Pharma', 'CIPLA': 'Pharma', 'DRREDDY': 'Pharma', 'LUPIN': 'Pharma',
+  'BHARTIARTL': 'Telecom', 'AIRTEL': 'Telecom', 'ITC': 'FMCG', 'HUL': 'FMCG',
+  'NESTLE': 'FMCG', 'MARUTI': 'Automobile', 'TATAMOTORS': 'Automobile', 'M&M': 'Automobile',
+  'BAJFINANCE': 'Financial', 'BAJAJ-AUTO': 'Automobile', 'ADANIPORTS': 'Infrastructure',
+  'NTPC': 'Power', 'POWERGRID': 'Power', 'ONGC': 'Energy', 'COALINDIA': 'Energy',
+  'JSWSTEEL': 'Metals', 'TATASTEEL': 'Metals', 'HINDALCO': 'Metals', 'VEDANTA': 'Metals',
+  'ASIANPAINT': 'Chemicals', 'BERGEPAINT': 'Chemicals', 'GRASIM': 'Textile', 'ULTRACEMCO': 'Cement',
+  'ADANIENT': 'Conglomerate', 'ADANIGREEN': 'Energy', 'ADANIPOWER': 'Power',
+  'BPCL': 'Energy', 'IOC': 'Energy', 'HINDPETRO': 'Energy', 'GAIL': 'Energy',
+};
+
 const Portfolio: React.FC = () => {
     const { user } = useAuth();
     const [holdings, setHoldings] = useState<any[]>([]);
@@ -166,6 +181,36 @@ const Portfolio: React.FC = () => {
         }));
     }, [holdings]);
 
+    const sectorData = useMemo(() => {
+        const result: Record<string, number> = {};
+        holdings.filter(h => h.type === 'Stock').forEach(h => {
+            const sector = SECTOR_MAPPING[h.symbol] || 'Other';
+            result[sector] = (result[sector] || 0) + h.currentValue;
+        });
+        const sectorColors: Record<string, string> = {
+            'IT': '#6366f1', 'Banking': '#10b981', 'Energy': '#f59e0b', 'FMCG': '#ec4899',
+            'Pharma': '#14b8a6', 'Automobile': '#ef4444', 'Infrastructure': '#8b5cf6',
+            'Financial': '#f97316', 'Metals': '#64748b', 'Power': '#eab308',
+            'Consumer': '#06b6d4', 'Insurance': '#84cc16', 'Telecom': '#a855f7',
+            'Chemicals': '#0ea5e9', 'Textile': '#f43f5e', 'Cement': '#78716c',
+            'Conglomerate': '#6b7280', 'Other': '#94a3b8'
+        };
+        return Object.entries(result)
+            .sort((a, b) => b[1] - a[1])
+            .map(([name, value]) => ({
+                name,
+                value,
+                color: sectorColors[name] || '#94a3b8'
+            }));
+    }, [holdings]);
+
+    const stockStats = useMemo(() => {
+        const stocks = holdings.filter(h => h.type === 'Stock');
+        const totalValue = stocks.reduce((sum, h) => sum + h.currentValue, 0);
+        const totalCost = stocks.reduce((sum, h) => sum + h.investedValue, 0);
+        return { count: stocks.length, value: totalValue, cost: totalCost };
+    }, [holdings]);
+
     const totalCurrentValue = holdings.reduce((acc, curr) => acc + curr.currentValue, 0);
     const totalInvestedValue = holdings.reduce((acc, curr) => acc + curr.investedValue, 0);
     const totalReturn = totalCurrentValue - totalInvestedValue;
@@ -316,9 +361,115 @@ const Portfolio: React.FC = () => {
                                     </div>
                                 ))}
                             </div>
+</div>
                         </div>
                     </div>
-                </div>
+
+                    {/* Sector Allocation - Stocks Only */}
+                    {sectorData.length > 0 && (
+                        <div className="glass-panel p-8 rounded-3xl">
+                            <h3 className="text-xl font-bold text-white mb-6 flex items-center gap-2">
+                                <PieIcon size={20} className="text-primary" /> Sector Distribution
+                                <span className="text-xs text-zinc-500 font-normal ml-2">({stockStats.count} stocks)</span>
+                            </h3>
+                            <div className="grid grid-cols-1 md:grid-cols-2 gap-8 items-center">
+                                <div className="h-56 w-full">
+                                    <ResponsiveContainer width="100%" height="100%">
+                                        <PieChart>
+                                            <Pie
+                                                data={sectorData}
+                                                cx="50%"
+                                                cy="50%"
+                                                innerRadius={60}
+                                                outerRadius={90}
+                                                paddingAngle={3}
+                                                dataKey="value"
+                                                stroke="none"
+                                            >
+                                                {sectorData.map((entry, index) => (
+                                                    <Cell key={`sector-${index}`} fill={entry.color} />
+                                                ))}
+                                            </Pie>
+                                            <Tooltip
+                                                formatter={(value: number) => [`₹${value.toLocaleString()}`, 'Value']}
+                                                contentStyle={{ backgroundColor: '#0f172a', borderColor: '#334155', borderRadius: '12px', color: '#f8fafc' }}
+                                            />
+                                        </PieChart>
+                                    </ResponsiveContainer>
+                                </div>
+                                <div className="space-y-2 max-h-56 overflow-y-auto custom-scrollbar">
+                                    {sectorData.map((sector) => (
+                                        <div key={sector.name} className="flex items-center justify-between p-2 rounded-lg hover:bg-zinc-800/50 transition-colors">
+                                            <div className="flex items-center gap-2">
+                                                <div className="w-3 h-3 rounded-full" style={{ backgroundColor: sector.color }}></div>
+                                                <span className="text-zinc-300 text-sm font-medium">{sector.name}</span>
+                                            </div>
+                                            <div className="text-right">
+                                                <p className="text-white text-sm font-medium">₹{sector.value.toLocaleString()}</p>
+                                                <p className="text-xs text-zinc-500">{((sector.value / stockStats.value) * 100).toFixed(1)}%</p>
+                                            </div>
+                                        </div>
+                                    ))}
+                                </div>
+                            </div>
+                        </div>
+                    )}
+
+                    {/* Detailed Holdings Table */}
+                    <div className="glass-panel p-6 rounded-3xl lg:col-span-2">
+                        <h3 className="text-xl font-bold text-white mb-6 flex items-center gap-2">
+                            <DollarSign size={20} className="text-emerald-400" /> Detailed Holdings
+                        </h3>
+                        <div className="overflow-x-auto">
+                            <table className="w-full">
+                                <thead>
+                                    <tr className="text-xs text-zinc-500 uppercase tracking-wider border-b border-zinc-800">
+                                        <th className="text-left pb-4 px-2">Symbol</th>
+                                        <th className="text-left pb-4 px-2">Type</th>
+                                        <th className="text-right pb-4 px-2">Qty</th>
+                                        <th className="text-right pb-4 px-2">Avg Price</th>
+                                        <th className="text-right pb-4 px-2">Current</th>
+                                        <th className="text-right pb-4 px-2">Invested</th>
+                                        <th className="text-right pb-4 px-2">Value</th>
+                                        <th className="text-right pb-4 px-2">P&L</th>
+                                        <th className="text-right pb-4 px-2">Return %</th>
+                                    </tr>
+                                </thead>
+                                <tbody className="divide-y divide-zinc-800/50">
+                                    {holdings.map((h, idx) => {
+                                        const pnl = h.currentValue - h.investedValue;
+                                        const returnPct = ((h.currentValue - h.investedValue) / h.investedValue) * 100;
+                                        return (
+                                            <tr key={idx} className="hover:bg-zinc-800/30 transition-colors">
+                                                <td className="py-4 px-2">
+                                                    <div>
+                                                        <p className="font-bold text-white">{h.symbol}</p>
+                                                        <p className="text-xs text-zinc-500">{SECTOR_MAPPING[h.symbol] || 'Other'}</p>
+                                                    </div>
+                                                </td>
+                                                <td className="py-4 px-2">
+                                                    <span className="px-2 py-1 rounded-md text-xs font-medium" style={{ backgroundColor: getTypeColor(h.type) + '20', color: getTypeColor(h.type) }}>
+                                                        {h.type}
+                                                    </span>
+                                                </td>
+                                                <td className="py-4 px-2 text-right text-zinc-300">{h.quantity}</td>
+                                                <td className="py-4 px-2 text-right text-zinc-300">₹{h.avg_price.toLocaleString()}</td>
+                                                <td className="py-4 px-2 text-right text-zinc-300">₹{h.currentPrice?.toLocaleString() || '-'}</td>
+                                                <td className="py-4 px-2 text-right text-zinc-300">₹{h.investedValue?.toLocaleString()}</td>
+                                                <td className="py-4 px-2 text-right font-bold text-white">₹{h.currentValue?.toLocaleString()}</td>
+                                                <td className={`py-4 px-2 text-right font-medium ${pnl >= 0 ? 'text-emerald-400' : 'text-red-400'}`}>
+                                                    {pnl >= 0 ? '+' : ''}₹{Math.abs(pnl).toLocaleString()}
+                                                </td>
+                                                <td className={`py-4 px-2 text-right font-bold ${returnPct >= 0 ? 'text-emerald-400' : 'text-red-400'}`}>
+                                                    {returnPct >= 0 ? '+' : ''}{returnPct.toFixed(2)}%
+                                                </td>
+                                            </tr>
+                                        );
+                                    })}
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
             )}
 
             {/* Add Asset Modal */}

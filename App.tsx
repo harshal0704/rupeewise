@@ -21,6 +21,9 @@ import LandingPage from './components/LandingPage';
 import PrivacyStrategy from './components/legal/PrivacyStrategy';
 import TermsOfUse from './components/legal/TermsOfUse';
 import RiskDisclosure from './components/legal/RiskDisclosure';
+import PaperTradingJournal from './components/PaperTradingJournal';
+import OptionsSimulator from './components/OptionsSimulator';
+import PriceAlertManager from './components/PriceAlertManager';
 import { Transaction } from './types';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { NotificationProvider } from './context/NotificationContext';
@@ -134,6 +137,9 @@ const AppRoutes = () => {
         <Route path="/watchlist" element={<Watchlist />} />
         <Route path="/stock/:symbol" element={<StockDetails />} />
         <Route path="/portfolio" element={<Portfolio />} />
+        <Route path="/paper-trading" element={<PaperTradingJournal />} />
+        <Route path="/options" element={<OptionsSimulator />} />
+        <Route path="/alerts" element={<PriceAlertManager />} />
         <Route path="/tax" element={<TaxSimplifier />} />
         <Route path="/coach" element={<AICoach />} />
         <Route path="/settings" element={<Settings />} />
