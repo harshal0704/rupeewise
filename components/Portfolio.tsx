@@ -363,7 +363,6 @@ const Portfolio: React.FC = () => {
                             </div>
 </div>
                         </div>
-                    </div>
 
                     {/* Sector Allocation - Stocks Only */}
                     {sectorData.length > 0 && (
@@ -470,6 +469,7 @@ const Portfolio: React.FC = () => {
                             </table>
                         </div>
                     </div>
+                </div>
             )}
 
             {/* Add Asset Modal */}

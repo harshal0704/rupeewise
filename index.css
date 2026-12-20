@@ -1,4 +1,44 @@
 @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap');
+@import "tailwindcss";
+
+/* ════════════════════════════════════════════════
+   TAILWIND V4 THEME TOKENS
+   Map semantic CSS variables (swapped at runtime by
+   ThemeContext) into Tailwind color utilities.
+   ════════════════════════════════════════════════ */
+@theme {
+  --color-surface-0: var(--surface-0);
+  --color-surface-1: var(--surface-1);
+  --color-surface-2: var(--surface-2);
+  --color-surface-3: var(--surface-3);
+  --color-surface-4: var(--surface-4);
+
+  --color-primary: var(--primary);
+  --color-primary-glow: var(--primary-glow);
+  --color-primary-soft: var(--primary-soft);
+  --color-secondary: var(--secondary);
+  --color-accent: var(--accent);
+
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-error: var(--error);
+  --color-info: var(--info);
+
+  --color-text-main: var(--text-main);
+  --color-text-secondary: var(--text-secondary);
+  --color-text-muted: var(--text-muted);
+  --color-text-dim: var(--text-dim);
+
+  --font-sans: 'Inter', system-ui, -apple-system, sans-serif;
+
+  --animate-fade-in: fadeIn 0.5s ease-out both;
+  --animate-fade-in-up: fadeInUp 0.6s cubic-bezier(0.16, 1, 0.3, 1) both;
+  --animate-fade-in-down: fadeInDown 0.6s cubic-bezier(0.16, 1, 0.3, 1) both;
+  --animate-scale-in: scaleIn 0.4s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+  --animate-float: float 6s ease-in-out infinite;
+  --animate-pulse-glow: pulseGlow 2s ease-in-out infinite;
+  --animate-marquee: marquee 30s linear infinite;
+}
 
 /* ════════════════════════════════════════════════
    RUPEEWISE DESIGN SYSTEM — "Golden Premium"
@@ -837,4 +877,82 @@ body.light-theme {
   .bottom-dock {
     padding-bottom: calc(8px + env(safe-area-inset-bottom));
   }
+}
+/* ════════════════════════════════════════════════
+   PRIVACY / DISCRETE MODE
+   ════════════════════════════════════════════════ */
+.privacy-blur {
+  filter: blur(7px);
+  user-select: none;
+  transition: filter 0.2s ease;
+}
+
+.privacy-blur * {
+  pointer-events: none;
+}
+
+/* ════════════════════════════════════════════════
+   SAFE AREA HELPERS
+   ════════════════════════════════════════════════ */
+.pt-safe {
+  padding-top: env(safe-area-inset-top);
+}
+
+.pb-safe {
+  padding-bottom: calc(0.5rem + env(safe-area-inset-bottom));
+}
+
+.pb-safe-nav {
+  padding-bottom: calc(5.25rem + env(safe-area-inset-bottom));
+}
+
+.h-safe-nav {
+  height: calc(4.25rem + env(safe-area-inset-bottom));
+}
+
+/* ════════════════════════════════════════════════
+   LIGHT THEME OVERRIDES (Porcelain / Alabaster)
+   ════════════════════════════════════════════════ */
+body.light-theme {
+  --glass-highlight: rgba(0, 0, 0, 0.02);
+}
+
+body.light-theme .glass-panel {
+  box-shadow:
+    0 1px 2px rgba(15, 23, 42, 0.06),
+    inset 0 1px 0 rgba(255, 255, 255, 0.6);
+}
+
+body.light-theme ::-webkit-scrollbar-thumb {
+  background: rgba(15, 23, 42, 0.18);
+}
+
+body.light-theme ::-webkit-scrollbar-thumb:hover {
+  background: rgba(15, 23, 42, 0.3);
+}
+
+body.light-theme .bottom-dock {
+  background: rgba(255, 255, 255, 0.92);
+}
+
+body.light-theme input,
+body.light-theme select,
+body.light-theme textarea {
+  color-scheme: light;
+}
+
+body:not(.light-theme) input,
+body:not(.light-theme) select,
+body:not(.light-theme) textarea {
+  color-scheme: dark;
+}
+
+body.light-theme .skeleton {
+  background: linear-gradient(90deg, var(--surface-2) 25%, var(--surface-3) 50%, var(--surface-2) 75%);
+  background-size: 200% 100%;
+}
+
+body.light-theme .neumorph-input {
+  background: rgba(255, 255, 255, 0.9);
+  box-shadow: inset 0 1px 2px rgba(15, 23, 42, 0.06);
 }

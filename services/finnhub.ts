@@ -1,6 +1,6 @@
 import { format, subDays } from 'date-fns';
 
-const API_KEY = import.meta.env.VITE_FINNHUB_API_KEY || 'cpt0031r01qi49k7c800cpt0031r01qi49k7c80g'; // Fallback free key or user's key
+const API_KEY = import.meta.env.VITE_FINNHUB_API_KEY || ''; // Optional client key; server-side /api/* is the preferred path
 
 export interface NewsItem {
     category: string;
