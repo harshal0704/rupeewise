@@ -159,19 +159,98 @@ export interface Invoice {
   updatedAt: string;
 }
 
-export interface TaxEstimate {
+export type FinancialYear = '2024-25' | '2025-26' | '2026-27';
+
+export interface RegimeTaxBreakdown {
+  regime: 'Old' | 'New';
   grossIncome: number;
   totalDeductions: number;
+  standardDeduction: number;
   taxableIncome: number;
-  taxOldRegime: number;
-  taxNewRegime: number;
-  recommendedRegime: 'Old' | 'New';
-  savings: number;
+  slabTax: number;
+  stcgTax: number;
+  ltcgTax: number;
+  rebate87A: number;
+  marginalRelief: number;
+  surcharge: number;
+  surchargeRateNormalPct: number;
+  surchargeRateCgPct: number;
+  cess: number;
+  totalTax: number;
   effectiveRate: number;
   monthlyTds: number;
   slabBreakdown: { slab: string; rate: string; tax: number }[];
-  surcharge: number;
-  cess: number;
+}
+
+export interface TaxComparisonResult {
+  fy: FinancialYear;
+  grossIncome: number;
+  totalDeductions: number;
+  oldRegime: RegimeTaxBreakdown;
+  newRegime: RegimeTaxBreakdown;
+  recommended: 'Old' | 'New';
+  recommendedRegime: 'Old' | 'New';
+  savings: number;
+  totalTax: number;
+  effectiveRate: number;
+  monthlyTds: number;
+}
+
+/** @deprecated Use `TaxComparisonResult` from `@/lib/taxEngine`. */
+export type TaxEstimate = TaxComparisonResult;
+
+export interface Loan {
+  id: string;
+  userId?: string;
+  name: string;
+  loanType: 'home' | 'car' | 'personal' | 'education' | 'credit_card';
+  principal: number;
+  outstanding: number;
+  interestRatePct: number;
+  emi: number;
+  remainingMonths: number;
+  isSample?: boolean;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface SplitEntry {
+  id: string;
+  userId?: string;
+  transactionId: string;
+  personName: string;
+  amount: number;
+  direction: 'owed_to_me' | 'i_owe';
+  settled: boolean;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface Challenge {
+  id: string;
+  userId?: string;
+  slug: string;
+  title: string;
+  targetValue: number;
+  progressValue: number;
+  status: 'active' | 'completed' | 'abandoned';
+  startedAt?: string;
+  completedAt?: string | null;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface HealthScorePillar {
+  id: string;
+  label: string;
+  score: number;
+  max: number;
+  action: string;
+}
+
+export interface HealthScoreBreakdown {
+  total: number;
+  pillars: HealthScorePillar[];
 }
 
 export interface OptimizationSuggestion {
