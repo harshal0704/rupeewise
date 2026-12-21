@@ -331,14 +331,14 @@ const GoalPlanner: React.FC = () => {
         subtitle="Pots, loan prepayment, FIRE corpus and salary take-home — all deterministic maths."
       />
 
-      <div className="flex gap-1.5 overflow-x-auto rounded-2xl border border-surface-3 bg-surface-1 p-1.5">
+      <div className="segmented-tabs flex gap-1.5 overflow-x-auto rounded-2xl border border-surface-3 bg-surface-1 p-1.5">
         {TABS.map((item) => (
           <button
             key={item.id}
             type="button"
             onClick={() => setTab(item.id)}
             className={`flex items-center justify-center gap-2 flex-1 min-w-[120px] rounded-xl px-3 py-2 text-sm font-semibold transition-colors ${
-              tab === item.id ? 'bg-primary text-primary-foreground' : 'text-text-secondary hover:text-text-main'
+              tab === item.id ? 'bg-primary text-primary-foreground' : 'text-text-secondary hover:bg-surface-2 hover:text-text-main'
             }`}
           >
             <item.icon size={15} />

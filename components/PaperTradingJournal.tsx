@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Award, Plus, Trash2, TrendingUp } from 'lucide-react';
+import { Award, BookOpen, Plus, Trash2, TrendingUp } from 'lucide-react';
 import { api } from '../services/api';
 import { useDialog } from '../context/DialogContext';
 import { computeTradeExpectancy } from '../lib/portfolioMath';
@@ -7,6 +7,7 @@ import { todayIST } from '../lib/format';
 import { AmountText } from './ui/AmountText';
 import { EmptyState } from './ui/EmptyState';
 import { Sheet } from './ui/Sheet';
+import { PageHeader } from './ui/PageHeader';
 
 const inputClass =
   'w-full rounded-xl border border-surface-3 bg-surface-2 px-3 py-2.5 text-sm text-text-main outline-none focus:border-primary';
@@ -171,24 +172,23 @@ const PaperTradingJournal: React.FC = () => {
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight">Paper Trading Journal</h1>
-          <p className="text-sm text-text-secondary">
-            Long & short P&amp;L, fees, weighted expectancy and strategy win rates.
-          </p>
-        </div>
-        <button
-          type="button"
-          onClick={() => {
-            setForm(emptyForm);
-            setFormOpen(true);
-          }}
-          className="rounded-xl bg-primary px-3 py-2.5 text-sm font-bold text-primary-foreground flex items-center gap-2"
-        >
-          <Plus size={16} /> Log trade
-        </button>
-      </div>
+      <PageHeader
+        icon={BookOpen}
+        title="Paper Trading Journal"
+        subtitle="Long & short P&L, fees, weighted expectancy and strategy win rates."
+        actions={
+          <button
+            type="button"
+            onClick={() => {
+              setForm(emptyForm);
+              setFormOpen(true);
+            }}
+            className="flex items-center gap-2 rounded-xl bg-primary px-3.5 py-2.5 text-sm font-bold text-primary-foreground"
+          >
+            <Plus size={16} /> Log trade
+          </button>
+        }
+      />
 
       <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
         <div className="rounded-2xl border border-surface-3 bg-surface-1 p-4">

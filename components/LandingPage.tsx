@@ -104,27 +104,29 @@ const Navbar = ({ onSignIn, ctaLabel }: { onSignIn: () => void; ctaLabel: string
       initial={{ y: -100, opacity: 0 }}
       animate={{ y: 0, opacity: 1 }}
       transition={{ duration: 0.8, ease: 'easeOut' }}
-      className={`fixed top-0 w-full z-50 transition-all duration-500 ${
+      className={`fixed top-0 z-50 w-full transition-all duration-500 ${
         scrolled
-          ? 'py-3 bg-black/80 backdrop-blur-2xl border-b border-white/5 shadow-2xl'
-          : 'py-5 bg-transparent'
+          ? 'border-b border-white/5 bg-[#050607]/80 py-3 shadow-2xl backdrop-blur-2xl'
+          : 'bg-transparent py-5'
       }`}
     >
-      <div className="max-w-7xl mx-auto px-6 flex items-center justify-between">
+      <div className="mx-auto flex max-w-7xl items-center justify-between px-6">
         {/* Logo */}
         <button
           type="button"
-          className="flex items-center gap-3 cursor-pointer"
+          className="flex cursor-pointer items-center gap-3"
           onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
         >
-          <img src="/logo.png" alt="RupeeWise" className="w-12 h-12 object-contain" />
-          <span className="text-slate-100 text-2xl font-black tracking-tight hidden sm:block">
+          <span className="flex h-11 w-11 items-center justify-center rounded-2xl border border-primary/25 bg-primary/10 shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]">
+            <img src="/logo.png" alt="RupeeWise" className="h-8 w-8 object-contain" />
+          </span>
+          <span className="hidden text-2xl font-black tracking-tight text-slate-100 sm:block">
             Rupee<span className="text-primary">Wise</span>
           </span>
         </button>
 
         {/* Center Nav */}
-        <div className="hidden md:flex items-center gap-1 bg-white/[0.04] border border-white/[0.08] rounded-full px-2 py-1.5 backdrop-blur-sm">
+        <div className="hidden items-center gap-1 rounded-full border border-white/10 bg-white/[0.04] px-2 py-1.5 backdrop-blur-md md:flex">
           {[
             { label: 'Features', href: '#terminal' },
             { label: 'Ecosystem', href: '#ecosystem' },
@@ -133,7 +135,7 @@ const Navbar = ({ onSignIn, ctaLabel }: { onSignIn: () => void; ctaLabel: string
             <a
               key={link.label}
               href={link.href}
-              className="px-5 py-2 text-[13px] font-semibold text-slate-400 hover:text-slate-100 hover:bg-white/[0.06] rounded-full transition-all duration-200"
+              className="rounded-full px-5 py-2 text-[13px] font-semibold text-slate-400 transition-all duration-200 hover:bg-white/[0.06] hover:text-slate-100"
             >
               {link.label}
             </a>
@@ -145,7 +147,7 @@ const Navbar = ({ onSignIn, ctaLabel }: { onSignIn: () => void; ctaLabel: string
           whileHover={{ scale: 1.03 }}
           whileTap={{ scale: 0.97 }}
           onClick={onSignIn}
-          className="px-6 py-2.5 text-sm font-bold bg-slate-100 text-black rounded-full hover:shadow-[0_4px_20px_rgba(255,255,255,0.15)] transition-all"
+          className="rounded-full bg-primary px-6 py-2.5 text-sm font-bold text-primary-foreground"
         >
           {ctaLabel}
         </motion.button>

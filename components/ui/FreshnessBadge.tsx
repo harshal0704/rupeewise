@@ -42,9 +42,10 @@ export const FreshnessBadge: React.FC<FreshnessBadgeProps> = ({
 
   return (
     <span
-      className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-semibold ${tone} ${className}`}
+      className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[10px] font-semibold ${tone} ${className}`}
       title={source ? `Source: ${source}` : undefined}
     >
+      <span className="h-1.5 w-1.5 rounded-full bg-current opacity-80" />
       {label}
     </span>
   );

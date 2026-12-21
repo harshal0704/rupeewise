@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { BellPlus, LineChart, Plus, Search, Trash2, TrendingUp } from 'lucide-react';
+import { Activity, BellPlus, LineChart, Plus, Search, Trash2, TrendingUp } from 'lucide-react';
 import { api } from '../services/api';
 import { useDialog } from '../context/DialogContext';
 import { AmountText } from './ui/AmountText';
@@ -8,6 +8,7 @@ import { FreshnessBadge } from './ui/FreshnessBadge';
 import { EmptyState } from './ui/EmptyState';
 import { Sheet } from './ui/Sheet';
 import { SkeletonCard } from './ui/Skeleton';
+import { PageHeader } from './ui/PageHeader';
 
 function Sparkline({ candles }: { candles: any[] }) {
   const points = useMemo(() => {
@@ -195,21 +196,20 @@ const Watchlist: React.FC = () => {
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight">Watchlist</h1>
-          <p className="text-sm text-text-secondary">
-            Track live quotes, sparklines and set price alerts in one tap.
-          </p>
-        </div>
-        <button
-          type="button"
-          onClick={() => setAddOpen(true)}
-          className="rounded-xl bg-primary px-3 py-2.5 text-sm font-bold text-primary-foreground flex items-center gap-2"
-        >
-          <Plus size={16} /> Add symbol
-        </button>
-      </div>
+      <PageHeader
+        icon={Activity}
+        title="Market Pulse"
+        subtitle="Track live quotes, sparklines and set price alerts in one tap."
+        actions={
+          <button
+            type="button"
+            onClick={() => setAddOpen(true)}
+            className="flex items-center gap-2 rounded-xl bg-primary px-3.5 py-2.5 text-sm font-bold text-primary-foreground"
+          >
+            <Plus size={16} /> Add symbol
+          </button>
+        }
+      />
 
       {loading ? (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -237,7 +237,7 @@ const Watchlist: React.FC = () => {
             const currency = item.currency === 'USD' ? 'USD' : 'INR';
             const changePct = item.changePercent;
             return (
-              <div key={item.id} className="rounded-3xl border border-surface-3 bg-surface-1 p-4">
+              <div key={item.id} className="rounded-3xl border border-surface-3 bg-surface-1 p-4 transition-colors hover:border-primary/25">
                 <div className="flex items-start justify-between gap-3">
                   <Link
                     to={item.exchange === 'AMFI' ? '/stocks' : `/stock/${encodeURIComponent(item.symbol)}`}

@@ -45,7 +45,7 @@ function ToggleRow({
     <button
       type="button"
       onClick={() => onChange(!checked)}
-      className="w-full flex items-center justify-between gap-4 rounded-2xl border border-surface-3 bg-surface-2 px-4 py-3 text-left"
+      className="flex w-full items-center justify-between gap-4 rounded-2xl border border-surface-3 bg-surface-2 px-4 py-3 text-left transition-colors hover:border-primary/30"
     >
       <span>
         <span className="block text-sm font-semibold text-text-main">{label}</span>
@@ -53,11 +53,11 @@ function ToggleRow({
       </span>
       <span
         className={`relative h-6 w-11 shrink-0 rounded-full transition-colors ${
-          checked ? 'bg-primary' : 'bg-surface-4'
+          checked ? 'bg-primary shadow-[0_0_12px_-2px_var(--primary-glow)]' : 'bg-surface-4'
         }`}
       >
         <span
-          className={`absolute top-0.5 h-5 w-5 rounded-full bg-white transition-all ${
+          className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow-sm transition-all ${
             checked ? 'left-[22px]' : 'left-0.5'
           }`}
         />
@@ -320,7 +320,9 @@ const Settings: React.FC = () => {
 
       {/* Profile */}
       <section className="rounded-3xl border border-surface-3 bg-surface-1 p-5">
-        <h2 className="text-sm font-bold">Profile</h2>
+        <h2 className="flex items-center gap-2 text-sm font-bold text-text-main">
+          <span className="h-4 w-1 rounded-full bg-primary shadow-[0_0_8px_var(--primary-glow)]" /> Profile
+        </h2>
         <div className="mt-4 flex flex-wrap items-center gap-4 pb-4 border-b border-surface-3">
           <div className="relative">
             {profile?.avatarUrl ? (
@@ -455,7 +457,9 @@ const Settings: React.FC = () => {
 
       {/* Appearance */}
       <section className="rounded-3xl border border-surface-3 bg-surface-1 p-5">
-        <h2 className="text-sm font-bold">Appearance</h2>
+        <h2 className="flex items-center gap-2 text-sm font-bold text-text-main">
+          <span className="h-4 w-1 rounded-full bg-primary shadow-[0_0_8px_var(--primary-glow)]" /> Appearance
+        </h2>
         <div className="mt-3">
           <label className={labelClass}>Theme</label>
           <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
@@ -548,7 +552,9 @@ const Settings: React.FC = () => {
 
       {/* Preferences */}
       <section className="rounded-3xl border border-surface-3 bg-surface-1 p-5">
-        <h2 className="text-sm font-bold">Preferences</h2>
+        <h2 className="flex items-center gap-2 text-sm font-bold text-text-main">
+          <span className="h-4 w-1 rounded-full bg-primary shadow-[0_0_8px_var(--primary-glow)]" /> Preferences
+        </h2>
         <div className="mt-3 grid grid-cols-1 sm:grid-cols-3 gap-3">
           <div>
             <label className={labelClass}>Preferred exchange</label>
@@ -779,7 +785,9 @@ const Settings: React.FC = () => {
 
       {/* Quick links */}
       <section className="rounded-3xl border border-surface-3 bg-surface-1 p-5">
-        <h2 className="text-sm font-bold">Quick links</h2>
+        <h2 className="flex items-center gap-2 text-sm font-bold text-text-main">
+          <span className="h-4 w-1 rounded-full bg-primary shadow-[0_0_8px_var(--primary-glow)]" /> Quick links
+        </h2>
         <div className="mt-3 flex flex-wrap gap-2 text-xs font-semibold">
           <Link to="/tax" className="rounded-xl border border-surface-3 bg-surface-2 px-3 py-2">Tax Advisor</Link>
           <Link to="/learn" className="rounded-xl border border-surface-3 bg-surface-2 px-3 py-2">Academy</Link>

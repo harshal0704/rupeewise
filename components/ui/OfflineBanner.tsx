@@ -22,7 +22,7 @@ export const OfflineBanner: React.FC = () => {
   return (
     <div
       role="status"
-      className="sticky top-0 z-[118] flex items-center justify-center gap-2 bg-warning/15 border-b border-warning/30 px-4 py-1.5 text-[11px] font-medium text-warning"
+      className="sticky top-0 z-[118] flex items-center justify-center gap-2 border-b border-warning/30 bg-warning/15 px-4 py-2 text-[11px] font-semibold text-warning backdrop-blur-md"
     >
       <WifiOff size={13} />
       You&apos;re offline — cached market data and your saved screens remain available.

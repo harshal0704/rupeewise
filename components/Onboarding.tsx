@@ -305,7 +305,9 @@ const Onboarding: React.FC = () => {
           {step === 0 && (
             <section className="space-y-4 animate-fade-in">
               <div>
-                <h1 className="text-2xl font-bold">Let&apos;s get to know you</h1>
+                <h1 className="text-2xl font-black tracking-tight md:text-[1.75rem]">
+                  <span className="gradient-text-hero">Let&apos;s get to know you</span>
+                </h1>
                 <p className="mt-1 text-sm text-text-secondary">
                   This personalises your dashboard and tax defaults.
                 </p>
@@ -406,7 +408,9 @@ const Onboarding: React.FC = () => {
           {step === 1 && (
             <section className="space-y-5 animate-fade-in">
               <div>
-                <h1 className="text-2xl font-bold">Monthly money snapshot</h1>
+                <h1 className="text-2xl font-black tracking-tight md:text-[1.75rem]">
+                  <span className="gradient-text-hero">Monthly money snapshot</span>
+                </h1>
                 <p className="mt-1 text-sm text-text-secondary">
                   Powers your Safe-to-Spend, Emergency Runway and tax defaults.
                 </p>
@@ -482,7 +486,9 @@ const Onboarding: React.FC = () => {
           {step === 2 && (
             <section className="space-y-5 animate-fade-in">
               <div>
-                <h1 className="text-2xl font-bold">Goals & risk comfort</h1>
+                <h1 className="text-2xl font-black tracking-tight md:text-[1.75rem]">
+                  <span className="gradient-text-hero">Goals &amp; risk comfort</span>
+                </h1>
                 <p className="mt-1 text-sm text-text-secondary">
                   Choose the goals that matter now — we create them as real Pots.
                 </p>
@@ -582,7 +588,9 @@ const Onboarding: React.FC = () => {
           {step === 3 && (
             <section className="space-y-5 animate-fade-in">
               <div>
-                <h1 className="text-2xl font-bold">Tax & look</h1>
+                <h1 className="text-2xl font-black tracking-tight md:text-[1.75rem]">
+                  <span className="gradient-text-hero">Tax &amp; look</span>
+                </h1>
                 <p className="mt-1 text-sm text-text-secondary">
                   We default to FY 2026-27 and can auto-pick the better regime.
                 </p>
@@ -703,7 +711,9 @@ const Onboarding: React.FC = () => {
           {step === 4 && (
             <section className="space-y-5 animate-fade-in">
               <div>
-                <h1 className="text-2xl font-bold">You&apos;re all set</h1>
+                <h1 className="text-2xl font-black tracking-tight md:text-[1.75rem]">
+                  <span className="gradient-text-hero">You&apos;re all set</span>
+                </h1>
                 <p className="mt-1 text-sm text-text-secondary">
                   Review your setup and step into your cockpit.
                 </p>

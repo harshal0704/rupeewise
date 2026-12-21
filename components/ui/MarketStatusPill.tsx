@@ -12,19 +12,20 @@ export const MarketStatusPill: React.FC<{ className?: string; compact?: boolean 
     return () => window.clearInterval(timer);
   }, []);
 
+  const isOpen = status.status === 'open';
   const dot =
-    status.status === 'open'
-      ? 'bg-success'
+    isOpen
+      ? 'bg-success shadow-[0_0_8px_var(--success)]'
       : status.status === 'pre_open'
-        ? 'bg-warning'
+        ? 'bg-warning shadow-[0_0_8px_var(--warning)]'
         : 'bg-text-muted';
 
   return (
     <span
-      className={`inline-flex items-center gap-2 rounded-full border border-surface-3 bg-surface-2 px-2.5 py-1 text-[11px] font-medium text-text-secondary ${className}`}
+      className={`inline-flex items-center gap-2 rounded-full border border-surface-3/80 bg-surface-1/70 px-3 py-1.5 text-[11px] font-semibold text-text-secondary shadow-inner ${className}`}
       title={status.nextOpenLabel}
     >
-      <span className={`h-2 w-2 rounded-full ${dot}`} />
+      <span className={`h-2 w-2 rounded-full ${dot} ${isOpen ? 'animate-pulse' : ''}`} />
       {compact ? (
         <span>
           {status.status === 'open'
@@ -36,7 +37,7 @@ export const MarketStatusPill: React.FC<{ className?: string; compact?: boolean 
                 : 'NSE closed'}
         </span>
       ) : (
-        <span className="truncate max-w-[200px]">{status.label}</span>
+        <span className="max-w-[200px] truncate">{status.label}</span>
       )}
     </span>
   );

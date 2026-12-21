@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { ArrowRight, KeyRound, Lock, Mail } from 'lucide-react';
+import { ArrowLeft, ArrowRight, KeyRound, Lock, Mail } from 'lucide-react';
 import {
   requestPasswordReset,
   resetPasswordWithOtp,
@@ -74,22 +74,40 @@ const ResetPassword: React.FC = () => {
     'w-full rounded-2xl border border-surface-3 bg-surface-2 pl-11 pr-4 py-3.5 text-text-main placeholder:text-text-dim outline-none focus:border-primary';
 
   return (
-    <div className="min-h-screen bg-surface-0 text-text-main flex items-center justify-center p-4">
-      <div className="w-full max-w-md rounded-3xl border border-surface-3 bg-surface-1 p-6 sm:p-8 shadow-2xl">
-        <h1 className="text-2xl font-bold">Reset password</h1>
-        <p className="mt-1.5 text-sm text-text-secondary">
-          Choose a link or a one-time code to set a new password.
-        </p>
+    <div className="relative flex min-h-screen items-center justify-center overflow-hidden bg-surface-0 p-4 text-text-main sm:p-8">
+      <div className="pointer-events-none absolute left-[-10%] top-[-15%] h-[420px] w-[420px] rounded-full bg-primary/10 blur-[140px]" />
+      <div className="pointer-events-none absolute bottom-[-15%] right-[-10%] h-[360px] w-[360px] rounded-full bg-secondary/10 blur-[120px]" />
 
-        <div className="mt-5 grid grid-cols-2 gap-2 rounded-2xl bg-surface-2 p-1">
+      <div className="glass-panel relative w-full max-w-md rounded-[1.75rem] border-surface-3 bg-surface-1 p-6 shadow-[0_30px_80px_-24px_rgba(0,0,0,0.65)] sm:p-8">
+        <div className="absolute inset-x-8 top-0 h-px bg-gradient-to-r from-transparent via-primary/50 to-transparent" />
+        <Link to="/login" className="mb-6 inline-flex items-center gap-1.5 text-xs font-semibold text-text-muted transition-colors hover:text-text-main">
+          <ArrowLeft size={14} /> Back to sign in
+        </Link>
+        <div className="flex items-center gap-3">
+          <span className="flex h-11 w-11 items-center justify-center rounded-2xl border border-primary/25 bg-primary/10 text-primary shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]">
+            <KeyRound size={20} />
+          </span>
+          <div>
+            <h1 className="text-2xl font-black tracking-tight">
+              <span className="gradient-text-hero">Reset password</span>
+            </h1>
+            <p className="mt-0.5 text-sm text-text-secondary">
+              Choose a link or a one-time code to set a new password.
+            </p>
+          </div>
+        </div>
+
+        <div className="segmented-tabs mt-6 grid grid-cols-2 gap-1.5 rounded-2xl border border-surface-3 bg-surface-1 p-1.5">
           <button
             type="button"
             onClick={() => {
               setTab('link');
               resetMessages();
             }}
-            className={`rounded-xl py-2 text-sm font-semibold transition-colors ${
-              tab === 'link' ? 'bg-primary text-primary-foreground' : 'text-text-secondary'
+            className={`rounded-xl py-2.5 text-sm font-semibold transition-colors ${
+              tab === 'link'
+                ? 'bg-primary text-primary-foreground'
+                : 'text-text-secondary hover:bg-surface-2 hover:text-text-main'
             }`}
           >
             Email link
@@ -100,8 +118,10 @@ const ResetPassword: React.FC = () => {
               setTab('otp');
               resetMessages();
             }}
-            className={`rounded-xl py-2 text-sm font-semibold transition-colors ${
-              tab === 'otp' ? 'bg-primary text-primary-foreground' : 'text-text-secondary'
+            className={`rounded-xl py-2.5 text-sm font-semibold transition-colors ${
+              tab === 'otp'
+                ? 'bg-primary text-primary-foreground'
+                : 'text-text-secondary hover:bg-surface-2 hover:text-text-main'
             }`}
           >
             Email code
@@ -211,7 +231,7 @@ const ResetPassword: React.FC = () => {
         </form>
 
         <div className="mt-6 text-center text-sm">
-          <Link to="/login" className="text-primary font-semibold hover:underline">
+          <Link to="/login" className="font-semibold text-primary hover:underline">
             Back to sign in
           </Link>
         </div>

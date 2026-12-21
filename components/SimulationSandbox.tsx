@@ -6,6 +6,7 @@ import { useDialog } from '../context/DialogContext';
 import { computeBacktestMetrics, runMonteCarlo } from '../lib/simulationMath';
 import { AmountText } from './ui/AmountText';
 import { EmptyState } from './ui/EmptyState';
+import { PageHeader } from './ui/PageHeader';
 
 const inputClass =
   'w-full rounded-xl border border-surface-3 bg-surface-2 px-3 py-2.5 text-sm text-text-main outline-none focus:border-primary';
@@ -228,12 +229,11 @@ const SimulationSandbox: React.FC = () => {
 
   return (
     <div className="space-y-5">
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight">Simulation Sandbox</h1>
-        <p className="text-sm text-text-secondary">
-          Seeded 1,000-path Monte Carlo, real Sharpe & drawdown maths — zero random fakes.
-        </p>
-      </div>
+      <PageHeader
+        icon={TrendingUp}
+        title="Simulation Sandbox"
+        subtitle="Seeded 1,000-path Monte Carlo, real Sharpe & drawdown maths — zero random fakes."
+      />
 
       {tickerFromState && (
         <div className="rounded-2xl border border-primary/30 bg-primary/10 px-4 py-3 text-sm">

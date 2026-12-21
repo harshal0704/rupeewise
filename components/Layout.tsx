@@ -1,12 +1,14 @@
-import React, { Suspense, useEffect, useState } from 'react';
+import React, { Suspense, useCallback, useEffect, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
   Activity,
+  ArrowRight,
   Bell,
   BellRing,
   BookOpen,
   Bot,
   Briefcase,
+  ChevronDown,
   ChevronsLeft,
   ChevronsRight,
   Eye,
@@ -17,7 +19,6 @@ import {
   LayoutDashboard,
   LineChart,
   LogOut,
-  Menu,
   MessageSquareText,
   Moon,
   MoreHorizontal,
@@ -27,7 +28,6 @@ import {
   Sun,
   Target,
   TrendingUp,
-  Wallet,
   X,
   Zap,
 } from 'lucide-react';
@@ -99,6 +99,13 @@ function isActivePath(pathname: string, path: string): boolean {
   if (path === '/stocks') {
     return pathname === '/stocks' || pathname.startsWith('/stock/');
   }
+  if (path === '/invest') {
+    return (
+      pathname === '/invest' ||
+      pathname.startsWith('/invest/') ||
+      pathname === '/simulation-summary'
+    );
+  }
   return pathname === path || pathname.startsWith(`${path}/`);
 }
 
@@ -114,34 +121,35 @@ const SidebarLink: React.FC<{
     to={to}
     onClick={onClick}
     title={collapsed ? label : undefined}
-    className={`relative mx-3 flex items-center gap-3 rounded-2xl border px-4 py-3 transition-all duration-300 group ${
+    aria-current={active ? 'page' : undefined}
+    className={`group relative mx-3 flex items-center gap-3 rounded-2xl border px-3.5 py-2.5 transition-all duration-200 ${
       collapsed ? 'justify-center px-2' : ''
     } ${
       active
-        ? 'border-primary/25 bg-gradient-to-r from-primary/15 to-primary/5 font-bold text-primary shadow-[0_4px_15px_var(--primary-glow)]'
-        : 'border-transparent text-text-secondary hover:border-surface-3 hover:bg-surface-2 hover:text-text-main'
+        ? 'border-primary/25 bg-gradient-to-r from-primary/20 via-primary/10 to-transparent font-bold text-primary shadow-[0_8px_24px_-12px_var(--primary-glow)]'
+        : 'border-transparent text-text-secondary hover:border-surface-3/70 hover:bg-surface-2/70 hover:text-text-main'
     }`}
   >
     {active && (
-      <span className="absolute -left-3 top-1/2 h-8 w-[5px] -translate-y-1/2 rounded-r-full bg-primary shadow-[0_0_15px_var(--primary-glow)]" />
+      <span className="absolute -left-3 top-1/2 h-7 w-[4px] -translate-y-1/2 rounded-r-full bg-primary shadow-[0_0_14px_var(--primary-glow)]" />
     )}
     <Icon
-      size={20}
-      className={`shrink-0 transition-all duration-300 ${
+      size={19}
+      className={`shrink-0 transition-all duration-200 ${
         active
-          ? 'scale-110 text-primary drop-shadow-[0_0_8px_var(--primary-glow)]'
-          : 'text-text-muted group-hover:scale-110 group-hover:text-text-main'
+          ? 'scale-105 text-primary drop-shadow-[0_0_8px_var(--primary-glow)]'
+          : 'text-text-muted group-hover:scale-105 group-hover:text-text-main'
       }`}
     />
-    {!collapsed && <span className="truncate text-sm tracking-tight">{label}</span>}
+    {!collapsed && <span className="truncate text-[13.5px] tracking-tight">{label}</span>}
   </Link>
 );
 
 const SectionLabel: React.FC<{ label: string; collapsed?: boolean }> = ({ label, collapsed }) => {
-  if (collapsed) return <div className="mx-4 my-4 border-t border-surface-3/50" />;
+  if (collapsed) return <div className="mx-5 my-3 border-t border-surface-3/50" />;
   return (
-    <div className="px-7 pb-2 pt-6">
-      <span className="flex items-center gap-2 text-[10px] font-black uppercase tracking-[0.2em] text-text-muted opacity-70">
+    <div className="px-7 pb-2 pt-5">
+      <span className="flex items-center gap-2 text-[10px] font-black uppercase tracking-[0.2em] text-text-muted opacity-75">
         {label}
         <span className="h-px flex-1 bg-gradient-to-r from-surface-3 to-transparent" />
       </span>
@@ -149,12 +157,48 @@ const SectionLabel: React.FC<{ label: string; collapsed?: boolean }> = ({ label,
   );
 };
 
+const Avatar: React.FC<{
+  avatarUrl?: unknown;
+  name: string;
+  initials: string;
+  className?: string;
+}> = ({ avatarUrl, name, initials, className = 'h-10 w-10' }) => (
+  <>
+    {avatarUrl ? (
+      <img
+        src={String(avatarUrl)}
+        alt={name}
+        className={`${className} shrink-0 rounded-full border-2 border-surface-3 object-cover`}
+      />
+    ) : (
+      <span
+        className={`${className} flex shrink-0 items-center justify-center rounded-full border-2 border-primary/25 bg-primary/10 text-xs font-bold text-primary`}
+      >
+        {initials || 'R'}
+      </span>
+    )}
+  </>
+);
+
+const iconButtonClass = (active = false) =>
+  `relative flex h-10 w-10 items-center justify-center rounded-xl border transition-all duration-200 ${
+    active
+      ? 'border-primary/40 bg-primary/10 text-primary shadow-[0_0_18px_-6px_var(--primary-glow)]'
+      : 'border-transparent text-text-secondary hover:border-surface-3 hover:bg-surface-2 hover:text-text-main'
+  }`;
+
 const Layout: React.FC = () => {
   const [sidebarOpen, setSidebarOpen] = useState(false);
-  const [collapsed, setCollapsed] = useState(false);
+  const [collapsed, setCollapsed] = useState(() => {
+    if (typeof window === 'undefined') return false;
+    return window.localStorage.getItem('rupeewise_sidebar_collapsed') === '1';
+  });
   const [notificationsOpen, setNotificationsOpen] = useState(false);
+  const [mobileNotificationsOpen, setMobileNotificationsOpen] = useState(false);
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
+  const closePalette = useCallback(() => setPaletteOpen(false), []);
+  const closeMobileNotifications = useCallback(() => setMobileNotificationsOpen(false), []);
 
   const location = useLocation();
   const navigate = useNavigate();
@@ -168,10 +212,15 @@ const Layout: React.FC = () => {
   } = useNotifications();
   const { resolvedIsLight, displayMode, setDisplayMode } = useTheme();
 
+  const isMac =
+    typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform || '');
+
   useEffect(() => {
     setSidebarOpen(false);
     setNotificationsOpen(false);
+    setMobileNotificationsOpen(false);
     setProfileMenuOpen(false);
+    window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
   }, [location.pathname]);
 
   useEffect(() => {
@@ -179,11 +228,39 @@ const Layout: React.FC = () => {
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
         event.preventDefault();
         setPaletteOpen((open) => !open);
+        return;
+      }
+      if (event.key === 'Escape') {
+        setNotificationsOpen(false);
+        setMobileNotificationsOpen(false);
+        setProfileMenuOpen(false);
+        setSidebarOpen(false);
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, []);
+
+  useEffect(() => {
+    if (!sidebarOpen) return;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = previousOverflow;
+    };
+  }, [sidebarOpen]);
+
+  useEffect(() => {
+    if (!notificationsOpen && !profileMenuOpen) return;
+    const closeMenus = (event: MouseEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (target?.closest('[data-shell-menu]')) return;
+      setNotificationsOpen(false);
+      setProfileMenuOpen(false);
+    };
+    window.addEventListener('mousedown', closeMenus);
+    return () => window.removeEventListener('mousedown', closeMenus);
+  }, [notificationsOpen, profileMenuOpen]);
 
   const displayName = profile?.fullName || user?.name || user?.email?.split('@')[0] || 'Friend';
   const initials = String(displayName)
@@ -193,6 +270,14 @@ const Layout: React.FC = () => {
     .slice(0, 2)
     .join('')
     .toUpperCase();
+
+  const toggleCollapsed = () => {
+    setCollapsed((value) => {
+      const next = !value;
+      window.localStorage.setItem('rupeewise_sidebar_collapsed', next ? '1' : '0');
+      return next;
+    });
+  };
 
   const handleLogout = async () => {
     await logout();
@@ -209,26 +294,47 @@ const Layout: React.FC = () => {
 
   const renderSidebarContent = (compact: boolean) => (
     <div className="flex h-full min-h-0 flex-col">
-      <div className={`relative flex shrink-0 items-center px-8 py-7 ${compact ? 'justify-center px-4' : 'gap-4'}`}>
-        {!compact && (
-          <span className="absolute bottom-0 left-8 right-8 h-px bg-gradient-to-r from-transparent via-surface-3 to-transparent" />
-        )}
-        <Logo size={compact ? 34 : 38} />
-        {!compact && (
-          <div className="flex min-w-0 flex-col">
-            <span className="truncate text-lg font-black tracking-tighter text-text-main">
-              Rupee<span className="text-primary">Wise</span>
+      <div
+        className={`relative flex shrink-0 items-center border-b border-surface-3/50 py-5 ${
+          compact ? 'justify-center px-3' : 'gap-3 px-5'
+        }`}
+      >
+        <Link
+          to="/"
+          onClick={handleNav}
+          title="RupeeWise home"
+          className="flex min-w-0 items-center gap-3"
+        >
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl border border-primary/20 bg-primary/10 shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]">
+            <Logo size={compact ? 26 : 28} />
+          </span>
+          {!compact && (
+            <span className="flex min-w-0 flex-col">
+              <span className="truncate text-[17px] font-black leading-tight tracking-tight text-text-main">
+                Rupee<span className="text-primary">Wise</span>
+              </span>
+              <span className="text-[9px] font-bold uppercase tracking-[0.22em] text-text-muted">
+                Cortex AI
+              </span>
             </span>
-            <span className="-mt-1 text-[9px] font-bold uppercase tracking-[0.2em] text-text-muted">
-              Cortex AI
-            </span>
-          </div>
+          )}
+        </Link>
+        {!compact && (
+          <button
+            type="button"
+            onClick={toggleCollapsed}
+            aria-label="Collapse sidebar"
+            title="Collapse sidebar"
+            className="ml-auto flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-transparent text-text-muted transition-colors hover:border-surface-3 hover:bg-surface-2 hover:text-text-main"
+          >
+            <ChevronsLeft size={17} />
+          </button>
         )}
       </div>
 
-      <nav className="custom-scrollbar min-h-0 flex-1 overflow-y-auto py-2">
+      <nav className="custom-scrollbar min-h-0 flex-1 overflow-y-auto overflow-x-hidden py-1">
         {NAV_SECTIONS.map((section) => (
-          <div key={section.label} className="mb-2">
+          <div key={section.label} className="mb-1">
             <SectionLabel label={section.label} collapsed={compact} />
             <div className="space-y-1">
               {section.items.map((item) => (
@@ -247,54 +353,73 @@ const Layout: React.FC = () => {
         ))}
       </nav>
 
-      <div className="shrink-0 p-4">
-        <button
-          type="button"
-          onClick={() => setCollapsed((value) => !value)}
-          aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-          className="hidden w-full items-center justify-center gap-2 rounded-xl border border-surface-3 bg-surface-1 p-2 text-text-muted transition-colors hover:border-primary/30 hover:text-text-main md:flex"
-        >
-          {collapsed ? <ChevronsRight size={19} /> : <ChevronsLeft size={19} />}
-          {!collapsed && <span className="text-xs font-semibold">Collapse</span>}
-        </button>
-      </div>
-
-      <div className="shrink-0 rounded-b-[2.25rem] border-t border-surface-2 bg-surface-1/50 p-4">
-        <div className={`flex items-center rounded-2xl p-2 ${compact ? 'justify-center' : 'gap-3'}`}>
-          <div className="relative shrink-0">
-            {profile?.avatarUrl ? (
-              <img
-                src={String(profile.avatarUrl)}
-                alt={String(displayName)}
-                className="h-10 w-10 rounded-full border-2 border-surface-3 object-cover"
+      <div className="shrink-0 border-t border-surface-3/50 bg-surface-1/40 p-3">
+        {compact ? (
+          <div className="flex flex-col items-center gap-2">
+            <button
+              type="button"
+              onClick={toggleCollapsed}
+              aria-label="Expand sidebar"
+              title="Expand sidebar"
+              className="flex h-9 w-9 items-center justify-center rounded-xl border border-surface-3/70 bg-surface-2/50 text-text-muted transition-colors hover:border-primary/30 hover:text-primary"
+            >
+              <ChevronsRight size={17} />
+            </button>
+            <Link to="/settings" title={displayName} className="relative">
+              <Avatar
+                avatarUrl={profile?.avatarUrl}
+                name={String(displayName)}
+                initials={initials}
+                className="h-10 w-10"
               />
-            ) : (
-              <div className="flex h-10 w-10 items-center justify-center rounded-full border-2 border-surface-3 bg-surface-2 text-xs font-bold text-primary">
-                {initials || 'R'}
-              </div>
-            )}
-            <span className="absolute -bottom-0.5 -right-0.5 h-3.5 w-3.5 rounded-full border-2 border-surface-1 bg-success shadow-[0_0_8px_var(--success)]" />
+              <span className="absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full border-2 border-surface-1 bg-success shadow-[0_0_8px_var(--success)]" />
+            </Link>
+            <button
+              type="button"
+              onClick={handleLogout}
+              aria-label="Sign out"
+              title="Sign out"
+              className="flex h-9 w-9 items-center justify-center rounded-xl text-text-muted transition-colors hover:bg-error/10 hover:text-error"
+            >
+              <LogOut size={16} />
+            </button>
           </div>
-          {!compact && (
-            <>
-              <div className="min-w-0 flex-1">
-                <p className="truncate text-sm font-bold text-text-main">{displayName}</p>
-                <p className="truncate text-[11px] font-medium text-text-secondary">
-                  {user?.email?.split('@')[0]}
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={handleLogout}
-                title="Sign out"
-                aria-label="Sign out"
-                className="rounded-lg p-2 text-text-muted transition-colors hover:bg-error/10 hover:text-error"
-              >
-                <LogOut size={16} />
-              </button>
-            </>
-          )}
-        </div>
+        ) : (
+          <div className="flex items-center gap-2 rounded-2xl border border-surface-3/60 bg-surface-2/40 p-2">
+            <Link
+              to="/settings"
+              onClick={handleNav}
+              className="flex min-w-0 flex-1 items-center gap-3 rounded-xl p-1 transition-colors hover:bg-surface-2"
+            >
+              <span className="relative shrink-0">
+                <Avatar
+                  avatarUrl={profile?.avatarUrl}
+                  name={String(displayName)}
+                  initials={initials}
+                  className="h-10 w-10"
+                />
+                <span className="absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full border-2 border-surface-1 bg-success shadow-[0_0_8px_var(--success)]" />
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-[13px] font-bold text-text-main">
+                  {displayName}
+                </span>
+                <span className="block truncate text-[11px] font-medium text-text-muted">
+                  {user?.email}
+                </span>
+              </span>
+            </Link>
+            <button
+              type="button"
+              onClick={handleLogout}
+              title="Sign out"
+              aria-label="Sign out"
+              className="rounded-xl p-2 text-text-muted transition-colors hover:bg-error/10 hover:text-error"
+            >
+              <LogOut size={16} />
+            </button>
+          </div>
+        )}
       </div>
     </div>
   );
@@ -303,8 +428,8 @@ const Layout: React.FC = () => {
     <div className="space-y-2">
       {notifications.length === 0 ? (
         <div className="flex flex-col items-center px-6 py-10 text-center text-text-muted">
-          <div className="mb-4 flex h-16 w-16 items-center justify-center rounded-2xl border border-surface-3 bg-surface-2 shadow-inner">
-            <Bell size={24} className="opacity-40" />
+          <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-2xl border border-surface-3 bg-surface-2 text-primary/60 shadow-inner">
+            <Bell size={22} />
           </div>
           <p className="text-sm font-bold text-text-secondary">All caught up!</p>
           <p className="mt-1 text-xs">No new notifications</p>
@@ -313,10 +438,10 @@ const Layout: React.FC = () => {
         notifications.map((notification) => (
           <div
             key={notification.id}
-            className={`rounded-2xl border p-4 transition-colors ${
+            className={`rounded-2xl border p-3.5 transition-colors ${
               notification.read
-                ? 'border-surface-3 bg-surface-1'
-                : 'border-primary/30 bg-primary/5'
+                ? 'border-surface-3/70 bg-surface-1/60 hover:bg-surface-2/60'
+                : 'border-primary/25 bg-primary/[0.06]'
             }`}
           >
             <button
@@ -324,15 +449,28 @@ const Layout: React.FC = () => {
               onClick={() => markAsRead(notification.id)}
               className="w-full text-left"
             >
-              <div className="flex items-start justify-between gap-2">
-                <p className="text-sm font-bold text-text-main">{notification.title}</p>
-                <span className="shrink-0 rounded-md border border-surface-3 bg-surface-2 px-1.5 py-0.5 text-[10px] font-medium text-text-muted">
-                  {timeAgoIST(notification.timestamp)}
-                </span>
+              <div className="flex items-start gap-2.5">
+                <span
+                  className={`mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full ${
+                    notification.read
+                      ? 'bg-surface-4'
+                      : 'bg-primary shadow-[0_0_8px_var(--primary-glow)]'
+                  }`}
+                />
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-start justify-between gap-2">
+                    <p className="text-[13px] font-bold leading-snug text-text-main">
+                      {notification.title}
+                    </p>
+                    <span className="shrink-0 text-[10px] font-medium text-text-muted">
+                      {timeAgoIST(notification.timestamp)}
+                    </span>
+                  </div>
+                  <p className="mt-1 text-xs leading-relaxed text-text-secondary">
+                    {notification.message}
+                  </p>
+                </div>
               </div>
-              <p className="mt-1 text-xs leading-relaxed text-text-secondary">
-                {notification.message}
-              </p>
             </button>
             {notification.actionUrl && (
               <Link
@@ -341,9 +479,9 @@ const Layout: React.FC = () => {
                   markAsRead(notification.id);
                   setNotificationsOpen(false);
                 }}
-                className="mt-2 inline-block text-xs font-semibold text-primary hover:underline"
+                className="ml-5 mt-2 inline-flex items-center gap-1 text-xs font-bold text-primary transition-all hover:gap-1.5"
               >
-                Open →
+                Open <ArrowRight size={12} />
               </Link>
             )}
           </div>
@@ -360,8 +498,8 @@ const Layout: React.FC = () => {
 
       {/* Desktop floating glass sidebar */}
       <aside
-        className={`glass-panel fixed left-0 top-0 z-20 m-4 hidden h-[calc(100vh-2rem)] flex-col rounded-[2.5rem] border-surface-3 shadow-[0_25px_50px_-12px_rgba(0,0,0,0.5)] transition-all duration-300 md:flex ${
-          collapsed ? 'w-[96px]' : 'w-[276px]'
+        className={`glass-panel shell-panel fixed left-0 top-0 z-30 m-4 hidden h-[calc(100vh-2rem)] flex-col overflow-hidden rounded-[2rem] border-surface-3 transition-[width] duration-300 ease-out md:flex ${
+          collapsed ? 'w-[88px]' : 'w-[272px]'
         }`}
       >
         {renderSidebarContent(collapsed)}
@@ -369,43 +507,80 @@ const Layout: React.FC = () => {
 
       {/* Mobile full-screen menu */}
       {sidebarOpen && (
-        <div className="fixed inset-0 z-[90] flex flex-col bg-surface-0/95 pb-28 pt-20 backdrop-blur-2xl animate-fade-in md:hidden">
-          <div className="flex items-center justify-between px-5 pb-3">
-            <span className="text-sm font-black uppercase tracking-widest text-text-muted">Menu</span>
+        <div className="fixed inset-0 z-[90] flex flex-col bg-surface-0/95 backdrop-blur-2xl animate-fade-in md:hidden">
+          <div className="flex items-center justify-between px-5 pb-4 pt-[max(env(safe-area-inset-top),16px)]">
+            <div className="flex items-center gap-2.5">
+              <span className="flex h-9 w-9 items-center justify-center rounded-xl border border-primary/20 bg-primary/10">
+                <Logo size={24} />
+              </span>
+              <div className="flex flex-col leading-none">
+                <span className="text-base font-black tracking-tight">
+                  Rupee<span className="text-primary">Wise</span>
+                </span>
+                <span className="mt-1 text-[9px] font-bold uppercase tracking-[0.2em] text-text-muted">
+                  Cortex AI
+                </span>
+              </div>
+            </div>
             <button
               type="button"
               aria-label="Close menu"
               onClick={() => setSidebarOpen(false)}
-              className="rounded-xl border border-surface-3 bg-surface-2 p-2 text-text-secondary"
+              className="flex h-10 w-10 items-center justify-center rounded-xl border border-surface-3 bg-surface-2/70 text-text-secondary transition-colors hover:text-text-main"
             >
               <X size={18} />
             </button>
           </div>
-          <div className="custom-scrollbar flex-1 overflow-y-auto py-2">
-            {NAV_SECTIONS.map((section) => (
-              <div key={section.label} className="mb-2">
-                <SectionLabel label={section.label} />
-                <div className="space-y-1">
-                  {section.items.map((item) => (
-                    <SidebarLink
-                      key={item.path}
-                      to={item.path}
-                      icon={item.icon}
-                      label={item.label}
-                      active={isActivePath(location.pathname, item.path)}
-                      onClick={() => {
-                        handleNav();
-                        setSidebarOpen(false);
-                      }}
-                    />
-                  ))}
-                </div>
+
+          <div className="custom-scrollbar flex-1 overflow-y-auto pb-10">
+            <Link
+              to="/settings"
+              onClick={() => {
+                handleNav();
+                setSidebarOpen(false);
+              }}
+              className="mx-4 flex items-center gap-3 rounded-2xl border border-surface-3/70 bg-surface-1/70 p-3"
+            >
+              <Avatar
+                avatarUrl={profile?.avatarUrl}
+                name={String(displayName)}
+                initials={initials}
+                className="h-11 w-11"
+              />
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-sm font-bold text-text-main">{displayName}</p>
+                <p className="truncate text-[11px] text-text-muted">{user?.email}</p>
               </div>
-            ))}
+              <Settings size={17} className="shrink-0 text-text-muted" />
+            </Link>
+
+            <div className="mt-2">
+              {NAV_SECTIONS.map((section) => (
+                <div key={section.label} className="mb-1">
+                  <SectionLabel label={section.label} />
+                  <div className="space-y-1">
+                    {section.items.map((item) => (
+                      <SidebarLink
+                        key={item.path}
+                        to={item.path}
+                        icon={item.icon}
+                        label={item.label}
+                        active={isActivePath(location.pathname, item.path)}
+                        onClick={() => {
+                          handleNav();
+                          setSidebarOpen(false);
+                        }}
+                      />
+                    ))}
+                  </div>
+                </div>
+              ))}
+            </div>
+
             <button
               type="button"
               onClick={handleLogout}
-              className="mx-5 mt-6 flex w-[calc(100%-2.5rem)] items-center justify-center gap-3 rounded-2xl border border-error/30 bg-surface-1 px-4 py-3.5 font-bold text-error shadow-lg shadow-error/10 transition-colors hover:bg-error/10"
+              className="mx-5 mt-5 flex w-[calc(100%-2.5rem)] items-center justify-center gap-3 rounded-2xl border border-error/25 bg-error/5 px-4 py-3.5 text-sm font-bold text-error shadow-lg shadow-error/5 transition-colors hover:bg-error/10"
             >
               <LogOut size={18} /> Sign out
             </button>
@@ -414,220 +589,250 @@ const Layout: React.FC = () => {
       )}
 
       {/* Mobile glass header */}
-      <header className="glass-panel fixed inset-x-0 top-0 z-30 flex items-center justify-between rounded-none border-b border-surface-3 px-4 pb-3 pt-[max(env(safe-area-inset-top),12px)] shadow-lg md:hidden">
-        <div className="flex items-center gap-2">
-          <Logo size={28} />
-          <span className="text-base font-black tracking-tight">
-            Rupee<span className="text-primary">Wise</span>
+      <header className="glass-panel shell-panel fixed inset-x-0 top-0 z-40 flex items-center justify-between rounded-none border-x-0 border-t-0 border-b border-surface-3 px-4 pb-3 pt-[max(env(safe-area-inset-top),12px)] md:hidden">
+        <Link to="/" onClick={handleNav} className="flex items-center gap-2.5">
+          <span className="flex h-9 w-9 items-center justify-center rounded-xl border border-primary/20 bg-primary/10">
+            <Logo size={24} />
           </span>
-        </div>
+          <span className="flex flex-col leading-none">
+            <span className="text-[15px] font-black tracking-tight">
+              Rupee<span className="text-primary">Wise</span>
+            </span>
+            <span className="mt-0.5 text-[8px] font-bold uppercase tracking-[0.2em] text-text-muted">
+              Cortex AI
+            </span>
+          </span>
+        </Link>
         <div className="flex items-center gap-1">
+          <button
+            type="button"
+            onClick={() => setPaletteOpen(true)}
+            aria-label="Search"
+            className="flex h-9 w-9 items-center justify-center rounded-xl text-text-secondary transition-colors hover:bg-surface-2 hover:text-text-main"
+          >
+            <Search size={18} />
+          </button>
           <button
             type="button"
             onClick={togglePrivacyMode}
             aria-label={privacyMode ? 'Disable privacy mode' : 'Enable privacy mode'}
             aria-pressed={privacyMode}
-            className={`rounded-xl p-2.5 transition-colors ${
-              privacyMode ? 'bg-primary/10 text-primary' : 'text-text-secondary hover:bg-surface-2 hover:text-text-main'
+            className={`flex h-9 w-9 items-center justify-center rounded-xl transition-colors ${
+              privacyMode
+                ? 'bg-primary/10 text-primary'
+                : 'text-text-secondary hover:bg-surface-2 hover:text-text-main'
             }`}
           >
-            {privacyMode ? <EyeOff size={19} /> : <Eye size={19} />}
+            {privacyMode ? <EyeOff size={18} /> : <Eye size={18} />}
           </button>
           <button
             type="button"
             onClick={toggleDisplayMode}
             aria-label="Toggle light or dark mode"
-            className="rounded-xl p-2.5 text-text-secondary transition-colors hover:bg-surface-2 hover:text-text-main"
+            className="flex h-9 w-9 items-center justify-center rounded-xl text-text-secondary transition-colors hover:bg-surface-2 hover:text-text-main"
           >
-            {resolvedIsLight ? <Moon size={20} /> : <Sun size={20} />}
+            {resolvedIsLight ? <Moon size={18} /> : <Sun size={18} />}
           </button>
           <button
             type="button"
             aria-label={`Notifications${unreadCount ? `, ${unreadCount} unread` : ''}`}
-            onClick={() => setNotificationsOpen(true)}
-            className="relative rounded-xl p-2.5 text-text-secondary transition-colors hover:bg-surface-2 hover:text-text-main"
+            onClick={() => setMobileNotificationsOpen(true)}
+            className="relative flex h-9 w-9 items-center justify-center rounded-xl text-text-secondary transition-colors hover:bg-surface-2 hover:text-text-main"
           >
-            <Bell size={20} />
+            <Bell size={18} />
             {unreadCount > 0 && (
-              <span className="absolute right-2 top-2 h-2.5 w-2.5 animate-pulse rounded-full border-2 border-surface-0 bg-error" />
+              <span className="absolute right-1.5 top-1.5 h-2.5 w-2.5 animate-pulse rounded-full border-2 border-surface-0 bg-error" />
             )}
           </button>
-          <Link
-            to="/settings"
-            aria-label="Settings"
-            className="rounded-xl p-2.5 text-text-secondary transition-colors hover:bg-surface-2 hover:text-text-main"
-          >
-            <Settings size={20} />
-          </Link>
         </div>
       </header>
 
       {/* Main column */}
       <main
-        className={`min-h-screen flex-1 p-4 pb-28 pt-[5.5rem] transition-[margin] duration-300 md:p-6 md:pb-8 md:pt-6 ${
-          collapsed ? 'md:ml-[112px]' : 'md:ml-[292px]'
+        className={`min-h-screen flex-1 p-4 pb-32 pt-[calc(5.25rem+env(safe-area-inset-top))] transition-[margin] duration-300 ease-out md:px-6 md:pb-10 md:pt-4 ${
+          collapsed ? 'md:ml-[104px]' : 'md:ml-[288px]'
         }`}
       >
         {/* Desktop floating topbar */}
-        <header className="glass-panel sticky top-4 z-10 mb-8 hidden items-center justify-between gap-4 rounded-[1.5rem] border-surface-3 px-6 py-4 shadow-xl backdrop-blur-2xl md:flex">
-          <div className="group relative flex w-full max-w-md items-center rounded-xl border border-surface-3 bg-surface-1/80 px-4 py-3 text-text-secondary shadow-inner transition-all focus-within:border-primary/50 focus-within:ring-2 focus-within:ring-primary/20">
-            <Search size={18} className="mr-3 shrink-0 transition-colors group-focus-within:text-primary" />
-            <input
-              type="text"
-              readOnly
-              placeholder="Search features, stocks..."
-              aria-label="Search features and stocks"
-              className="w-full cursor-pointer border-none bg-transparent text-sm text-text-main outline-none placeholder:text-text-muted"
-              onClick={() => setPaletteOpen(true)}
+        <header className="glass-panel shell-panel sticky top-4 z-20 mb-6 hidden items-center justify-between gap-4 rounded-[1.25rem] border-surface-3 px-4 py-3 md:flex">
+          <button
+            type="button"
+            onClick={() => setPaletteOpen(true)}
+            aria-label="Open search and command palette"
+            className="group flex w-full max-w-md items-center gap-3 rounded-xl border border-surface-3/80 bg-surface-1/70 px-4 py-2.5 text-left text-sm text-text-muted shadow-inner transition-all hover:border-primary/40 hover:bg-surface-2/60 hover:text-text-secondary"
+          >
+            <Search
+              size={17}
+              className="shrink-0 text-text-muted transition-colors group-hover:text-primary"
             />
-            <kbd className="ml-2 hidden shrink-0 items-center gap-1 rounded-md border border-surface-3 bg-surface-2 px-2.5 py-1 text-[10px] font-bold tracking-widest text-text-muted shadow-sm lg:inline-flex">
-              ⌘K
+            <span className="flex-1 truncate">Search features, stocks, mutual funds…</span>
+            <kbd className="hidden shrink-0 items-center gap-0.5 rounded-lg border border-surface-3 bg-surface-2 px-2 py-1 text-[10px] font-bold tracking-wider text-text-muted shadow-sm lg:inline-flex">
+              {isMac ? '⌘K' : 'Ctrl K'}
             </kbd>
-          </div>
+          </button>
 
-          <div className="flex shrink-0 items-center gap-2.5">
+          <div className="flex shrink-0 items-center gap-3">
             <MarketStatusPill className="hidden xl:inline-flex" />
-            <div className="hidden text-xs font-medium text-text-muted 2xl:block">
+            <span className="hidden text-xs font-medium text-text-muted 2xl:block">
               {formatDateIST(new Date(), { time: false })}
-            </div>
-            <button
-              type="button"
-              onClick={togglePrivacyMode}
-              aria-label={privacyMode ? 'Disable privacy mode' : 'Enable privacy mode'}
-              aria-pressed={privacyMode}
-              title={privacyMode ? 'Disable privacy mode' : 'Enable privacy mode'}
-              className={`rounded-xl border p-3 transition-all ${
-                privacyMode
-                  ? 'border-primary/40 bg-primary/10 text-primary'
-                  : 'border-transparent bg-surface-1 text-text-secondary shadow-sm hover:border-surface-3 hover:text-text-main'
-              }`}
-            >
-              {privacyMode ? <EyeOff size={19} /> : <Eye size={19} />}
-            </button>
-            <button
-              type="button"
-              onClick={toggleDisplayMode}
-              aria-label="Toggle light or dark mode"
-              title={`Display mode: ${displayMode}`}
-              className="rounded-xl border border-transparent bg-surface-1 p-3 text-text-secondary shadow-sm transition-all hover:border-surface-3 hover:text-text-main"
-            >
-              {resolvedIsLight ? <Moon size={20} /> : <Sun size={20} />}
-            </button>
+            </span>
 
-            <div className="relative">
+            <div className="flex items-center gap-1 rounded-2xl border border-surface-3/70 bg-surface-1/60 p-1 shadow-inner">
               <button
                 type="button"
-                aria-label={`Notifications${unreadCount ? `, ${unreadCount} unread` : ''}`}
-                aria-expanded={notificationsOpen}
-                onClick={() => {
-                  setNotificationsOpen((open) => !open);
-                  setProfileMenuOpen(false);
-                }}
-                className="relative rounded-xl border border-transparent bg-surface-1 p-3 text-text-secondary shadow-sm transition-all hover:border-surface-3 hover:text-text-main"
+                onClick={togglePrivacyMode}
+                aria-label={privacyMode ? 'Disable privacy mode' : 'Enable privacy mode'}
+                aria-pressed={privacyMode}
+                title={privacyMode ? 'Disable privacy mode' : 'Enable privacy mode'}
+                className={iconButtonClass(privacyMode)}
               >
-                <Bell size={20} className={unreadCount > 0 ? 'text-text-main' : ''} />
-                {unreadCount > 0 && (
-                  <span className="absolute right-2.5 top-2.5 h-3 w-3 animate-pulse rounded-full border-2 border-surface-1 bg-error shadow-[0_0_8px_var(--error)]" />
-                )}
+                {privacyMode ? <EyeOff size={18} /> : <Eye size={18} />}
+              </button>
+              <button
+                type="button"
+                onClick={toggleDisplayMode}
+                aria-label="Toggle light or dark mode"
+                title={`Display mode: ${displayMode}`}
+                className={iconButtonClass()}
+              >
+                {resolvedIsLight ? <Moon size={18} /> : <Sun size={18} />}
               </button>
 
-              {notificationsOpen && (
-                <>
-                  <div
-                    className="fixed inset-0 z-30"
-                    onClick={() => setNotificationsOpen(false)}
-                    role="presentation"
-                  />
-                  <div className="glass-panel absolute right-0 top-16 z-40 w-80 origin-top-right overflow-hidden rounded-3xl border-surface-3 bg-surface-1 shadow-[0_20px_60px_-15px_rgba(0,0,0,0.5)] animate-scale-in">
-                    <div className="flex items-center justify-between border-b border-surface-3 bg-surface-2/50 p-4 backdrop-blur-md">
+              <div className="relative" data-shell-menu>
+                <button
+                  type="button"
+                  aria-label={`Notifications${unreadCount ? `, ${unreadCount} unread` : ''}`}
+                  aria-expanded={notificationsOpen}
+                  aria-haspopup="menu"
+                  onClick={() => {
+                    setNotificationsOpen((open) => !open);
+                    setProfileMenuOpen(false);
+                  }}
+                  className={iconButtonClass(notificationsOpen)}
+                >
+                  <Bell size={18} className={unreadCount > 0 ? 'text-text-main' : ''} />
+                  {unreadCount > 0 && (
+                    <span className="absolute right-1.5 top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full border-2 border-surface-1 bg-error px-0.5 text-[9px] font-black leading-none text-white shadow-[0_0_8px_var(--error)]">
+                      {unreadCount > 9 ? '9+' : unreadCount}
+                    </span>
+                  )}
+                </button>
+
+                {notificationsOpen && (
+                  <div className="glass-panel absolute right-0 top-12 z-50 w-[340px] origin-top-right overflow-hidden rounded-2xl border-surface-3 bg-surface-1 shadow-[0_24px_70px_-18px_rgba(0,0,0,0.65)] animate-scale-in">
+                    <div className="flex items-center justify-between border-b border-surface-3/70 bg-surface-2/40 px-4 py-3.5 backdrop-blur-md">
                       <h3 className="flex items-center gap-2 text-sm font-bold text-text-main">
-                        <Bell size={16} className="text-primary" /> Notifications
+                        <Bell size={15} className="text-primary" /> Notifications
+                        {unreadCount > 0 && (
+                          <span className="rounded-full bg-primary/15 px-1.5 py-0.5 text-[10px] font-black text-primary">
+                            {unreadCount}
+                          </span>
+                        )}
                       </h3>
                       <div className="flex gap-3">
                         <button
                           type="button"
                           onClick={() => markAllAsRead()}
                           disabled={unreadCount === 0}
-                          className="text-[10px] font-bold uppercase tracking-wider text-primary disabled:opacity-40"
+                          className="text-[10px] font-bold uppercase tracking-wider text-primary transition-opacity hover:opacity-80 disabled:opacity-40"
                         >
-                          Mark Read
+                          Mark read
                         </button>
                         <button
                           type="button"
                           onClick={() => clearAll()}
                           disabled={notifications.length === 0}
-                          className="text-[10px] font-bold uppercase tracking-wider text-text-muted hover:text-error disabled:opacity-40"
+                          className="text-[10px] font-bold uppercase tracking-wider text-text-muted transition-colors hover:text-error disabled:opacity-40"
                         >
                           Clear
                         </button>
                       </div>
                     </div>
-                    <div className="custom-scrollbar max-h-[350px] overflow-y-auto p-3">
+                    <div className="custom-scrollbar max-h-[360px] overflow-y-auto p-3">
                       {notificationList}
                     </div>
                   </div>
-                </>
-              )}
-            </div>
-
-            <div className="relative">
-              <button
-                type="button"
-                onClick={() => {
-                  setProfileMenuOpen((open) => !open);
-                  setNotificationsOpen(false);
-                }}
-                aria-label="Open profile menu"
-                aria-expanded={profileMenuOpen}
-                className="flex h-11 w-11 items-center justify-center overflow-hidden rounded-xl border border-primary/25 bg-primary/10 text-xs font-bold text-primary shadow-sm transition-all hover:border-primary/50"
-              >
-                {profile?.avatarUrl ? (
-                  <img
-                    src={String(profile.avatarUrl)}
-                    alt={String(displayName)}
-                    className="h-full w-full object-cover"
-                  />
-                ) : (
-                  initials || 'R'
                 )}
-              </button>
-              {profileMenuOpen && (
-                <>
-                  <div
-                    className="fixed inset-0 z-30"
-                    onClick={() => setProfileMenuOpen(false)}
-                    role="presentation"
+              </div>
+
+              <span className="mx-0.5 h-6 w-px bg-surface-3" />
+
+              <div className="relative" data-shell-menu>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setProfileMenuOpen((open) => !open);
+                    setNotificationsOpen(false);
+                  }}
+                  aria-label="Open profile menu"
+                  aria-expanded={profileMenuOpen}
+                  aria-haspopup="menu"
+                  className={`flex h-10 items-center gap-1.5 rounded-xl border px-1.5 pr-2 transition-all ${
+                    profileMenuOpen
+                      ? 'border-primary/40 bg-primary/10'
+                      : 'border-transparent hover:border-surface-3 hover:bg-surface-2'
+                  }`}
+                >
+                  <Avatar
+                    avatarUrl={profile?.avatarUrl}
+                    name={String(displayName)}
+                    initials={initials}
+                    className="h-8 w-8"
                   />
-                  <div className="glass-panel absolute right-0 z-40 mt-3 w-60 rounded-2xl border-surface-3 bg-surface-1 p-2 shadow-xl">
-                    <div className="px-3 py-2">
-                      <p className="truncate text-sm font-semibold text-text-main">{displayName}</p>
-                      <p className="truncate text-xs text-text-muted">{user?.email}</p>
+                  <ChevronDown
+                    size={14}
+                    className={`text-text-muted transition-transform ${
+                      profileMenuOpen ? 'rotate-180' : ''
+                    }`}
+                  />
+                </button>
+                {profileMenuOpen && (
+                  <div className="glass-panel absolute right-0 top-12 z-50 w-64 origin-top-right rounded-2xl border-surface-3 bg-surface-1 p-2 shadow-[0_24px_70px_-18px_rgba(0,0,0,0.65)] animate-scale-in">
+                    <div className="flex items-center gap-3 px-2.5 py-2.5">
+                      <Avatar
+                        avatarUrl={profile?.avatarUrl}
+                        name={String(displayName)}
+                        initials={initials}
+                        className="h-10 w-10"
+                      />
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-bold text-text-main">{displayName}</p>
+                        <p className="truncate text-[11px] text-text-muted">{user?.email}</p>
+                      </div>
                     </div>
-                    <div className="my-1 border-t border-surface-3" />
+                    <div className="my-1 border-t border-surface-3/70" />
                     <Link
                       to="/settings"
                       onClick={() => setProfileMenuOpen(false)}
-                      className="flex items-center gap-2 rounded-xl px-3 py-2 text-sm text-text-secondary hover:bg-surface-2 hover:text-text-main"
+                      className="flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-[13px] font-medium text-text-secondary transition-colors hover:bg-surface-2 hover:text-text-main"
                     >
-                      <Settings size={16} /> Settings & preferences
+                      <Settings size={16} className="text-text-muted" /> Settings & preferences
                     </Link>
                     <Link
                       to="/tax"
                       onClick={() => setProfileMenuOpen(false)}
-                      className="flex items-center gap-2 rounded-xl px-3 py-2 text-sm text-text-secondary hover:bg-surface-2 hover:text-text-main"
+                      className="flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-[13px] font-medium text-text-secondary transition-colors hover:bg-surface-2 hover:text-text-main"
                     >
-                      <FileText size={16} /> Tax Advisor
+                      <FileText size={16} className="text-text-muted" /> Tax Advisor
                     </Link>
+                    <Link
+                      to="/learn"
+                      onClick={() => setProfileMenuOpen(false)}
+                      className="flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-[13px] font-medium text-text-secondary transition-colors hover:bg-surface-2 hover:text-text-main"
+                    >
+                      <GraduationCap size={16} className="text-text-muted" /> Academy
+                    </Link>
+                    <div className="my-1 border-t border-surface-3/70" />
                     <button
                       type="button"
                       onClick={handleLogout}
-                      className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-sm text-error hover:bg-error/10"
+                      className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-[13px] font-semibold text-error transition-colors hover:bg-error/10"
                     >
                       <LogOut size={16} /> Sign out
                     </button>
                   </div>
-                </>
-              )}
+                )}
+              </div>
             </div>
           </div>
         </header>
@@ -635,8 +840,9 @@ const Layout: React.FC = () => {
         <div className="mx-auto max-w-7xl animate-fade-in-up">
           <Suspense
             fallback={
-              <div className="flex min-h-[50vh] items-center justify-center p-8">
+              <div className="flex min-h-[50vh] flex-col items-center justify-center gap-3 p-8">
                 <div className="h-8 w-8 animate-spin rounded-full border-2 border-surface-3 border-t-primary" />
+                <p className="text-xs font-medium text-text-muted">Loading…</p>
               </div>
             }
           >
@@ -646,11 +852,8 @@ const Layout: React.FC = () => {
       </main>
 
       {/* Mobile bottom dock */}
-      <nav
-        aria-label="Primary navigation"
-        className="bottom-dock border-t border-surface-3 bg-surface-1/90 shadow-[0_-10px_40px_rgba(0,0,0,0.5)] backdrop-blur-3xl md:hidden"
-      >
-        <div className="mx-auto flex max-w-lg items-center justify-around py-1">
+      <nav aria-label="Primary navigation" className="bottom-dock md:hidden">
+        <div className="mx-auto flex max-w-lg items-center gap-1">
           {DOCK_NAV.map((item) => {
             const active = isActivePath(location.pathname, item.path);
             const Icon = item.icon;
@@ -659,14 +862,19 @@ const Layout: React.FC = () => {
                 key={item.path}
                 to={item.path}
                 onClick={handleNav}
-                className={`relative flex flex-col items-center gap-1 rounded-2xl px-4 py-2 transition-all duration-300 ${
-                  active ? 'text-primary' : 'text-text-secondary hover:bg-surface-2 hover:text-text-main'
+                aria-current={active ? 'page' : undefined}
+                className={`relative flex flex-1 flex-col items-center gap-0.5 rounded-2xl px-2 py-2 transition-all duration-200 ${
+                  active
+                    ? 'bg-primary/10 text-primary shadow-[inset_0_1px_0_var(--glass-highlight)]'
+                    : 'text-text-secondary hover:bg-surface-2/70 hover:text-text-main'
                 }`}
               >
-                {active && (
-                  <span className="absolute top-0 h-1 w-8 rounded-full bg-primary shadow-[0_0_8px_var(--primary-glow)] animate-scale-in" />
-                )}
-                <Icon size={22} className={active ? 'scale-110' : ''} />
+                <Icon
+                  size={20}
+                  className={
+                    active ? 'scale-105 drop-shadow-[0_0_8px_var(--primary-glow)]' : ''
+                  }
+                />
                 <span className="text-[10px] font-bold tracking-wide">{item.label}</span>
               </NavLink>
             );
@@ -674,11 +882,15 @@ const Layout: React.FC = () => {
           <button
             type="button"
             onClick={() => setSidebarOpen((open) => !open)}
-            className={`flex flex-col items-center gap-1 rounded-2xl px-4 py-2 transition-all duration-300 ${
-              sidebarOpen ? 'text-primary' : 'text-text-secondary hover:bg-surface-2 hover:text-text-main'
+            aria-label="Open navigation menu"
+            aria-expanded={sidebarOpen}
+            className={`flex flex-1 flex-col items-center gap-0.5 rounded-2xl px-2 py-2 transition-all duration-200 ${
+              sidebarOpen
+                ? 'bg-primary/10 text-primary'
+                : 'text-text-secondary hover:bg-surface-2/70 hover:text-text-main'
             }`}
           >
-            {sidebarOpen ? <X size={22} className="scale-110" /> : <MoreHorizontal size={22} />}
+            {sidebarOpen ? <X size={20} /> : <MoreHorizontal size={20} />}
             <span className="text-[10px] font-bold tracking-wide">Menu</span>
           </button>
         </div>
@@ -686,8 +898,8 @@ const Layout: React.FC = () => {
 
       {/* Mobile notifications sheet */}
       <Sheet
-        open={notificationsOpen}
-        onClose={() => setNotificationsOpen(false)}
+        open={mobileNotificationsOpen}
+        onClose={closeMobileNotifications}
         title="Notifications"
         description={unreadCount > 0 ? `${unreadCount} unread` : 'You are all caught up'}
         size="md"
@@ -697,7 +909,7 @@ const Layout: React.FC = () => {
               type="button"
               onClick={() => markAllAsRead()}
               disabled={unreadCount === 0}
-              className="flex-1 rounded-xl border border-surface-3 bg-surface-2 px-4 py-2.5 text-sm font-semibold text-text-main disabled:opacity-40"
+              className="flex-1 rounded-xl border border-surface-3 bg-surface-2 px-4 py-2.5 text-sm font-semibold text-text-main transition-colors hover:bg-surface-3 disabled:opacity-40"
             >
               Mark all read
             </button>
@@ -705,7 +917,7 @@ const Layout: React.FC = () => {
               type="button"
               onClick={() => clearAll()}
               disabled={notifications.length === 0}
-              className="flex-1 rounded-xl border border-surface-3 px-4 py-2.5 text-sm font-semibold text-error disabled:opacity-40"
+              className="flex-1 rounded-xl border border-surface-3 px-4 py-2.5 text-sm font-semibold text-error transition-colors hover:bg-error/10 disabled:opacity-40"
             >
               Clear all
             </button>
@@ -715,7 +927,7 @@ const Layout: React.FC = () => {
         {notificationList}
       </Sheet>
 
-      <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} />
+      <CommandPalette open={paletteOpen} onClose={closePalette} />
     </div>
   );
 };

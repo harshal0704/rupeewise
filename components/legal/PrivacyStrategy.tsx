@@ -10,11 +10,13 @@ const PrivacyStrategy: React.FC = () => {
           <ArrowLeft size={16} /> Back
         </Link>
         <div className="mt-5 flex items-center gap-3">
-          <span className="flex h-10 w-10 items-center justify-center rounded-2xl bg-primary/10 text-primary">
-            <ShieldCheck size={20} />
+          <span className="flex h-11 w-11 items-center justify-center rounded-2xl border border-primary/25 bg-primary/10 text-primary shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]">
+            <ShieldCheck size={21} />
           </span>
           <div>
-            <h1 className="text-2xl font-bold tracking-tight">Privacy Policy</h1>
+            <h1 className="text-2xl font-black tracking-tight md:text-3xl">
+              <span className="gradient-text-hero">Privacy Policy</span>
+            </h1>
             <p className="text-xs text-text-muted">Version 2.0 · Last updated 20 December 2026</p>
           </div>
         </div>

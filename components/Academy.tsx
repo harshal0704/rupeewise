@@ -30,6 +30,7 @@ import { useDialog } from '../context/DialogContext';
 import { safeUrl } from '../lib/format';
 import MarkdownRenderer from '../services/markdownRenderer';
 import FinancialTree from './FinancialTree';
+import { PageHeader } from './ui/PageHeader';
 
 interface CourseLesson {
   title: string;
@@ -814,41 +815,38 @@ const Academy: React.FC = () => {
   const completedTopics = modules.filter((m) => m.isCompleted).map((m) => m.title);
 
   return (
-    <div className="animate-fade-in relative space-y-8 pb-20">
-      <header className="flex flex-col justify-between gap-4 md:flex-row md:items-center">
-        <div>
-          <h1 className="flex items-center gap-2 text-3xl font-bold text-text-main">
-            <GraduationCap className="text-primary" /> RupeeWise Academy
-          </h1>
-          <p className="text-text-secondary">
-            Master your money with structured paths and AI tutoring.
-          </p>
-        </div>
-        <div className="flex rounded-2xl border border-surface-3 bg-surface-1/50 p-1.5 backdrop-blur-xl">
-          <button
-            type="button"
-            onClick={() => setActiveTab('tree')}
-            className={`flex items-center gap-2 rounded-xl px-5 py-3 text-[11px] font-black uppercase tracking-wider transition-all duration-300 ${
-              activeTab === 'tree'
-                ? 'bg-primary text-primary-foreground shadow-xl shadow-primary/20'
-                : 'text-text-muted hover:bg-surface-2 hover:text-text-main'
-            }`}
-          >
-            <Network size={14} /> Curriculum Tree
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab('courses')}
-            className={`flex items-center gap-2 rounded-xl px-5 py-3 text-[11px] font-black uppercase tracking-wider transition-all duration-300 ${
-              activeTab === 'courses'
-                ? 'bg-primary text-primary-foreground shadow-xl shadow-primary/20'
-                : 'text-text-muted hover:bg-surface-2 hover:text-text-main'
-            }`}
-          >
-            <BookOpen size={14} /> My Courses
-          </button>
-        </div>
-      </header>
+    <div className="animate-fade-in relative space-y-6 pb-10">
+      <PageHeader
+        icon={GraduationCap}
+        title="RupeeWise Academy"
+        subtitle="Master your money with structured paths, AI tutoring and adaptive quizzes."
+        actions={
+          <div className="segmented-tabs flex rounded-2xl border border-surface-3 bg-surface-1 p-1.5 backdrop-blur-xl">
+            <button
+              type="button"
+              onClick={() => setActiveTab('tree')}
+              className={`flex items-center gap-2 rounded-xl px-4 py-2.5 text-[11px] font-black uppercase tracking-wider transition-all duration-200 ${
+                activeTab === 'tree'
+                  ? 'bg-primary text-primary-foreground shadow-xl shadow-primary/20'
+                  : 'text-text-muted hover:bg-surface-2 hover:text-text-main'
+              }`}
+            >
+              <Network size={14} /> Curriculum Tree
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('courses')}
+              className={`flex items-center gap-2 rounded-xl px-4 py-2.5 text-[11px] font-black uppercase tracking-wider transition-all duration-200 ${
+                activeTab === 'courses'
+                  ? 'bg-primary text-primary-foreground shadow-xl shadow-primary/20'
+                  : 'text-text-muted hover:bg-surface-2 hover:text-text-main'
+              }`}
+            >
+              <BookOpen size={14} /> My Courses
+            </button>
+          </div>
+        }
+      />
 
       <div className="grid grid-cols-1 gap-8 lg:grid-cols-3">
         {/* Main Content Area */}

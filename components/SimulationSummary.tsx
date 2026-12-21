@@ -4,6 +4,7 @@ import { ArrowLeft, TrendingUp } from 'lucide-react';
 import type { SimulationSummaryState } from './SimulationSandbox';
 import { AmountText } from './ui/AmountText';
 import { EmptyState } from './ui/EmptyState';
+import { PageHeader } from './ui/PageHeader';
 
 function QuantileChart({ state }: { state: SimulationSummaryState }) {
   const geometry = useMemo(() => {
@@ -88,23 +89,32 @@ const SimulationSummary: React.FC = () => {
 
   return (
     <div className="space-y-5">
-      <div className="flex items-center justify-between gap-3">
-        <button
-          type="button"
-          onClick={() => navigate(-1)}
-          className="flex items-center gap-1.5 text-sm font-medium text-text-secondary hover:text-text-main"
-        >
-          <ArrowLeft size={16} /> Edit simulation
-        </button>
-        {state.ticker && (
-          <span className="text-xs text-text-muted">{state.ticker}</span>
-        )}
-      </div>
+      <PageHeader
+        icon={TrendingUp}
+        title="Simulation Summary"
+        subtitle="Monte Carlo wealth projection, risk bands and real purchasing power."
+        actions={
+          <button
+            type="button"
+            onClick={() => navigate(-1)}
+            className="flex items-center gap-2 rounded-xl border border-surface-3 bg-surface-1 px-3 py-2.5 text-sm font-semibold"
+          >
+            <ArrowLeft size={15} /> Edit simulation
+          </button>
+        }
+      />
 
       <div className="rounded-3xl border border-surface-3 bg-surface-1 p-5">
-        <p className="text-xs font-medium uppercase tracking-wider text-text-muted">
-          Median projected wealth after {state.years} years
-        </p>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="text-xs font-medium uppercase tracking-wider text-text-muted">
+            Median projected wealth after {state.years} years
+          </p>
+          {state.ticker && (
+            <span className="rounded-full border border-primary/25 bg-primary/10 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-primary">
+              {state.ticker}
+            </span>
+          )}
+        </div>
         <p className="mt-2 text-3xl sm:text-4xl font-black tabular-nums">
           <AmountText value={finalP50} currency={currency} />
         </p>

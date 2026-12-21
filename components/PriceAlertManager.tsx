@@ -5,6 +5,7 @@ import { useDialog } from '../context/DialogContext';
 import { AmountText } from './ui/AmountText';
 import { EmptyState } from './ui/EmptyState';
 import { Sheet } from './ui/Sheet';
+import { PageHeader } from './ui/PageHeader';
 
 const inputClass =
   'w-full rounded-xl border border-surface-3 bg-surface-2 px-3 py-2.5 text-sm text-text-main outline-none focus:border-primary';
@@ -121,34 +122,33 @@ const PriceAlertManager: React.FC = () => {
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight">Price Alerts</h1>
-          <p className="text-sm text-text-secondary">
-            Evaluated server-side every 15 minutes; triggered alerts land in your notifications.
-          </p>
-        </div>
-        <div className="flex gap-2">
-          <button
-            type="button"
-            onClick={() => void load()}
-            className="rounded-xl border border-surface-3 bg-surface-1 px-3 py-2.5 text-sm font-semibold flex items-center gap-2"
-          >
-            <RefreshCw size={15} /> Refresh
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setForm(emptyForm);
-              setLivePrice(null);
-              setFormOpen(true);
-            }}
-            className="rounded-xl bg-primary px-3 py-2.5 text-sm font-bold text-primary-foreground flex items-center gap-2"
-          >
-            <Plus size={16} /> New alert
-          </button>
-        </div>
-      </div>
+      <PageHeader
+        icon={BellRing}
+        title="Price Alerts"
+        subtitle="Evaluated server-side every 15 minutes; triggered alerts land in your notifications."
+        actions={
+          <>
+            <button
+              type="button"
+              onClick={() => void load()}
+              className="flex items-center gap-2 rounded-xl border border-surface-3 bg-surface-1 px-3 py-2.5 text-sm font-semibold"
+            >
+              <RefreshCw size={15} /> Refresh
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setForm(emptyForm);
+                setLivePrice(null);
+                setFormOpen(true);
+              }}
+              className="flex items-center gap-2 rounded-xl bg-primary px-3.5 py-2.5 text-sm font-bold text-primary-foreground"
+            >
+              <Plus size={16} /> New alert
+            </button>
+          </>
+        }
+      />
 
       {summary && (
         <div className="grid grid-cols-3 gap-3">

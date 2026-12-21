@@ -46,7 +46,7 @@ export const ConfirmSheet: React.FC<ConfirmSheetProps> = ({
               setInput('');
               onClose();
             }}
-            className="flex-1 rounded-xl border border-surface-3 bg-surface-2 px-4 py-3 text-sm font-semibold text-text-main"
+            className="flex-1 rounded-xl border border-surface-3 bg-surface-2 px-4 py-3 text-sm font-semibold text-text-main transition-colors hover:bg-surface-3"
           >
             {cancelLabel}
           </button>
@@ -57,8 +57,10 @@ export const ConfirmSheet: React.FC<ConfirmSheetProps> = ({
               onConfirm();
               setInput('');
             }}
-            className={`flex-1 rounded-xl px-4 py-3 text-sm font-semibold disabled:opacity-40 ${
-              destructive ? 'bg-error text-surface-0' : 'bg-primary text-primary-foreground'
+            className={`flex-1 rounded-xl px-4 py-3 text-sm font-semibold transition-all disabled:cursor-not-allowed disabled:opacity-40 ${
+              destructive
+                ? 'bg-error text-surface-0 shadow-lg shadow-error/20 hover:brightness-105'
+                : 'bg-primary text-primary-foreground'
             }`}
           >
             {confirmLabel}
@@ -68,8 +70,8 @@ export const ConfirmSheet: React.FC<ConfirmSheetProps> = ({
     >
       {requireText && (
         <div>
-          <label className="block text-xs font-medium text-text-muted mb-1.5">
-            Type <span className="text-error font-semibold">{requireText}</span> to confirm
+          <label className="mb-1.5 block text-xs font-medium text-text-muted">
+            Type <span className="font-semibold text-error">{requireText}</span> to confirm
           </label>
           <input
             type="text"

@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { Plus, Trash2, Zap } from 'lucide-react';
 import { analyzeOptionsStrategy, type OptionLeg } from '../lib/optionsMath';
 import { AmountText } from './ui/AmountText';
+import { PageHeader } from './ui/PageHeader';
 
 type LegRow = {
   type: 'call' | 'put';
@@ -188,12 +189,11 @@ const OptionsSimulator: React.FC = () => {
 
   return (
     <div className="space-y-5">
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight">Options Payoff Lab</h1>
-        <p className="text-sm text-text-secondary">
-          Exact multi-leg payoff, breakevens and max profit/loss with real charges.
-        </p>
-      </div>
+      <PageHeader
+        icon={Zap}
+        title="Options Payoff Lab"
+        subtitle="Exact multi-leg payoff, breakevens and max profit/loss with real charges."
+      />
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
         <div className="lg:col-span-2 rounded-3xl border border-surface-3 bg-surface-1 p-5">

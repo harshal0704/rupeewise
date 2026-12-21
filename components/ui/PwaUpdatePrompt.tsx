@@ -30,18 +30,26 @@ export const PwaUpdatePrompt: React.FC = () => {
   if (!needRefresh && !offlineReady) return null;
 
   return (
-    <div className="fixed bottom-24 md:bottom-6 right-4 left-4 sm:left-auto z-[115] sm:w-[360px]">
-      <div className="rounded-2xl border border-surface-3 bg-surface-1/95 backdrop-blur-xl px-4 py-3 shadow-xl flex items-start gap-3">
-        {needRefresh ? (
-          <RefreshCw size={18} className="text-primary mt-0.5 shrink-0" />
-        ) : (
-          <WifiOff size={18} className="text-success mt-0.5 shrink-0" />
-        )}
+    <div className="fixed bottom-24 left-4 right-4 z-[115] sm:left-auto sm:w-[360px] md:bottom-6">
+      <div className="glass-panel flex items-start gap-3 rounded-2xl border-surface-3 bg-surface-1/95 px-4 py-3.5 shadow-[0_20px_50px_-18px_rgba(0,0,0,0.6)] backdrop-blur-xl">
+        <span
+          className={`mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border ${
+            needRefresh
+              ? 'border-primary/25 bg-primary/10'
+              : 'border-success/25 bg-success/10'
+          }`}
+        >
+          {needRefresh ? (
+            <RefreshCw size={16} className="text-primary" />
+          ) : (
+            <WifiOff size={16} className="text-success" />
+          )}
+        </span>
         <div className="min-w-0 flex-1">
-          <p className="text-sm font-semibold text-text-main">
+          <p className="text-sm font-bold text-text-main">
             {needRefresh ? 'Update available' : 'Ready to work offline'}
           </p>
-          <p className="text-xs text-text-muted mt-0.5">
+          <p className="mt-0.5 text-xs leading-relaxed text-text-muted">
             {needRefresh
               ? 'A new version of RupeeWise has been downloaded.'
               : 'Core screens are cached for quick access without a network.'}
@@ -53,7 +61,7 @@ export const PwaUpdatePrompt: React.FC = () => {
                 void updateServiceWorker?.(true);
                 setNeedRefresh(false);
               }}
-              className="mt-2 rounded-xl bg-primary px-3 py-1.5 text-xs font-bold text-primary-foreground"
+              className="mt-2.5 rounded-xl bg-primary px-3 py-1.5 text-xs font-bold text-primary-foreground"
             >
               Reload now
             </button>
@@ -66,9 +74,9 @@ export const PwaUpdatePrompt: React.FC = () => {
             setNeedRefresh(false);
             setOfflineReady(false);
           }}
-          className="text-text-muted hover:text-text-main"
+          className="rounded-lg p-1 text-text-muted transition-colors hover:bg-surface-2 hover:text-text-main"
         >
-          <X size={16} />
+          <X size={15} />
         </button>
       </div>
     </div>

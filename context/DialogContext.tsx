@@ -1,4 +1,4 @@
-import React, { createContext, useCallback, useContext, useMemo, useRef, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { AlertTriangle, CheckCircle2, Info, X, XCircle } from 'lucide-react';
 
 export type ToastVariant = 'info' | 'success' | 'warning' | 'error';
@@ -30,11 +30,30 @@ interface PendingConfirm extends ConfirmOptions {
   resolve: (value: boolean) => void;
 }
 
-const TOAST_STYLES: Record<ToastVariant, { border: string; icon: React.ReactNode }> = {
-  info: { border: 'border-info/40', icon: <Info size={18} className="text-info" /> },
-  success: { border: 'border-success/40', icon: <CheckCircle2 size={18} className="text-success" /> },
-  warning: { border: 'border-warning/40', icon: <AlertTriangle size={18} className="text-warning" /> },
-  error: { border: 'border-error/40', icon: <XCircle size={18} className="text-error" /> },
+const TOAST_STYLES: Record<
+  ToastVariant,
+  { accent: string; iconWrap: string; icon: React.ReactNode }
+> = {
+  info: {
+    accent: 'border-info/35',
+    iconWrap: 'border-info/25 bg-info/10',
+    icon: <Info size={17} className="text-info" />,
+  },
+  success: {
+    accent: 'border-success/35',
+    iconWrap: 'border-success/25 bg-success/10',
+    icon: <CheckCircle2 size={17} className="text-success" />,
+  },
+  warning: {
+    accent: 'border-warning/35',
+    iconWrap: 'border-warning/25 bg-warning/10',
+    icon: <AlertTriangle size={17} className="text-warning" />,
+  },
+  error: {
+    accent: 'border-error/35',
+    iconWrap: 'border-error/25 bg-error/10',
+    icon: <XCircle size={17} className="text-error" />,
+  },
 };
 
 export const DialogProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
@@ -69,11 +88,27 @@ export const DialogProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     });
   }, []);
 
-  const closeConfirm = (result: boolean) => {
-    confirmState?.resolve(result);
-    setConfirmState(null);
+  const closeConfirm = useCallback((result: boolean) => {
+    setConfirmState((state) => {
+      state?.resolve(result);
+      return null;
+    });
     setConfirmInput('');
-  };
+  }, []);
+
+  useEffect(() => {
+    if (!confirmState) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') closeConfirm(false);
+    };
+    window.addEventListener('keydown', onKey);
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      document.body.style.overflow = previousOverflow;
+    };
+  }, [confirmState, closeConfirm]);
 
   const canConfirm =
     !confirmState?.requireText || confirmInput.trim() === confirmState.requireText;
@@ -85,29 +120,33 @@ export const DialogProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       {children}
 
       {/* Toasts */}
-      <div className="fixed top-4 right-4 left-4 sm:left-auto z-[120] flex flex-col gap-2 pointer-events-none sm:w-[360px]">
+      <div className="pointer-events-none fixed left-4 right-4 top-4 z-[150] flex flex-col gap-2 sm:left-auto sm:w-[380px]">
         {toasts.map((t) => {
           const style = TOAST_STYLES[t.variant];
           return (
             <div
               key={t.id}
               role="status"
-              className={`pointer-events-auto rounded-2xl border ${style.border} bg-surface-1/95 backdrop-blur-xl px-4 py-3 shadow-xl flex items-start gap-3 animate-fade-in-down`}
+              className={`glass-panel pointer-events-auto flex items-start gap-3 rounded-2xl border ${style.accent} bg-surface-1/95 px-4 py-3.5 shadow-[0_20px_50px_-18px_rgba(0,0,0,0.6)] backdrop-blur-xl animate-fade-in-down`}
             >
-              <span className="mt-0.5 shrink-0">{style.icon}</span>
-              <div className="min-w-0 flex-1">
-                {t.title && (
-                  <p className="text-sm font-semibold text-text-main">{t.title}</p>
-                )}
-                <p className="text-sm text-text-secondary break-words">{t.message}</p>
+              <span
+                className={`mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border ${style.iconWrap}`}
+              >
+                {style.icon}
+              </span>
+              <div className="min-w-0 flex-1 pt-0.5">
+                {t.title && <p className="text-sm font-bold text-text-main">{t.title}</p>}
+                <p className="break-words text-[13px] leading-relaxed text-text-secondary">
+                  {t.message}
+                </p>
               </div>
               <button
                 type="button"
                 aria-label="Dismiss notification"
                 onClick={() => dismissToast(t.id)}
-                className="text-text-muted hover:text-text-main transition-colors"
+                className="mt-0.5 rounded-lg p-1 text-text-muted transition-colors hover:bg-surface-2 hover:text-text-main"
               >
-                <X size={16} />
+                <X size={15} />
               </button>
             </div>
           );
@@ -117,65 +156,76 @@ export const DialogProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       {/* Confirm bottom sheet / dialog */}
       {confirmState && (
         <div
-          className="fixed inset-0 z-[130] flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-sm p-0 sm:p-4"
+          className="fixed inset-0 z-[160] flex items-end justify-center bg-black/65 backdrop-blur-md sm:items-center sm:p-4"
           role="dialog"
           aria-modal="true"
           aria-labelledby="confirm-sheet-title"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) closeConfirm(false);
+          }}
         >
-          <div className="w-full sm:max-w-md rounded-t-3xl sm:rounded-3xl border border-surface-3 bg-surface-1 p-5 sm:p-6 shadow-2xl animate-fade-in-up">
-            <div className="flex items-start justify-between gap-3">
-              <h3 id="confirm-sheet-title" className="text-lg font-bold text-text-main">
-                {confirmState.title}
-              </h3>
-              <button
-                type="button"
-                aria-label="Close"
-                onClick={() => closeConfirm(false)}
-                className="text-text-muted hover:text-text-main"
-              >
-                <X size={18} />
-              </button>
-            </div>
-            {confirmState.message && (
-              <p className="mt-2 text-sm text-text-secondary leading-relaxed">
-                {confirmState.message}
-              </p>
-            )}
-            {confirmState.requireText && (
-              <div className="mt-4">
-                <label className="block text-xs font-medium text-text-muted mb-1.5">
-                  Type <span className="text-error font-semibold">{confirmState.requireText}</span> to confirm
-                </label>
-                <input
-                  type="text"
-                  autoFocus
-                  value={confirmInput}
-                  onChange={(e) => setConfirmInput(e.target.value)}
-                  className="w-full rounded-xl border border-surface-3 bg-surface-2 px-3 py-2.5 text-sm text-text-main outline-none focus:border-primary"
-                  placeholder={confirmState.requireText}
-                />
+          <div className="glass-panel w-full overflow-hidden rounded-t-[1.75rem] border-surface-3 bg-surface-1 shadow-[0_30px_80px_-20px_rgba(0,0,0,0.7)] animate-fade-in-up sm:max-w-md sm:rounded-[1.75rem]">
+            <div className="mx-auto mt-2.5 h-1 w-10 rounded-full bg-surface-4 sm:hidden" />
+            <div className="p-5 sm:p-6">
+              <div className="flex items-start justify-between gap-3">
+                <h3
+                  id="confirm-sheet-title"
+                  className="font-display text-lg font-black tracking-tight text-text-main"
+                >
+                  {confirmState.title}
+                </h3>
+                <button
+                  type="button"
+                  aria-label="Close"
+                  onClick={() => closeConfirm(false)}
+                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-text-muted transition-colors hover:bg-surface-2 hover:text-text-main"
+                >
+                  <X size={17} />
+                </button>
               </div>
-            )}
-            <div className="mt-5 flex gap-3">
-              <button
-                type="button"
-                onClick={() => closeConfirm(false)}
-                className="flex-1 rounded-xl border border-surface-3 bg-surface-2 px-4 py-3 text-sm font-semibold text-text-main hover:bg-surface-3 transition-colors"
-              >
-                {confirmState.cancelLabel ?? 'Cancel'}
-              </button>
-              <button
-                type="button"
-                disabled={!canConfirm}
-                onClick={() => closeConfirm(true)}
-                className={`flex-1 rounded-xl px-4 py-3 text-sm font-semibold transition-colors disabled:opacity-40 ${
-                  confirmState.destructive
-                    ? 'bg-error text-surface-0'
-                    : 'bg-primary text-black'
-                }`}
-              >
-                {confirmState.confirmLabel ?? 'Confirm'}
-              </button>
+              {confirmState.message && (
+                <p className="mt-2 text-sm leading-relaxed text-text-secondary">
+                  {confirmState.message}
+                </p>
+              )}
+              {confirmState.requireText && (
+                <div className="mt-4">
+                  <label className="mb-1.5 block text-xs font-medium text-text-muted">
+                    Type{' '}
+                    <span className="font-semibold text-error">{confirmState.requireText}</span> to
+                    confirm
+                  </label>
+                  <input
+                    type="text"
+                    autoFocus
+                    value={confirmInput}
+                    onChange={(e) => setConfirmInput(e.target.value)}
+                    className="w-full rounded-xl border border-surface-3 bg-surface-2 px-3 py-2.5 text-sm text-text-main outline-none focus:border-primary"
+                    placeholder={confirmState.requireText}
+                  />
+                </div>
+              )}
+              <div className="mt-5 flex gap-3">
+                <button
+                  type="button"
+                  onClick={() => closeConfirm(false)}
+                  className="flex-1 rounded-xl border border-surface-3 bg-surface-2 px-4 py-3 text-sm font-semibold text-text-main transition-colors hover:bg-surface-3"
+                >
+                  {confirmState.cancelLabel ?? 'Cancel'}
+                </button>
+                <button
+                  type="button"
+                  disabled={!canConfirm}
+                  onClick={() => closeConfirm(true)}
+                  className={`flex-1 rounded-xl px-4 py-3 text-sm font-semibold transition-all disabled:cursor-not-allowed disabled:opacity-40 ${
+                    confirmState.destructive
+                      ? 'bg-error text-surface-0 shadow-lg shadow-error/20 hover:brightness-105'
+                      : 'bg-primary text-primary-foreground'
+                  }`}
+                >
+                  {confirmState.confirmLabel ?? 'Confirm'}
+                </button>
+              </div>
             </div>
           </div>
         </div>
