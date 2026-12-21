@@ -37,6 +37,7 @@ import marketActions from './_routes/market/actions';
 import marketSearch from './_routes/market/search';
 import mfSearch from './_routes/mf/search';
 import mfDetail from './_routes/mf/[code]';
+import authProxy from './_routes/auth/proxy';
 import aiChat from './_routes/ai/chat';
 import aiBrief from './_routes/ai/brief';
 import aiCategorize from './_routes/ai/categorize';
@@ -122,6 +123,12 @@ export default async function handler(
   const exact = ROUTES[pathname];
   if (exact) {
     await exact(req, res);
+    return;
+  }
+
+  // Same-origin reverse proxy for Neon Auth: /api/auth/*
+  if (pathname.startsWith('/api/auth/')) {
+    await authProxy(req, res);
     return;
   }
 

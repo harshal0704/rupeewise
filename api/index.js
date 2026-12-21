@@ -93,8 +93,13 @@ function applyCors(req, res) {
   const origin = getHeader(req, "origin");
   if (!origin || !allowedOrigins().has(origin)) return false;
   res.setHeader("Access-Control-Allow-Origin", origin);
+  res.setHeader("Access-Control-Allow-Credentials", "true");
   res.setHeader("Vary", "Origin");
-  res.setHeader("Access-Control-Allow-Headers", "Authorization, Content-Type, x-user-ai-key");
+  res.setHeader(
+    "Access-Control-Allow-Headers",
+    "Authorization, Content-Type, x-user-ai-key, X-Neon-Client-Info, X-Requested-With"
+  );
+  res.setHeader("Access-Control-Expose-Headers", "set-auth-jwt, set-auth-token");
   res.setHeader("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS");
   res.setHeader("Access-Control-Max-Age", "600");
   if ((req.method ?? "").toUpperCase() === "OPTIONS") {
@@ -6879,6 +6884,245 @@ var code_default = withHandler(async (req, res) => {
   return payload;
 });
 
+// api/_routes/auth/proxy.ts
+var FORWARD_REQUEST_HEADERS = [
+  "content-type",
+  "authorization",
+  "cookie",
+  "accept",
+  "user-agent",
+  "x-requested-with",
+  "x-neon-client-info"
+];
+var FORWARD_RESPONSE_HEADERS = [
+  "content-type",
+  "date",
+  "set-auth-jwt",
+  "set-auth-token",
+  "x-neon-ret-request-id"
+];
+var CROSS_ORIGIN_APP_ORIGINS = /* @__PURE__ */ new Set([
+  "https://localhost",
+  "capacitor://localhost",
+  "http://localhost",
+  "http://localhost:3000",
+  "http://localhost:5173"
+]);
+var UPSTREAM_TIMEOUT_MS = 15e3;
+var MAX_AUTH_BODY_BYTES = 256e3;
+function getUpstreamBaseUrl(override) {
+  const raw = (override ?? process.env.NEON_AUTH_URL ?? "").trim().replace(/\/+$/, "");
+  if (!raw || !raw.startsWith("http")) {
+    throw new HttpError(500, "Authentication service is not configured", "AUTH_NOT_CONFIGURED");
+  }
+  return raw;
+}
+function getProxyOrigin(req) {
+  const forwardedProto = getHeader(req, "x-forwarded-proto")?.split(",")[0]?.trim();
+  const forwardedHost = getHeader(req, "x-forwarded-host")?.split(",")[0]?.trim();
+  const host = forwardedHost || getHeader(req, "host")?.trim();
+  if (host) {
+    const proto = forwardedProto || (host.startsWith("localhost") || host.startsWith("127.") ? "http" : "https");
+    return `${proto}://${host}`;
+  }
+  const rawUrl = req.url;
+  if (rawUrl && /^https?:\/\//i.test(rawUrl)) {
+    return new URL(rawUrl).origin;
+  }
+  return "https://rupeewise.harshal.pro";
+}
+function getEffectiveOrigin(req, proxyOrigin) {
+  const origin = getHeader(req, "origin")?.trim();
+  if (origin) return origin;
+  const referer = getHeader(req, "referer")?.trim();
+  if (referer) {
+    try {
+      return new URL(referer).origin;
+    } catch {
+    }
+  }
+  return proxyOrigin;
+}
+function extractAuthSubpath(req) {
+  const rawUrl = req.url ?? "/api/auth";
+  const parsed = new URL(rawUrl, "https://localhost");
+  const pathname = parsed.pathname;
+  if (!pathname.startsWith("/api/auth")) {
+    throw new HttpError(400, "Invalid auth proxy path", "INVALID_AUTH_PATH");
+  }
+  const rawSub = pathname.slice("/api/auth".length).replace(/^\/+/, "");
+  let decoded = rawSub;
+  try {
+    decoded = decodeURIComponent(rawSub);
+  } catch {
+    throw new HttpError(400, "Malformed auth proxy path", "INVALID_AUTH_PATH");
+  }
+  if (!rawSub || decoded.includes("..") || rawSub.includes("\\") || decoded.includes("\\")) {
+    throw new HttpError(400, "Invalid auth proxy path", "INVALID_AUTH_PATH");
+  }
+  return { subpath: rawSub, search: parsed.search };
+}
+async function readRawBody2(req) {
+  const method = (req.method ?? "GET").toUpperCase();
+  if (method === "GET" || method === "HEAD" || method === "OPTIONS") return void 0;
+  const r = req;
+  if (typeof r.body === "string") return r.body;
+  if (Buffer.isBuffer(r.body)) return r.body.toString("utf8");
+  if (r.body && typeof r.body === "object") return JSON.stringify(r.body);
+  if (typeof r.text === "function") return r.text();
+  if (typeof r[Symbol.asyncIterator] === "function") {
+    let size = 0;
+    const chunks = [];
+    for await (const chunk of r) {
+      const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+      size += buf.length;
+      if (size > MAX_AUTH_BODY_BYTES) {
+        throw new HttpError(413, "Request body too large", "PAYLOAD_TOO_LARGE");
+      }
+      chunks.push(buf);
+    }
+    return chunks.length > 0 ? Buffer.concat(chunks).toString("utf8") : void 0;
+  }
+  return void 0;
+}
+function rewriteSetCookie(cookieHeader, isCrossOriginApp) {
+  const parts = cookieHeader.split(";").map((part) => part.trim()).filter(Boolean);
+  if (parts.length === 0) return cookieHeader;
+  const [nameValue, ...attrs] = parts;
+  const kept = [nameValue];
+  let hasSecure = false;
+  let hasSameSite = false;
+  for (const attr of attrs) {
+    const lower = attr.toLowerCase();
+    if (lower.startsWith("domain=")) continue;
+    if (lower === "partitioned") continue;
+    if (lower === "secure") {
+      hasSecure = true;
+      kept.push("Secure");
+      continue;
+    }
+    if (lower.startsWith("samesite=")) {
+      hasSameSite = true;
+      kept.push(isCrossOriginApp ? "SameSite=None" : "SameSite=Lax");
+      continue;
+    }
+    kept.push(attr);
+  }
+  if (!hasSecure) kept.push("Secure");
+  if (!hasSameSite) kept.push(isCrossOriginApp ? "SameSite=None" : "SameSite=Lax");
+  return kept.join("; ");
+}
+function rewriteUpstreamUrl(value, upstreamBase, proxyBase) {
+  if (value.startsWith(upstreamBase)) {
+    return `${proxyBase}${value.slice(upstreamBase.length)}`;
+  }
+  return value;
+}
+function readSetCookies(headers) {
+  const withGetSetCookie = headers;
+  if (typeof withGetSetCookie.getSetCookie === "function") {
+    return withGetSetCookie.getSetCookie();
+  }
+  const single = headers.get("set-cookie");
+  return single ? [single] : [];
+}
+async function handleAuthProxy(req, res, deps = {}) {
+  try {
+    const upstreamBase = getUpstreamBaseUrl(deps.neonAuthUrl);
+    const { subpath, search } = extractAuthSubpath(req);
+    const proxyOrigin = getProxyOrigin(req);
+    const proxyBase = `${proxyOrigin}/api/auth`;
+    const effectiveOrigin = getEffectiveOrigin(req, proxyOrigin);
+    const isCrossOriginApp = CROSS_ORIGIN_APP_ORIGINS.has(effectiveOrigin);
+    const method = (req.method ?? "GET").toUpperCase();
+    const headers = new Headers();
+    for (const name of FORWARD_REQUEST_HEADERS) {
+      const value = getHeader(req, name);
+      if (value) headers.set(name, value);
+    }
+    headers.set("Origin", effectiveOrigin);
+    headers.set("x-neon-auth-middleware", "true");
+    const body = await readRawBody2(req);
+    if (body !== void 0 && !headers.has("content-type")) {
+      headers.set("content-type", "application/json");
+    }
+    const fetchFn = deps.fetchImpl ?? fetch;
+    const upstreamUrl = `${upstreamBase}/${subpath}${search}`;
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), UPSTREAM_TIMEOUT_MS);
+    let upstreamRes;
+    try {
+      upstreamRes = await fetchFn(upstreamUrl, {
+        method,
+        headers,
+        body,
+        redirect: "manual",
+        signal: controller.signal
+      });
+    } catch {
+      throw new HttpError(
+        502,
+        "Unable to reach the authentication service. Please try again shortly.",
+        "AUTH_UPSTREAM_ERROR"
+      );
+    } finally {
+      clearTimeout(timeout);
+    }
+    res.statusCode = upstreamRes.status;
+    res.setHeader("Cache-Control", "no-store");
+    for (const name of FORWARD_RESPONSE_HEADERS) {
+      const value = upstreamRes.headers.get(name);
+      if (value) res.setHeader(name, value);
+    }
+    const location = upstreamRes.headers.get("location");
+    if (location) {
+      res.setHeader("Location", rewriteUpstreamUrl(location, upstreamBase, proxyBase));
+    }
+    const rewrittenCookies = readSetCookies(upstreamRes.headers).map(
+      (cookie) => rewriteSetCookie(cookie, isCrossOriginApp)
+    );
+    if (rewrittenCookies.length > 0) {
+      res.setHeader("Set-Cookie", rewrittenCookies);
+    }
+    if (upstreamRes.status === 204 || upstreamRes.status === 304 || method === "HEAD") {
+      res.end();
+      return;
+    }
+    const contentType = upstreamRes.headers.get("content-type") ?? "";
+    if (contentType.includes("application/json") && subpath.startsWith("sign-in/social")) {
+      const rawText = await upstreamRes.text();
+      try {
+        const parsed = JSON.parse(rawText);
+        if (typeof parsed?.url === "string") {
+          parsed.url = rewriteUpstreamUrl(parsed.url, upstreamBase, proxyBase);
+          res.end(JSON.stringify(parsed));
+          return;
+        }
+      } catch {
+      }
+      res.end(rawText);
+      return;
+    }
+    const buf = Buffer.from(await upstreamRes.arrayBuffer());
+    res.end(buf);
+  } catch (error) {
+    if (error instanceof HttpError) {
+      sendJson(res, error.status, {
+        error: error.code,
+        message: error.message
+      });
+      return;
+    }
+    sendJson(res, 500, {
+      error: "INTERNAL_ERROR",
+      message: "Authentication request failed."
+    });
+  }
+}
+function authProxy(req, res) {
+  return handleAuthProxy(req, res);
+}
+
 // api/_lib/ai.ts
 var AI_DEFAULTS = {
   GROQ_MODEL: "llama-3.3-70b-versatile",
@@ -8026,6 +8270,10 @@ async function handler(req, res) {
   const exact = ROUTES[pathname];
   if (exact) {
     await exact(req, res);
+    return;
+  }
+  if (pathname.startsWith("/api/auth/")) {
+    await authProxy(req, res);
     return;
   }
   if (pathname.startsWith("/api/mf/")) {

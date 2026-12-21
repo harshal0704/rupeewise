@@ -3,19 +3,49 @@ import { isNativePlatform, openExternalUrl } from '../lib/native';
 import { BetterAuthReactAdapter } from '@neon/neon-js/auth/react/adapters';
 
 const DEFAULT_AUTH_URL = 'https://placeholder.neonauth.local/auth';
+const ENV_NEON_AUTH_URL = (import.meta.env.VITE_NEON_AUTH_URL as string | undefined)?.trim();
+const ENV_API_BASE_URL = (import.meta.env.VITE_API_BASE_URL as string | undefined)?.trim();
+const USE_DIRECT_NEON_AUTH =
+  String(import.meta.env.VITE_USE_DIRECT_NEON_AUTH ?? '').toLowerCase() === 'true';
 
-export const NEON_AUTH_URL = (
-  (import.meta.env.VITE_NEON_AUTH_URL as string | undefined) || DEFAULT_AUTH_URL
-).replace(/\/+$/, '');
+/**
+ * Resolve the Neon Auth endpoint.
+ * On Web/PWA we always route through our same-origin `/api/auth` proxy so auth
+ * works reliably even when an ISP DNS fails to resolve `*.aws.neon.tech` (e.g.
+ * Jio) and keeps auth cookies first-party.
+ */
+function resolveAuthUrl(): { url: string; configured: boolean } {
+  if (USE_DIRECT_NEON_AUTH && ENV_NEON_AUTH_URL?.startsWith('http')) {
+    return { url: ENV_NEON_AUTH_URL.replace(/\/+$/, ''), configured: true };
+  }
+
+  if (isNativePlatform()) {
+    const nativeBase = (ENV_API_BASE_URL || 'https://rupeewise.harshal.pro').replace(/\/+$/, '');
+    return { url: `${nativeBase}/api/auth`, configured: true };
+  }
+
+  if (typeof window !== 'undefined' && window.location?.origin?.startsWith('http')) {
+    const apiBase = ENV_API_BASE_URL ? ENV_API_BASE_URL.replace(/\/+$/, '') : window.location.origin;
+    return { url: `${apiBase}/api/auth`, configured: true };
+  }
+
+  if (ENV_NEON_AUTH_URL?.startsWith('http')) {
+    return { url: ENV_NEON_AUTH_URL.replace(/\/+$/, ''), configured: true };
+  }
+
+  return { url: DEFAULT_AUTH_URL, configured: false };
+}
+
+const resolvedAuth = resolveAuthUrl();
+
+export const NEON_AUTH_URL = resolvedAuth.url;
 
 export const NEON_DATA_API_URL = (
   (import.meta.env.VITE_NEON_DATA_API_URL as string | undefined) ||
-  `${NEON_AUTH_URL.replace(/\/auth$/, '')}/rest/v1`
+  `${NEON_AUTH_URL.replace(/\/(api\/)?auth$/, '')}/rest/v1`
 ).replace(/\/+$/, '');
 
-export const isAuthConfigured = Boolean(
-  (import.meta.env.VITE_NEON_AUTH_URL as string | undefined)?.startsWith('http')
-);
+export const isAuthConfigured = resolvedAuth.configured;
 
 export const neon = createClient({
   auth: {

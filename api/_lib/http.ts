@@ -151,8 +151,13 @@ export function applyCors(req: ApiRequest, res: ApiResponse): boolean {
   if (!origin || !allowedOrigins().has(origin)) return false;
 
   res.setHeader('Access-Control-Allow-Origin', origin);
+  res.setHeader('Access-Control-Allow-Credentials', 'true');
   res.setHeader('Vary', 'Origin');
-  res.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type, x-user-ai-key');
+  res.setHeader(
+    'Access-Control-Allow-Headers',
+    'Authorization, Content-Type, x-user-ai-key, X-Neon-Client-Info, X-Requested-With'
+  );
+  res.setHeader('Access-Control-Expose-Headers', 'set-auth-jwt, set-auth-token');
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS');
   res.setHeader('Access-Control-Max-Age', '600');
 
