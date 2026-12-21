@@ -1,0 +1,87 @@
+import React, { useState } from 'react';
+import { Sheet } from './Sheet';
+
+export interface ConfirmSheetProps {
+  open: boolean;
+  title: string;
+  message?: string;
+  confirmLabel?: string;
+  cancelLabel?: string;
+  destructive?: boolean;
+  requireText?: string;
+  onConfirm: () => void;
+  onClose: () => void;
+}
+
+/** Standalone confirm sheet for flows that manage their own open state. */
+export const ConfirmSheet: React.FC<ConfirmSheetProps> = ({
+  open,
+  title,
+  message,
+  confirmLabel = 'Confirm',
+  cancelLabel = 'Cancel',
+  destructive = false,
+  requireText,
+  onConfirm,
+  onClose,
+}) => {
+  const [input, setInput] = useState('');
+  const canConfirm = !requireText || input.trim() === requireText;
+
+  return (
+    <Sheet
+      open={open}
+      onClose={() => {
+        setInput('');
+        onClose();
+      }}
+      title={title}
+      description={message}
+      size="sm"
+      footer={
+        <div className="flex gap-3">
+          <button
+            type="button"
+            onClick={() => {
+              setInput('');
+              onClose();
+            }}
+            className="flex-1 rounded-xl border border-surface-3 bg-surface-2 px-4 py-3 text-sm font-semibold text-text-main"
+          >
+            {cancelLabel}
+          </button>
+          <button
+            type="button"
+            disabled={!canConfirm}
+            onClick={() => {
+              onConfirm();
+              setInput('');
+            }}
+            className={`flex-1 rounded-xl px-4 py-3 text-sm font-semibold disabled:opacity-40 ${
+              destructive ? 'bg-error text-surface-0' : 'bg-primary text-black'
+            }`}
+          >
+            {confirmLabel}
+          </button>
+        </div>
+      }
+    >
+      {requireText && (
+        <div>
+          <label className="block text-xs font-medium text-text-muted mb-1.5">
+            Type <span className="text-error font-semibold">{requireText}</span> to confirm
+          </label>
+          <input
+            type="text"
+            value={input}
+            onChange={(event) => setInput(event.target.value)}
+            placeholder={requireText}
+            className="w-full rounded-xl border border-surface-3 bg-surface-2 px-3 py-2.5 text-sm text-text-main outline-none focus:border-primary"
+          />
+        </div>
+      )}
+    </Sheet>
+  );
+};
+
+export default ConfirmSheet;

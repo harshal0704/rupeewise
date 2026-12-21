@@ -1,592 +1,724 @@
-import React, { useState, useEffect, useMemo, useRef } from 'react';
-import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip, BarChart, Bar, XAxis, YAxis, CartesianGrid } from 'recharts';
-import { Briefcase, TrendingUp, DollarSign, PieChart as PieIcon, Bot, RefreshCw, Calculator, Plus, X } from 'lucide-react';
-import { supabase } from '../services/supabaseClient';
-import { useAuth } from '../context/AuthContext';
-import { analyzePortfolio } from '../services/geminiService';
-import { finnhub } from '../services/finnhub';
-import ReactMarkdown from 'react-markdown';
-import remarkGfm from 'remark-gfm';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
+import {
+  AlertTriangle,
+  Briefcase,
+  FileSpreadsheet,
+  Pencil,
+  Plus,
+  RefreshCw,
+  Trash2,
+} from 'lucide-react';
+import { api } from '../services/api';
+import { useDialog } from '../context/DialogContext';
+import { todayIST } from '../lib/format';
+import { AmountText } from './ui/AmountText';
+import { FreshnessBadge } from './ui/FreshnessBadge';
+import { EmptyState } from './ui/EmptyState';
+import { Sheet } from './ui/Sheet';
+import { SkeletonCard } from './ui/Skeleton';
 
-const SECTOR_MAPPING: Record<string, string> = {
-  'RELIANCE': 'Energy', 'TCS': 'IT', 'INFOSYS': 'IT', 'HDFCBANK': 'Banking',
-  'ICICIBANK': 'Banking', 'SBIN': 'Banking', 'KOTAKBANK': 'Banking', 'AXISBANK': 'Banking',
-  'LT': 'Infrastructure', 'SBILIFE': 'Insurance', 'HDFCLIFE': 'Insurance', 'TITAN': 'Consumer',
-  'SUNPHARMA': 'Pharma', 'CIPLA': 'Pharma', 'DRREDDY': 'Pharma', 'LUPIN': 'Pharma',
-  'BHARTIARTL': 'Telecom', 'AIRTEL': 'Telecom', 'ITC': 'FMCG', 'HUL': 'FMCG',
-  'NESTLE': 'FMCG', 'MARUTI': 'Automobile', 'TATAMOTORS': 'Automobile', 'M&M': 'Automobile',
-  'BAJFINANCE': 'Financial', 'BAJAJ-AUTO': 'Automobile', 'ADANIPORTS': 'Infrastructure',
-  'NTPC': 'Power', 'POWERGRID': 'Power', 'ONGC': 'Energy', 'COALINDIA': 'Energy',
-  'JSWSTEEL': 'Metals', 'TATASTEEL': 'Metals', 'HINDALCO': 'Metals', 'VEDANTA': 'Metals',
-  'ASIANPAINT': 'Chemicals', 'BERGEPAINT': 'Chemicals', 'GRASIM': 'Textile', 'ULTRACEMCO': 'Cement',
-  'ADANIENT': 'Conglomerate', 'ADANIGREEN': 'Energy', 'ADANIPOWER': 'Power',
-  'BPCL': 'Energy', 'IOC': 'Energy', 'HINDPETRO': 'Energy', 'GAIL': 'Energy',
-};
+const EXCHANGES = ['NSE', 'BSE', 'US', 'AMFI'] as const;
+const TYPES = ['stock', 'mutual_fund', 'etf', 'crypto', 'gold', 'bond', 'other'] as const;
+
+const inputClass =
+  'w-full rounded-xl border border-surface-3 bg-surface-2 px-3 py-2.5 text-sm text-text-main outline-none focus:border-primary';
+const labelClass = 'block text-xs font-medium text-text-muted mb-1.5';
+
+interface HoldingForm {
+  id?: string;
+  symbol: string;
+  name: string;
+  type: (typeof TYPES)[number];
+  exchange: (typeof EXCHANGES)[number];
+  quantity: string;
+  avgPrice: string;
+  acquiredAt: string;
+  sector: string;
+  targetAllocationPct: string;
+}
+
+function emptyHolding(): HoldingForm {
+  return {
+    symbol: '',
+    name: '',
+    type: 'stock',
+    exchange: 'NSE',
+    quantity: '',
+    avgPrice: '',
+    acquiredAt: '',
+    sector: '',
+    targetAllocationPct: '',
+  };
+}
+
+function parseTradeCsv(text: string): Array<{ symbol: string; quantity: number; avgPrice: number; acquiredAt?: string }> {
+  const lines = text.split(/\r?\n/).filter((l) => l.trim());
+  if (lines.length < 2) return [];
+  const splitLine = (line: string) => {
+    const out: string[] = [];
+    let current = '';
+    let inQuotes = false;
+    for (const ch of line) {
+      if (ch === '"') {
+        inQuotes = !inQuotes;
+      } else if (ch === ',' && !inQuotes) {
+        out.push(current.trim());
+        current = '';
+      } else {
+        current += ch;
+      }
+    }
+    out.push(current.trim());
+    return out;
+  };
+  const normalize = (h: string) => h.toLowerCase().replace(/[^a-z0-9]/g, '');
+  let headerIdx = -1;
+  let headers: string[] = [];
+  for (let i = 0; i < Math.min(lines.length, 20); i += 1) {
+    const cells = splitLine(lines[i]).map(normalize);
+    if (cells.some((c) => c.includes('symbol')) && cells.some((c) => c.includes('qty') || c.includes('quantity'))) {
+      headerIdx = i;
+      headers = cells;
+      break;
+    }
+  }
+  if (headerIdx === -1) return [];
+  const find = (...names: string[]) => headers.findIndex((h) => names.some((n) => h.includes(n)));
+  const symbolCol = find('symbol', 'stockname', 'tradingsymbol');
+  const qtyCol = find('quantity', 'qty');
+  const priceCol = find('price', 'tradeprice', 'avgprice');
+  const typeCol = find('tradetype', 'transactiontype', 'type', 'ordertype');
+  const dateCol = find('tradedate', 'date');
+  if (symbolCol < 0 || qtyCol < 0 || priceCol < 0) return [];
+
+  const map = new Map<string, { qty: number; cost: number; earliest?: string }>();
+  for (let i = headerIdx + 1; i < lines.length; i += 1) {
+    const cells = splitLine(lines[i]);
+    const symbol = (cells[symbolCol] || '').toUpperCase().replace(/\.(NS|BO)$/i, '');
+    const qty = Math.abs(Number((cells[qtyCol] || '').replace(/,/g, '')));
+    const price = Math.abs(Number((cells[priceCol] || '').replace(/,/g, '')));
+    if (!symbol || !Number.isFinite(qty) || !Number.isFinite(price) || qty <= 0 || price <= 0) continue;
+    const rawType = (typeCol >= 0 ? cells[typeCol] : '').toLowerCase();
+    const isSell = /sell|sale|\bs\b/.test(rawType);
+    const signedQty = isSell ? -qty : qty;
+    const dateRaw = dateCol >= 0 ? cells[dateCol] : '';
+    const dateMatch = /(\d{4}-\d{2}-\d{2})|(\d{2}[-/]\d{2}[-/]\d{4})/.exec(dateRaw);
+    let isoDate: string | undefined;
+    if (dateMatch) {
+      if (dateMatch[1]) isoDate = dateMatch[1];
+      else {
+        const [d, m, y] = dateMatch[2].split(/[-/]/);
+        isoDate = `${y}-${m.padStart(2, '0')}-${d.padStart(2, '0')}`;
+      }
+    }
+    const entry = map.get(symbol) ?? { qty: 0, cost: 0 };
+    entry.qty += signedQty;
+    entry.cost += signedQty * price;
+    if (isoDate && (!entry.earliest || isoDate < entry.earliest)) entry.earliest = isoDate;
+    map.set(symbol, entry);
+  }
+  return [...map.entries()]
+    .filter(([, value]) => value.qty > 0)
+    .map(([symbol, value]) => ({
+      symbol,
+      quantity: Math.round(value.qty * 10000) / 10000,
+      avgPrice: Math.round((value.cost / value.qty) * 100) / 100,
+      acquiredAt: value.earliest,
+    }));
+}
 
 const Portfolio: React.FC = () => {
-    const { user } = useAuth();
-    const [holdings, setHoldings] = useState<any[]>([]);
-    const [loading, setLoading] = useState(true);
-    const [aiAnalysis, setAiAnalysis] = useState('');
-    const [analyzing, setAnalyzing] = useState(false);
+  const { toast, confirm: confirmAction } = useDialog();
+  const [loading, setLoading] = useState(true);
+  const [holdings, setHoldings] = useState<any[]>([]);
+  const [summary, setSummary] = useState<any>(null);
+  const [concentration, setConcentration] = useState<any>({ warnings: [], rebalanceHints: [], sectorWeights: [] });
+  const [isStale, setIsStale] = useState(false);
 
-    // Add Holding State
-    const [isAddModalOpen, setIsAddModalOpen] = useState(false);
-    const [newHolding, setNewHolding] = useState({
-        symbol: '',
-        name: '',
-        quantity: '',
-        avg_price: '',
-        type: 'Stock'
+  const [formOpen, setFormOpen] = useState(false);
+  const [form, setForm] = useState<HoldingForm>(emptyHolding());
+  const [formError, setFormError] = useState('');
+  const [saving, setSaving] = useState(false);
+
+  const [importOpen, setImportOpen] = useState(false);
+  const [importText, setImportText] = useState('');
+  const [importPreview, setImportPreview] = useState<
+    Array<{ symbol: string; quantity: number; avgPrice: number; acquiredAt?: string }>
+  >([]);
+  const [importing, setImporting] = useState(false);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    try {
+      const res = await api.portfolio.list();
+      setHoldings(Array.isArray(res.holdings) ? res.holdings : []);
+      setSummary(res.summary ?? null);
+      setConcentration(
+        res.concentration ?? { warnings: [], rebalanceHints: [], sectorWeights: [] }
+      );
+      setIsStale(Boolean(res.isStale));
+    } catch (err) {
+      toast(err instanceof Error ? err.message : 'Could not load portfolio.', 'error');
+    } finally {
+      setLoading(false);
+    }
+  }, [toast]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const openAdd = () => {
+    setForm(emptyHolding());
+    setFormError('');
+    setFormOpen(true);
+  };
+
+  const openEdit = (holding: any) => {
+    setForm({
+      id: holding.id,
+      symbol: holding.symbol ?? '',
+      name: holding.name ?? '',
+      type: (holding.type as any) ?? 'stock',
+      exchange: (holding.exchange as any) ?? 'NSE',
+      quantity: String(holding.quantity ?? ''),
+      avgPrice: String(holding.avgPrice ?? ''),
+      acquiredAt: String(holding.acquiredAt ?? '').slice(0, 10),
+      sector: holding.sector ?? '',
+      targetAllocationPct:
+        holding.targetAllocationPct !== null && holding.targetAllocationPct !== undefined
+          ? String(holding.targetAllocationPct)
+          : '',
     });
-    const [addLoading, setAddLoading] = useState(false);
+    setFormError('');
+    setFormOpen(true);
+  };
 
-    const [searchResults, setSearchResults] = useState<any[]>([]);
-    const [isSearching, setIsSearching] = useState(false);
-    const [showDropdown, setShowDropdown] = useState(false);
-    const searchRef = useRef<HTMLDivElement>(null);
+  const saveHolding = async () => {
+    setFormError('');
+    const quantity = Number(form.quantity);
+    const avgPrice = Number(form.avgPrice);
+    if (!form.symbol.trim()) {
+      setFormError('Symbol or scheme code is required.');
+      return;
+    }
+    if (!Number.isFinite(quantity) || quantity <= 0) {
+      setFormError('Quantity must be above 0.');
+      return;
+    }
+    if (!Number.isFinite(avgPrice) || avgPrice <= 0) {
+      setFormError('Average price must be above 0.');
+      return;
+    }
+    setSaving(true);
+    try {
+      const payload = {
+        symbol: form.symbol.trim().toUpperCase(),
+        name: form.name.trim() || undefined,
+        type: form.type,
+        exchange: form.exchange,
+        quantity,
+        avgPrice,
+        acquiredAt: form.acquiredAt || null,
+        sector: form.sector.trim() || null,
+        targetAllocationPct: form.targetAllocationPct !== '' ? Number(form.targetAllocationPct) : null,
+        schemeCode: form.exchange === 'AMFI' ? form.symbol.trim() : undefined,
+      };
+      if (form.id) {
+        await api.portfolio.update(form.id, payload);
+        toast('Holding updated.', 'success');
+      } else {
+        await api.portfolio.create(payload);
+        toast('Holding added.', 'success');
+      }
+      setFormOpen(false);
+      await load();
+    } catch (err) {
+      setFormError(err instanceof Error ? err.message : 'Could not save holding.');
+    } finally {
+      setSaving(false);
+    }
+  };
 
-    useEffect(() => {
-        if (user) {
-            fetchHoldings();
-        }
-    }, [user]);
+  const deleteHolding = async (holding: any) => {
+    const ok = await confirmAction({
+      title: `Remove ${holding.symbol}?`,
+      message: 'This removes the holding from your portfolio tracker.',
+      confirmLabel: 'Remove',
+      destructive: true,
+    });
+    if (!ok) return;
+    try {
+      await api.portfolio.remove(holding.id);
+      setHoldings((prev) => prev.filter((h) => h.id !== holding.id));
+      await load();
+    } catch (err) {
+      toast(err instanceof Error ? err.message : 'Could not remove holding.', 'error');
+    }
+  };
 
-    // Handle outside click for search dropdown
-    useEffect(() => {
-        const handleClickOutside = (event: MouseEvent) => {
-            if (searchRef.current && !searchRef.current.contains(event.target as Node)) {
-                setShowDropdown(false);
-            }
-        };
-        document.addEventListener('mousedown', handleClickOutside);
-        return () => document.removeEventListener('mousedown', handleClickOutside);
-    }, []);
+  const handleImportFile = async (file: File | null) => {
+    if (!file) return;
+    const text = await file.text();
+    setImportText(text);
+    setImportPreview(parseTradeCsv(text));
+  };
 
-    // Debounced search logic for Add Asset
-    useEffect(() => {
-        const fetchResults = async () => {
-            if (newHolding.symbol.length < 2) {
-                setSearchResults([]);
-                setShowDropdown(false);
-                return;
-            }
-            setIsSearching(true);
-            const results = await finnhub.searchSymbol(newHolding.symbol);
-            setSearchResults(results.slice(0, 10)); // limit 10
-            setIsSearching(false);
-            setShowDropdown(true);
-        };
-
-        const timeoutId = setTimeout(fetchResults, 400);
-        return () => clearTimeout(timeoutId);
-    }, [newHolding.symbol]);
-
-    const fetchHoldings = async () => {
-        try {
-            const { data, error } = await supabase
-                .from('portfolio_holdings')
-                .select('*')
-                .order('created_at', { ascending: false });
-
-            if (error) throw error;
-
-            if (data && data.length > 0) {
-                // Get valid symbols for marketstack
-                const symbols = data.filter(h => h.type === 'Stock' || h.type === 'Mutual Fund').map(h => h.symbol);
-
-                // Fetch live prices
-                const quotesPromises = symbols.map(async (sym) => {
-                    const q = await finnhub.getQuote(sym);
-                    return { symbol: sym, price: q ? q.c : 0 };
-                });
-                const quotes = await Promise.all(quotesPromises);
-
-                const processed = data.map(h => {
-                    const quote = quotes.find(q => q.symbol === h.symbol);
-                    // If fetching failed (price 0) or didn't exist, use avg_price as fallback to avoid 0 value
-                    const currentPrice = (quote && quote.price > 0) ? quote.price : h.avg_price;
-                    return {
-                        ...h,
-                        currentPrice,
-                        currentValue: h.quantity * currentPrice,
-                        investedValue: h.quantity * h.avg_price,
-                        color: getTypeColor(h.type)
-                    };
-                });
-                setHoldings(processed);
-            } else {
-                setHoldings([]);
-            }
-        } catch (error) {
-            console.error("Error fetching holdings:", error);
-        } finally {
-            setLoading(false);
-        }
-    };
-
-    const handleAddHolding = async (e: React.FormEvent) => {
-        e.preventDefault();
-        if (!user) return;
-        setAddLoading(true);
-
-        try {
-            // Optional: Fetch name/details if not provided or to validate
-            // For now, trust user input or simple validation
-
-            const { error } = await supabase
-                .from('portfolio_holdings')
-                .insert([{
-                    user_id: user.id,
-                    symbol: newHolding.symbol.toUpperCase(),
-                    name: newHolding.name || newHolding.symbol.toUpperCase(),
-                    quantity: parseFloat(newHolding.quantity),
-                    avg_price: parseFloat(newHolding.avg_price),
-                    type: newHolding.type
-                }]);
-
-            if (error) throw error;
-
-            await fetchHoldings();
-            setIsAddModalOpen(false);
-            setNewHolding({ symbol: '', name: '', quantity: '', avg_price: '', type: 'Stock' });
-        } catch (error) {
-            console.error("Error adding holding:", error);
-            alert("Failed to add holding. Please check inputs.");
-        } finally {
-            setAddLoading(false);
-        }
-    };
-
-    const getTypeColor = (type: string) => {
-        switch (type) {
-            case 'Stock': return '#6366f1';
-            case 'Mutual Fund': return '#06b6d4';
-            case 'Gold': return '#f59e0b';
-            case 'Crypto': return '#d946ef';
-            case 'Cash': return '#10b981';
-            default: return '#94a3b8';
-        }
-    };
-
-    const allocationData = useMemo(() => {
-        const result: Record<string, number> = {};
-        holdings.forEach(h => {
-            result[h.type] = (result[h.type] || 0) + h.currentValue;
+  const importTrades = async () => {
+    if (importPreview.length === 0) return;
+    setImporting(true);
+    try {
+      for (const item of importPreview) {
+        const exchange = item.symbol.includes('.BSE') ? 'BSE' : 'NSE';
+        await api.portfolio.create({
+          symbol: item.symbol,
+          type: 'stock',
+          exchange,
+          quantity: item.quantity,
+          avgPrice: item.avgPrice,
+          acquiredAt: item.acquiredAt ?? null,
         });
-        return Object.entries(result).map(([name, value]) => ({
-            name,
-            value,
-            color: getTypeColor(name)
-        }));
-    }, [holdings]);
+      }
+      toast(`Imported ${importPreview.length} holdings from tradebook.`, 'success');
+      setImportOpen(false);
+      setImportText('');
+      setImportPreview([]);
+      await load();
+    } catch (err) {
+      toast(err instanceof Error ? err.message : 'Import failed.', 'error');
+    } finally {
+      setImporting(false);
+    }
+  };
 
-    const sectorData = useMemo(() => {
-        const result: Record<string, number> = {};
-        holdings.filter(h => h.type === 'Stock').forEach(h => {
-            const sector = SECTOR_MAPPING[h.symbol] || 'Other';
-            result[sector] = (result[sector] || 0) + h.currentValue;
-        });
-        const sectorColors: Record<string, string> = {
-            'IT': '#6366f1', 'Banking': '#10b981', 'Energy': '#f59e0b', 'FMCG': '#ec4899',
-            'Pharma': '#14b8a6', 'Automobile': '#ef4444', 'Infrastructure': '#8b5cf6',
-            'Financial': '#f97316', 'Metals': '#64748b', 'Power': '#eab308',
-            'Consumer': '#06b6d4', 'Insurance': '#84cc16', 'Telecom': '#a855f7',
-            'Chemicals': '#0ea5e9', 'Textile': '#f43f5e', 'Cement': '#78716c',
-            'Conglomerate': '#6b7280', 'Other': '#94a3b8'
-        };
-        return Object.entries(result)
-            .sort((a, b) => b[1] - a[1])
-            .map(([name, value]) => ({
-                name,
-                value,
-                color: sectorColors[name] || '#94a3b8'
-            }));
-    }, [holdings]);
+  const sectorWeights = concentration?.sectorWeights ?? [];
+  const warnings = concentration?.warnings ?? [];
+  const rebalanceHints = concentration?.rebalanceHints ?? [];
 
-    const stockStats = useMemo(() => {
-        const stocks = holdings.filter(h => h.type === 'Stock');
-        const totalValue = stocks.reduce((sum, h) => sum + h.currentValue, 0);
-        const totalCost = stocks.reduce((sum, h) => sum + h.investedValue, 0);
-        return { count: stocks.length, value: totalValue, cost: totalCost };
-    }, [holdings]);
+  const totalCurrent = Number(summary?.totalCurrentValue) || 0;
+  const totalInvested = Number(summary?.totalInvested) || 0;
+  const totalPnl = Number(summary?.totalPnl) || 0;
+  const totalPnlPercent = Number(summary?.totalPnlPercent) || 0;
 
-    const totalCurrentValue = holdings.reduce((acc, curr) => acc + curr.currentValue, 0);
-    const totalInvestedValue = holdings.reduce((acc, curr) => acc + curr.investedValue, 0);
-    const totalReturn = totalCurrentValue - totalInvestedValue;
-    const totalReturnPercent = totalInvestedValue > 0 ? (totalReturn / totalInvestedValue) * 100 : 0;
-
-    const handleAiAnalyze = async () => {
-        if (holdings.length === 0) return;
-        setAnalyzing(true);
-        try {
-            const analysis = await analyzePortfolio(holdings);
-            setAiAnalysis(analysis);
-        } catch (error) {
-            console.error("Analysis failed:", error);
-        } finally {
-            setAnalyzing(false);
-        }
-    };
-
-    if (loading) return <div className="p-8 text-center text-zinc-400">Loading portfolio...</div>;
-
-    return (
-        <div className="space-y-8 animate-fade-in pb-20 relative">
-            <header className="flex justify-between items-start">
-                <div>
-                    <h1 className="text-3xl font-bold text-white flex items-center gap-2">
-                        <Briefcase className="text-primary" /> Portfolio Analysis
-                    </h1>
-                    <p className="text-zinc-400">Deep dive into your asset allocation and performance.</p>
-                </div>
-                <div className="flex gap-3">
-                    <button
-                        onClick={() => setIsAddModalOpen(true)}
-                        className="px-4 py-2 bg-zinc-800 text-white rounded-xl font-medium hover:bg-zinc-700 transition-all flex items-center gap-2"
-                    >
-                        <Plus size={18} /> Add Asset
-                    </button>
-                    <button
-                        onClick={handleAiAnalyze}
-                        disabled={analyzing || holdings.length === 0}
-                        className="px-4 py-2 bg-gradient-to-r from-amber-600 to-yellow-600 text-white rounded-xl font-medium hover:shadow-lg transition-all flex items-center gap-2 disabled:opacity-50"
-                    >
-                        {analyzing ? <RefreshCw className="animate-spin" size={18} /> : <Bot size={18} />}
-                        AI Audit
-                    </button>
-                </div>
-            </header>
-
-            {aiAnalysis && (
-                <div className="glass-panel p-6 rounded-3xl bg-amber-900/20 border-amber-500/30 animate-scale-in">
-                    <h3 className="text-xl font-bold text-amber-300 mb-4 flex items-center gap-2">
-                        <Bot size={24} /> AI Wealth Insights
-                    </h3>
-                    <div className="prose prose-invert max-w-none text-zinc-300">
-                        <ReactMarkdown remarkPlugins={[remarkGfm]}>{aiAnalysis}</ReactMarkdown>
-                    </div>
-                </div>
-            )}
-
-            {holdings.length === 0 ? (
-                <div className="text-center py-20 bg-zinc-900/50 rounded-3xl border border-zinc-800 border-dashed">
-                    <Briefcase size={48} className="text-zinc-600 mx-auto mb-4" />
-                    <h3 className="text-xl font-bold text-white">Portfolio is Empty</h3>
-                    <p className="text-zinc-400 mt-2">Add assets to differntiate your portfolio.</p>
-                    <button
-                        onClick={() => setIsAddModalOpen(true)}
-                        className="mt-6 px-6 py-2 bg-primary text-white rounded-xl hover:bg-primary-glow transition-all"
-                    >
-                        Add Your First Asset
-                    </button>
-                </div>
-            ) : (
-                <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-                    {/* Main Allocation Chart */}
-                    <div className="lg:col-span-2 glass-panel p-8 rounded-3xl">
-                        <h3 className="text-xl font-bold text-white mb-6 flex items-center gap-2">
-                            <PieIcon size={20} className="text-secondary" /> Asset Allocation
-                        </h3>
-                        <div className="grid grid-cols-1 md:grid-cols-2 gap-8 items-center">
-                            <div className="h-64 w-full">
-                                <ResponsiveContainer width="100%" height="100%">
-                                    <PieChart>
-                                        <Pie
-                                            data={allocationData}
-                                            cx="50%"
-                                            cy="50%"
-                                            innerRadius={80}
-                                            outerRadius={100}
-                                            paddingAngle={5}
-                                            dataKey="value"
-                                            stroke="none"
-                                        >
-                                            {allocationData.map((entry, index) => (
-                                                <Cell key={`cell-${index}`} fill={entry.color} />
-                                            ))}
-                                        </Pie>
-                                        <Tooltip
-                                            formatter={(value: number) => `₹${value.toLocaleString()}`}
-                                            contentStyle={{ backgroundColor: '#0f172a', borderColor: '#334155', borderRadius: '12px', color: '#f8fafc' }}
-                                        />
-                                    </PieChart>
-                                </ResponsiveContainer>
-                            </div>
-                            <div className="space-y-4">
-                                {allocationData.map((asset) => (
-                                    <div key={asset.name} className="flex items-center justify-between p-3 rounded-xl hover:bg-zinc-800/50 transition-colors">
-                                        <div className="flex items-center gap-3">
-                                            <div className="w-4 h-4 rounded-full" style={{ backgroundColor: asset.color }}></div>
-                                            <span className="text-zinc-300 font-medium">{asset.name}</span>
-                                        </div>
-                                        <div className="text-right">
-                                            <p className="text-white font-bold">₹{asset.value.toLocaleString()}</p>
-                                            <p className="text-xs text-zinc-500">{((asset.value / totalCurrentValue) * 100).toFixed(1)}%</p>
-                                        </div>
-                                    </div>
-                                ))}
-                            </div>
-                        </div>
-                    </div>
-
-                    {/* Summary Cards */}
-                    <div className="space-y-6">
-                        <div className="glass-panel p-6 rounded-3xl bg-gradient-to-br from-amber-600 to-yellow-700 text-white">
-                            <p className="text-amber-200 text-sm font-medium mb-1">Total Portfolio Value</p>
-                            <h2 className="text-4xl font-bold mb-2">₹{totalCurrentValue.toLocaleString()}</h2>
-                            <div className="flex items-center gap-2">
-                                <span className={`text-sm font-bold ${totalReturn >= 0 ? 'text-green-300' : 'text-red-300'}`}>
-                                    {totalReturn >= 0 ? '+' : ''}{totalReturnPercent.toFixed(2)}%
-                                </span>
-                                <span className="text-amber-200 text-xs">Total Return</span>
-                            </div>
-                        </div>
-
-                        <div className="glass-panel p-6 rounded-3xl">
-                            <h3 className="text-lg font-bold text-white mb-4">Holdings</h3>
-                            <div className="space-y-3 max-h-[300px] overflow-y-auto custom-scrollbar">
-                                {holdings.map((h, idx) => (
-                                    <div key={idx} className="flex justify-between items-center p-3 hover:bg-zinc-800/50 rounded-xl transition-colors">
-                                        <div>
-                                            <h4 className="font-bold text-white">{h.symbol}</h4>
-                                            <p className="text-xs text-zinc-400">{h.quantity} units @ ₹{h.avg_price}</p>
-                                        </div>
-                                        <div className="text-right">
-                                            <p className="font-bold text-white">₹{h.currentValue?.toLocaleString()}</p>
-                                            <p className={`text-xs ${h.currentValue >= h.investedValue ? 'text-green-400' : 'text-red-400'}`}>
-                                                {((h.currentValue - h.investedValue) / h.investedValue * 100).toFixed(1)}%
-                                            </p>
-                                        </div>
-                                    </div>
-                                ))}
-                            </div>
-</div>
-                        </div>
-
-                    {/* Sector Allocation - Stocks Only */}
-                    {sectorData.length > 0 && (
-                        <div className="glass-panel p-8 rounded-3xl">
-                            <h3 className="text-xl font-bold text-white mb-6 flex items-center gap-2">
-                                <PieIcon size={20} className="text-primary" /> Sector Distribution
-                                <span className="text-xs text-zinc-500 font-normal ml-2">({stockStats.count} stocks)</span>
-                            </h3>
-                            <div className="grid grid-cols-1 md:grid-cols-2 gap-8 items-center">
-                                <div className="h-56 w-full">
-                                    <ResponsiveContainer width="100%" height="100%">
-                                        <PieChart>
-                                            <Pie
-                                                data={sectorData}
-                                                cx="50%"
-                                                cy="50%"
-                                                innerRadius={60}
-                                                outerRadius={90}
-                                                paddingAngle={3}
-                                                dataKey="value"
-                                                stroke="none"
-                                            >
-                                                {sectorData.map((entry, index) => (
-                                                    <Cell key={`sector-${index}`} fill={entry.color} />
-                                                ))}
-                                            </Pie>
-                                            <Tooltip
-                                                formatter={(value: number) => [`₹${value.toLocaleString()}`, 'Value']}
-                                                contentStyle={{ backgroundColor: '#0f172a', borderColor: '#334155', borderRadius: '12px', color: '#f8fafc' }}
-                                            />
-                                        </PieChart>
-                                    </ResponsiveContainer>
-                                </div>
-                                <div className="space-y-2 max-h-56 overflow-y-auto custom-scrollbar">
-                                    {sectorData.map((sector) => (
-                                        <div key={sector.name} className="flex items-center justify-between p-2 rounded-lg hover:bg-zinc-800/50 transition-colors">
-                                            <div className="flex items-center gap-2">
-                                                <div className="w-3 h-3 rounded-full" style={{ backgroundColor: sector.color }}></div>
-                                                <span className="text-zinc-300 text-sm font-medium">{sector.name}</span>
-                                            </div>
-                                            <div className="text-right">
-                                                <p className="text-white text-sm font-medium">₹{sector.value.toLocaleString()}</p>
-                                                <p className="text-xs text-zinc-500">{((sector.value / stockStats.value) * 100).toFixed(1)}%</p>
-                                            </div>
-                                        </div>
-                                    ))}
-                                </div>
-                            </div>
-                        </div>
-                    )}
-
-                    {/* Detailed Holdings Table */}
-                    <div className="glass-panel p-6 rounded-3xl lg:col-span-2">
-                        <h3 className="text-xl font-bold text-white mb-6 flex items-center gap-2">
-                            <DollarSign size={20} className="text-emerald-400" /> Detailed Holdings
-                        </h3>
-                        <div className="overflow-x-auto">
-                            <table className="w-full">
-                                <thead>
-                                    <tr className="text-xs text-zinc-500 uppercase tracking-wider border-b border-zinc-800">
-                                        <th className="text-left pb-4 px-2">Symbol</th>
-                                        <th className="text-left pb-4 px-2">Type</th>
-                                        <th className="text-right pb-4 px-2">Qty</th>
-                                        <th className="text-right pb-4 px-2">Avg Price</th>
-                                        <th className="text-right pb-4 px-2">Current</th>
-                                        <th className="text-right pb-4 px-2">Invested</th>
-                                        <th className="text-right pb-4 px-2">Value</th>
-                                        <th className="text-right pb-4 px-2">P&L</th>
-                                        <th className="text-right pb-4 px-2">Return %</th>
-                                    </tr>
-                                </thead>
-                                <tbody className="divide-y divide-zinc-800/50">
-                                    {holdings.map((h, idx) => {
-                                        const pnl = h.currentValue - h.investedValue;
-                                        const returnPct = ((h.currentValue - h.investedValue) / h.investedValue) * 100;
-                                        return (
-                                            <tr key={idx} className="hover:bg-zinc-800/30 transition-colors">
-                                                <td className="py-4 px-2">
-                                                    <div>
-                                                        <p className="font-bold text-white">{h.symbol}</p>
-                                                        <p className="text-xs text-zinc-500">{SECTOR_MAPPING[h.symbol] || 'Other'}</p>
-                                                    </div>
-                                                </td>
-                                                <td className="py-4 px-2">
-                                                    <span className="px-2 py-1 rounded-md text-xs font-medium" style={{ backgroundColor: getTypeColor(h.type) + '20', color: getTypeColor(h.type) }}>
-                                                        {h.type}
-                                                    </span>
-                                                </td>
-                                                <td className="py-4 px-2 text-right text-zinc-300">{h.quantity}</td>
-                                                <td className="py-4 px-2 text-right text-zinc-300">₹{h.avg_price.toLocaleString()}</td>
-                                                <td className="py-4 px-2 text-right text-zinc-300">₹{h.currentPrice?.toLocaleString() || '-'}</td>
-                                                <td className="py-4 px-2 text-right text-zinc-300">₹{h.investedValue?.toLocaleString()}</td>
-                                                <td className="py-4 px-2 text-right font-bold text-white">₹{h.currentValue?.toLocaleString()}</td>
-                                                <td className={`py-4 px-2 text-right font-medium ${pnl >= 0 ? 'text-emerald-400' : 'text-red-400'}`}>
-                                                    {pnl >= 0 ? '+' : ''}₹{Math.abs(pnl).toLocaleString()}
-                                                </td>
-                                                <td className={`py-4 px-2 text-right font-bold ${returnPct >= 0 ? 'text-emerald-400' : 'text-red-400'}`}>
-                                                    {returnPct >= 0 ? '+' : ''}{returnPct.toFixed(2)}%
-                                                </td>
-                                            </tr>
-                                        );
-                                    })}
-                                </tbody>
-                            </table>
-                        </div>
-                    </div>
-                </div>
-            )}
-
-            {/* Add Asset Modal */}
-            {isAddModalOpen && (
-                <div className="fixed inset-0 bg-black/80 flex items-center justify-center z-50 backdrop-blur-sm p-4">
-                    <div className="glass-panel w-full max-w-md rounded-3xl p-6 border border-zinc-700 animate-scale-in">
-                        <div className="flex justify-between items-center mb-6">
-                            <h2 className="text-2xl font-bold text-white">Add Asset</h2>
-                            <button onClick={() => setIsAddModalOpen(false)} className="text-zinc-400 hover:text-white">
-                                <X size={24} />
-                            </button>
-                        </div>
-                        <form onSubmit={handleAddHolding} className="space-y-4">
-                            <div>
-                                <label className="block text-sm text-zinc-400 mb-1">Asset Type</label>
-                                <select
-                                    value={newHolding.type}
-                                    onChange={(e) => setNewHolding({ ...newHolding, type: e.target.value })}
-                                    className="w-full bg-zinc-900 border border-zinc-700 rounded-xl px-4 py-3 text-white focus:border-primary outline-none"
-                                >
-                                    <option value="Stock">Stock</option>
-                                    <option value="Mutual Fund">Mutual Fund</option>
-                                    <option value="Gold">Gold</option>
-                                    <option value="Crypto">Crypto</option>
-                                </select>
-                            </div>
-                            <div className="grid grid-cols-2 gap-4">
-                                <div className="relative" ref={searchRef}>
-                                    <label className="block text-sm text-zinc-400 mb-1 flex justify-between">
-                                        Symbol {isSearching && <span className="text-[10px] text-primary animate-pulse">Searching...</span>}
-                                    </label>
-                                    <input
-                                        type="text"
-                                        placeholder="e.g. RELIANCE"
-                                        value={newHolding.symbol}
-                                        onChange={(e) => setNewHolding({ ...newHolding, symbol: e.target.value })}
-                                        onFocus={() => { if (searchResults.length > 0) setShowDropdown(true) }}
-                                        className="w-full bg-zinc-900 border border-zinc-700 rounded-xl px-4 py-3 text-white focus:border-primary outline-none relative z-10"
-                                        required
-                                        autoComplete="off"
-                                    />
-                                    {showDropdown && searchResults.length > 0 && (
-                                        <div className="absolute top-[calc(100%+4px)] left-0 w-full bg-zinc-800 border border-zinc-700 rounded-xl shadow-2xl z-50 overflow-hidden">
-                                            <div className="max-h-48 overflow-y-auto custom-scrollbar">
-                                                {searchResults.map((res: any, idx: number) => (
-                                                    <div
-                                                        key={idx}
-                                                        className="p-3 hover:bg-zinc-700 cursor-pointer border-b border-zinc-700/50 last:border-none flex justify-between items-center group transition-colors"
-                                                        onClick={() => {
-                                                            setNewHolding({ ...newHolding, symbol: res.symbol, name: res.description });
-                                                            setShowDropdown(false);
-                                                        }}
-                                                    >
-                                                        <div className="overflow-hidden">
-                                                            <p className="font-bold text-white text-sm truncate">{res.symbol}</p>
-                                                            <p className="text-xs text-zinc-400 truncate">{res.description}</p>
-                                                        </div>
-                                                        <div className="text-[10px] text-primary/50 font-bold px-2 py-1 bg-zinc-900 rounded">
-                                                            {res.type}
-                                                        </div>
-                                                    </div>
-                                                ))}
-                                            </div>
-                                        </div>
-                                    )}
-                                </div>
-                                <div>
-                                    <label className="block text-sm text-zinc-400 mb-1">Name (Optional)</label>
-                                    <input
-                                        type="text"
-                                        placeholder="Reliance Ind."
-                                        value={newHolding.name}
-                                        onChange={(e) => setNewHolding({ ...newHolding, name: e.target.value })}
-                                        className="w-full bg-zinc-900 border border-zinc-700 rounded-xl px-4 py-3 text-white focus:border-primary outline-none"
-                                    />
-                                </div>
-                            </div>
-                            <div className="grid grid-cols-2 gap-4">
-                                <div>
-                                    <label className="block text-sm text-zinc-400 mb-1">Quantity</label>
-                                    <input
-                                        type="number"
-                                        step="0.01"
-                                        placeholder="0.00"
-                                        value={newHolding.quantity}
-                                        onChange={(e) => setNewHolding({ ...newHolding, quantity: e.target.value })}
-                                        className="w-full bg-zinc-900 border border-zinc-700 rounded-xl px-4 py-3 text-white focus:border-primary outline-none"
-                                        required
-                                    />
-                                </div>
-                                <div>
-                                    <label className="block text-sm text-zinc-400 mb-1">Avg Price</label>
-                                    <input
-                                        type="number"
-                                        step="0.01"
-                                        placeholder="₹0.00"
-                                        value={newHolding.avg_price}
-                                        onChange={(e) => setNewHolding({ ...newHolding, avg_price: e.target.value })}
-                                        className="w-full bg-zinc-900 border border-zinc-700 rounded-xl px-4 py-3 text-white focus:border-primary outline-none"
-                                        required
-                                    />
-                                </div>
-                            </div>
-
-                            <button
-                                type="submit"
-                                disabled={addLoading}
-                                className="w-full py-3 bg-primary hover:bg-primary-glow text-white font-bold rounded-xl transition-all shadow-lg shadow-primary/25 mt-4 disabled:opacity-50"
-                            >
-                                {addLoading ? 'Adding...' : 'Add to Portfolio'}
-                            </button>
-                        </form>
-                    </div>
-                </div>
-            )}
+  return (
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight">Portfolio</h1>
+          <p className="text-sm text-text-secondary">
+            Live NSE/BSE prices and AMFI NAVs for your holdings.
+          </p>
         </div>
-    );
+        <div className="flex gap-2">
+          <button
+            type="button"
+            onClick={() => setImportOpen(true)}
+            className="rounded-xl border border-surface-3 bg-surface-1 px-3 py-2.5 text-sm font-semibold flex items-center gap-2"
+          >
+            <FileSpreadsheet size={15} className="text-primary" /> Import tradebook
+          </button>
+          <button
+            type="button"
+            onClick={openAdd}
+            className="rounded-xl bg-primary px-3 py-2.5 text-sm font-bold text-black flex items-center gap-2"
+          >
+            <Plus size={16} /> Add holding
+          </button>
+        </div>
+      </div>
+
+      {loading ? (
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <SkeletonCard />
+          <SkeletonCard />
+          <SkeletonCard />
+        </div>
+      ) : (
+        <>
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+            <div className="rounded-3xl border border-surface-3 bg-surface-1 p-4">
+              <p className="text-xs text-text-muted">Current value</p>
+              <p className="mt-1 text-xl font-bold tabular-nums">
+                <AmountText value={totalCurrent} compact />
+              </p>
+            </div>
+            <div className="rounded-3xl border border-surface-3 bg-surface-1 p-4">
+              <p className="text-xs text-text-muted">Invested</p>
+              <p className="mt-1 text-xl font-bold tabular-nums">
+                <AmountText value={totalInvested} compact />
+              </p>
+            </div>
+            <div className="rounded-3xl border border-surface-3 bg-surface-1 p-4">
+              <p className="text-xs text-text-muted">Total P&amp;L</p>
+              <p className="mt-1 text-xl font-bold tabular-nums">
+                <AmountText value={totalPnl} signed compact />
+              </p>
+              <p className={`text-xs ${totalPnl >= 0 ? 'text-success' : 'text-error'}`}>
+                {totalPnlPercent >= 0 ? '+' : ''}
+                {totalPnlPercent.toFixed(2)}%
+              </p>
+            </div>
+            <div className="rounded-3xl border border-surface-3 bg-surface-1 p-4">
+              <p className="text-xs text-text-muted">XIRR</p>
+              <p className="mt-1 text-xl font-bold tabular-nums text-primary">
+                {summary?.xirrPct !== null && summary?.xirrPct !== undefined
+                  ? `${Number(summary.xirrPct).toFixed(2)}%`
+                  : '—'}
+              </p>
+              <p className="text-[11px] text-text-muted">Needs acquisition dates</p>
+            </div>
+          </div>
+
+          {warnings.length > 0 && (
+            <div className="rounded-3xl border border-warning/30 bg-warning/5 p-4">
+              <h2 className="text-sm font-bold text-warning flex items-center gap-2">
+                <AlertTriangle size={15} /> Concentration & drift warnings
+              </h2>
+              <ul className="mt-2 space-y-1 text-xs text-text-secondary">
+                {warnings.map((warning: string, index: number) => (
+                  <li key={index}>• {warning}</li>
+                ))}
+              </ul>
+            </div>
+          )}
+
+          {rebalanceHints.length > 0 && (
+            <div className="rounded-3xl border border-surface-3 bg-surface-1 p-4">
+              <h2 className="text-sm font-bold">Rebalancing hints</h2>
+              <div className="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-2">
+                {rebalanceHints.map((hint: any) => (
+                  <div
+                    key={hint.symbol}
+                    className="rounded-2xl bg-surface-2 px-3 py-2.5 flex items-center justify-between text-xs"
+                  >
+                    <span className="font-semibold">{hint.symbol}</span>
+                    <span className="text-text-muted">
+                      {hint.currentPct.toFixed(1)}% → {hint.targetPct}% ·{' '}
+                      <span className={hint.deltaInr >= 0 ? 'text-error' : 'text-success'}>
+                        {hint.deltaInr >= 0 ? 'buy ' : 'sell '}
+                        <AmountText value={Math.abs(hint.deltaInr)} compact />
+                      </span>
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {sectorWeights.length > 0 && (
+            <div className="rounded-3xl border border-surface-3 bg-surface-1 p-4">
+              <h2 className="text-sm font-bold">Sector allocation</h2>
+              <div className="mt-3 flex flex-wrap gap-2">
+                {sectorWeights.map((sector: any) => (
+                  <span
+                    key={sector.sector}
+                    className="rounded-full border border-surface-3 bg-surface-2 px-3 py-1 text-xs"
+                  >
+                    {sector.sector} · <span className="font-semibold">{sector.pct.toFixed(1)}%</span>
+                  </span>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {holdings.length === 0 ? (
+            <EmptyState
+              icon={<Briefcase size={20} />}
+              title="No holdings yet"
+              description="Add a stock, ETF or AMFI mutual fund to track live value and XIRR."
+              action={
+                <button
+                  type="button"
+                  onClick={openAdd}
+                  className="rounded-xl bg-primary px-4 py-2 text-sm font-bold text-black"
+                >
+                  Add holding
+                </button>
+              }
+            />
+          ) : (
+            <div className="rounded-3xl border border-surface-3 bg-surface-1 overflow-hidden">
+              <div className="flex items-center justify-between px-4 py-3 border-b border-surface-3">
+                <h2 className="text-sm font-bold">{holdings.length} holdings</h2>
+                <button
+                  type="button"
+                  onClick={() => void load()}
+                  className="text-xs text-text-muted hover:text-text-main flex items-center gap-1"
+                >
+                  <RefreshCw size={13} /> Refresh prices
+                </button>
+              </div>
+              <ul className="divide-y divide-surface-3">
+                {holdings.map((holding) => {
+                  const currency = holding.currency === 'USD' ? 'USD' : 'INR';
+                  const pnl = holding.pnl;
+                  return (
+                    <li key={holding.id} className="px-4 py-3">
+                      <div className="flex flex-wrap items-center justify-between gap-3">
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2">
+                            <Link
+                              to={holding.exchange === 'AMFI' ? '/stocks' : `/stock/${encodeURIComponent(holding.symbol)}`}
+                              className="text-sm font-semibold text-text-main hover:text-primary truncate"
+                            >
+                              {holding.symbol}
+                            </Link>
+                            <span className="text-[10px] uppercase rounded-full bg-surface-2 px-2 py-0.5 text-text-muted">
+                              {holding.exchange}
+                            </span>
+                            <FreshnessBadge
+                              status={holding.priceStatus}
+                              isStale={holding.isStale}
+                              asOf={holding.asOf}
+                              source={holding.source}
+                            />
+                          </div>
+                          <p className="text-[11px] text-text-muted truncate">
+                            {holding.name} · {holding.quantity} @{' '}
+                            <AmountText value={holding.avgPrice} currency={currency} decimals={2} />
+                          </p>
+                        </div>
+                        <div className="flex items-center gap-4">
+                          <div className="text-right">
+                            <p className="text-sm font-bold tabular-nums">
+                              {holding.currentValue !== null && holding.currentValue !== undefined ? (
+                                <AmountText value={holding.currentValue} currency={currency} compact />
+                              ) : (
+                                '—'
+                              )}
+                            </p>
+                            <p
+                              className={`text-xs font-semibold tabular-nums ${
+                                pnl === null || pnl === undefined
+                                  ? 'text-text-muted'
+                                  : pnl >= 0
+                                    ? 'text-success'
+                                    : 'text-error'
+                              }`}
+                            >
+                              {pnl !== null && pnl !== undefined ? (
+                                <>
+                                  <AmountText value={pnl} currency={currency} signed compact /> (
+                                  {Number(holding.pnlPct) >= 0 ? '+' : ''}
+                                  {Number(holding.pnlPct).toFixed(2)}%)
+                                </>
+                              ) : (
+                                'Price unavailable'
+                              )}
+                            </p>
+                          </div>
+                          <button
+                            type="button"
+                            aria-label={`Edit ${holding.symbol}`}
+                            onClick={() => openEdit(holding)}
+                            className="rounded-lg p-2 text-text-muted hover:bg-surface-2 hover:text-text-main"
+                          >
+                            <Pencil size={15} />
+                          </button>
+                          <button
+                            type="button"
+                            aria-label={`Remove ${holding.symbol}`}
+                            onClick={() => deleteHolding(holding)}
+                            className="rounded-lg p-2 text-text-muted hover:bg-error/10 hover:text-error"
+                          >
+                            <Trash2 size={15} />
+                          </button>
+                        </div>
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+              {isStale && (
+                <p className="px-4 py-2 text-[11px] text-warning border-t border-surface-3">
+                  Some prices are stale or delayed — cached values are shown with their as-of timestamps.
+                </p>
+              )}
+            </div>
+          )}
+        </>
+      )}
+
+      <Sheet
+        open={formOpen}
+        onClose={() => setFormOpen(false)}
+        title={form.id ? 'Edit holding' : 'Add holding'}
+        size="sm"
+        footer={
+          <button
+            type="button"
+            onClick={saveHolding}
+            disabled={saving}
+            className="w-full rounded-xl bg-primary px-4 py-3 text-sm font-bold text-black disabled:opacity-50"
+          >
+            {saving ? 'Saving…' : 'Save holding'}
+          </button>
+        }
+      >
+        <div className="space-y-3">
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className={labelClass}>
+                {form.type === 'mutual_fund' || form.exchange === 'AMFI' ? 'AMFI scheme code' : 'Symbol'}
+              </label>
+              <input
+                type="text"
+                value={form.symbol}
+                onChange={(e) => setForm({ ...form, symbol: e.target.value })}
+                placeholder={form.exchange === 'AMFI' ? '122639' : 'RELIANCE'}
+                className={inputClass}
+              />
+            </div>
+            <div>
+              <label className={labelClass}>Exchange / source</label>
+              <select
+                value={form.exchange}
+                onChange={(e) => setForm({ ...form, exchange: e.target.value as any })}
+                className={inputClass}
+              >
+                {EXCHANGES.map((ex) => (
+                  <option key={ex} value={ex}>{ex}</option>
+                ))}
+              </select>
+            </div>
+          </div>
+          <div>
+            <label className={labelClass}>Name (optional)</label>
+            <input
+              type="text"
+              value={form.name}
+              onChange={(e) => setForm({ ...form, name: e.target.value })}
+              className={inputClass}
+            />
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className={labelClass}>Asset type</label>
+              <select
+                value={form.type}
+                onChange={(e) => setForm({ ...form, type: e.target.value as any })}
+                className={inputClass}
+              >
+                {TYPES.map((type) => (
+                  <option key={type} value={type}>{type}</option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className={labelClass}>Quantity / units</label>
+              <input
+                type="number"
+                step="0.0001"
+                value={form.quantity}
+                onChange={(e) => setForm({ ...form, quantity: e.target.value })}
+                className={inputClass}
+              />
+            </div>
+            <div>
+              <label className={labelClass}>Average buy price (₹)</label>
+              <input
+                type="number"
+                step="0.01"
+                value={form.avgPrice}
+                onChange={(e) => setForm({ ...form, avgPrice: e.target.value })}
+                className={inputClass}
+              />
+            </div>
+            <div>
+              <label className={labelClass}>Acquired date</label>
+              <input
+                type="date"
+                max={todayIST()}
+                value={form.acquiredAt}
+                onChange={(e) => setForm({ ...form, acquiredAt: e.target.value })}
+                className={inputClass}
+              />
+            </div>
+            <div>
+              <label className={labelClass}>Sector (optional)</label>
+              <input
+                type="text"
+                value={form.sector}
+                onChange={(e) => setForm({ ...form, sector: e.target.value })}
+                className={inputClass}
+              />
+            </div>
+            <div>
+              <label className={labelClass}>Target allocation (%)</label>
+              <input
+                type="number"
+                min={0}
+                max={100}
+                value={form.targetAllocationPct}
+                onChange={(e) => setForm({ ...form, targetAllocationPct: e.target.value })}
+                className={inputClass}
+              />
+            </div>
+          </div>
+          {formError && (
+            <div role="alert" className="rounded-xl border border-error/30 bg-error/10 px-3 py-2 text-xs text-error">
+              {formError}
+            </div>
+          )}
+        </div>
+      </Sheet>
+
+      <Sheet
+        open={importOpen}
+        onClose={() => setImportOpen(false)}
+        title="Import Zerodha / Groww tradebook"
+        description="CSV with Date, Symbol, Quantity, Price and Trade Type columns."
+        size="md"
+        footer={
+          <button
+            type="button"
+            onClick={importTrades}
+            disabled={importing || importPreview.length === 0}
+            className="w-full rounded-xl bg-primary px-4 py-3 text-sm font-bold text-black disabled:opacity-50"
+          >
+            {importing ? 'Importing…' : `Import ${importPreview.length} aggregated holdings`}
+          </button>
+        }
+      >
+        <label className="flex items-center justify-center gap-2 rounded-xl border border-dashed border-surface-3 bg-surface-2 px-4 py-6 text-sm text-text-secondary cursor-pointer">
+          <FileSpreadsheet size={18} />
+          Choose tradebook CSV
+          <input
+            type="file"
+            accept=".csv,text/csv"
+            className="hidden"
+            onChange={(e) => void handleImportFile(e.target.files?.[0] ?? null)}
+          />
+        </label>
+        <textarea
+          value={importText}
+          onChange={(e) => {
+            setImportText(e.target.value);
+            setImportPreview(parseTradeCsv(e.target.value));
+          }}
+          rows={5}
+          placeholder="Or paste tradebook CSV text here…"
+          className="mt-3 w-full rounded-xl border border-surface-3 bg-surface-2 px-3 py-2.5 text-xs outline-none focus:border-primary"
+        />
+        {importPreview.length > 0 && (
+          <ul className="mt-3 space-y-1.5">
+            {importPreview.map((item) => (
+              <li
+                key={item.symbol}
+                className="flex items-center justify-between rounded-xl bg-surface-2 px-3 py-2 text-xs"
+              >
+                <span className="font-semibold">{item.symbol}</span>
+                <span className="text-text-muted">
+                  {item.quantity} units @ <AmountText value={item.avgPrice} decimals={2} />
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Sheet>
+    </div>
+  );
 };
 
 export default Portfolio;

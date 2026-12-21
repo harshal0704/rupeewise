@@ -1,0 +1,241 @@
+import { createClient } from '@neon/neon-js';
+import { isNativePlatform, openExternalUrl } from '../lib/native';
+import { BetterAuthReactAdapter } from '@neon/neon-js/auth/react/adapters';
+
+const DEFAULT_AUTH_URL = 'https://placeholder.neonauth.local/auth';
+
+export const NEON_AUTH_URL = (
+  (import.meta.env.VITE_NEON_AUTH_URL as string | undefined) || DEFAULT_AUTH_URL
+).replace(/\/+$/, '');
+
+export const NEON_DATA_API_URL = (
+  (import.meta.env.VITE_NEON_DATA_API_URL as string | undefined) ||
+  `${NEON_AUTH_URL.replace(/\/auth$/, '')}/rest/v1`
+).replace(/\/+$/, '');
+
+export const isAuthConfigured = Boolean(
+  (import.meta.env.VITE_NEON_AUTH_URL as string | undefined)?.startsWith('http')
+);
+
+export const neon = createClient({
+  auth: {
+    adapter: BetterAuthReactAdapter(),
+    url: NEON_AUTH_URL,
+  },
+  dataApi: { url: NEON_DATA_API_URL },
+});
+
+export const authClient = neon.auth;
+
+export interface AuthSessionUser {
+  id: string;
+  email: string;
+  name?: string | null;
+  image?: string | null;
+}
+
+export interface AuthSessionSnapshot {
+  user: AuthSessionUser | null;
+  token: string | null;
+}
+
+function messageFromError(error: unknown, fallback: string): string {
+  if (!error) return fallback;
+  if (typeof error === 'string') return error;
+  if (error instanceof Error && error.message) return error.message;
+  if (typeof error === 'object' && 'message' in error) {
+    const msg = (error as { message?: unknown }).message;
+    if (typeof msg === 'string' && msg.trim()) return msg;
+  }
+  return fallback;
+}
+
+function throwIfError(error: unknown, fallback: string): void {
+  if (error) throw new Error(messageFromError(error, fallback));
+}
+
+export async function getSessionSnapshot(): Promise<AuthSessionSnapshot> {
+  if (!isAuthConfigured) return { user: null, token: null };
+  try {
+    const result: any = await (authClient as any).getSession();
+    const user = result?.data?.user ?? null;
+    const token = result?.data?.session?.token ?? null;
+    if (!user || !user.id) return { user: null, token: null };
+    return {
+      user: {
+        id: String(user.id),
+        email: String(user.email ?? ''),
+        name: user.name ?? null,
+        image: user.image ?? null,
+      },
+      token: typeof token === 'string' ? token : null,
+    };
+  } catch {
+    return { user: null, token: null };
+  }
+}
+
+export async function getAccessToken(): Promise<string | null> {
+  if (!isAuthConfigured) return null;
+  try {
+    const result: any = await (authClient as any).getSession();
+    const token = result?.data?.session?.token;
+    return typeof token === 'string' ? token : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function signInWithPassword(email: string, password: string): Promise<void> {
+  if (!isAuthConfigured) throw new Error('Authentication is not configured for this build.');
+  const result: any = await authClient.signIn.email({ email, password });
+  throwIfError(result?.error, 'Unable to sign in. Check your email and password.');
+}
+
+export interface SignUpInput {
+  name: string;
+  email: string;
+  password: string;
+}
+
+export interface SignUpResult {
+  needsVerification: boolean;
+}
+
+export async function signUpWithPassword(input: SignUpInput): Promise<SignUpResult> {
+  if (!isAuthConfigured) throw new Error('Authentication is not configured for this build.');
+  const result: any = await authClient.signUp.email({
+    name: input.name,
+    email: input.email,
+    password: input.password,
+    callbackURL: `${window.location.origin}/auth/callback`,
+  });
+  throwIfError(result?.error, 'Unable to create your account.');
+  return { needsVerification: !result?.data?.session };
+}
+
+export async function signInWithGoogle(callbackURL?: string): Promise<void> {
+  if (!isAuthConfigured) throw new Error('Authentication is not configured for this build.');
+  const target = callbackURL ?? `${window.location.origin}/auth/callback`;
+
+  // Capacitor: never run Google OAuth inside the WebView (Google blocks disallowed_useragent).
+  // Ask Better Auth for the OAuth URL and open it in the system browser; the App/Universal
+  // Link on <domain>/auth/callback returns the session verifier to the app.
+  if (isNativePlatform()) {
+    const nativeResult: any = await (authClient as any).signIn.social({
+      provider: 'google',
+      callbackURL: target,
+      disableRedirect: true,
+    });
+    throwIfError(nativeResult?.error, 'Unable to start Google sign-in.');
+    const url = nativeResult?.data?.url;
+    if (typeof url === 'string' && url.startsWith('http')) {
+      await openExternalUrl(url);
+      return;
+    }
+  }
+
+  const result: any = await authClient.signIn.social({
+    provider: 'google',
+    callbackURL: target,
+  });
+  throwIfError(result?.error, 'Unable to start Google sign-in.');
+}
+
+export async function sendEmailOtp(email: string): Promise<void> {
+  if (!isAuthConfigured) throw new Error('Authentication is not configured for this build.');
+  const client = authClient as any;
+  const result = await client.emailOtp.sendVerificationOtp({
+    email,
+    type: 'sign-in',
+  });
+  throwIfError(result?.error, 'Unable to send the sign-in code.');
+}
+
+export async function signInWithEmailOtp(email: string, otp: string): Promise<void> {
+  if (!isAuthConfigured) throw new Error('Authentication is not configured for this build.');
+  const client = authClient as any;
+  const result = await client.signIn.emailOtp({ email, otp });
+  throwIfError(result?.error, 'Invalid or expired sign-in code.');
+}
+
+export async function resendVerificationEmail(email: string): Promise<void> {
+  if (!isAuthConfigured) throw new Error('Authentication is not configured for this build.');
+  const client = authClient as any;
+  const result = await client.sendVerificationEmail({
+    email,
+    callbackURL: `${window.location.origin}/auth/callback`,
+  });
+  throwIfError(result?.error, 'Unable to resend the verification email.');
+}
+
+export async function requestPasswordReset(email: string): Promise<void> {
+  if (!isAuthConfigured) throw new Error('Authentication is not configured for this build.');
+  const client = authClient as any;
+  const fn = client.requestPasswordReset ?? client.forgetPassword;
+  const result = await fn({
+    email,
+    redirectTo: `${window.location.origin}/reset-password`,
+  });
+  throwIfError(result?.error, 'Unable to send the password reset email.');
+}
+
+export async function resetPasswordWithToken(token: string, newPassword: string): Promise<void> {
+  if (!isAuthConfigured) throw new Error('Authentication is not configured for this build.');
+  const client = authClient as any;
+  const result = await client.resetPassword({ token, newPassword });
+  throwIfError(result?.error, 'Unable to reset your password.');
+}
+
+export async function sendPasswordResetOtp(email: string): Promise<void> {
+  if (!isAuthConfigured) throw new Error('Authentication is not configured for this build.');
+  const client = authClient as any;
+  if (typeof client.emailOtp?.requestPasswordReset === 'function') {
+    const result = await client.emailOtp.requestPasswordReset({ email });
+    throwIfError(result?.error, 'Unable to send the reset code.');
+    return;
+  }
+  await requestPasswordReset(email);
+}
+
+export async function resetPasswordWithOtp(
+  email: string,
+  otp: string,
+  newPassword: string
+): Promise<void> {
+  if (!isAuthConfigured) throw new Error('Authentication is not configured for this build.');
+  const client = authClient as any;
+  if (typeof client.emailOtp?.resetPassword === 'function') {
+    const result = await client.emailOtp.resetPassword({ email, otp, password: newPassword });
+    throwIfError(result?.error, 'Unable to reset your password.');
+    return;
+  }
+  await resetPasswordWithToken(otp, newPassword);
+}
+
+export async function signOutEverywhere(): Promise<void> {
+  try {
+    await (authClient as any).signOut();
+  } catch {
+    // Ignore network failures on sign-out; local session is cleared below.
+  }
+  clearDraftKeys();
+}
+
+/** Remove only RupeeWise draft keys — never wipe all localStorage. */
+export function clearDraftKeys(): void {
+  try {
+    const keys: string[] = [];
+    for (let i = 0; i < localStorage.length; i += 1) {
+      const key = localStorage.key(i);
+      if (key && (key.startsWith('rupeewise_draft_') || key === 'rupeewise_onboarding_draft')) {
+        keys.push(key);
+      }
+    }
+    keys.forEach((key) => localStorage.removeItem(key));
+  } catch {
+    // Storage unavailable (private mode / SSR) — nothing to clear.
+  }
+}
+
+export { authClient as default };

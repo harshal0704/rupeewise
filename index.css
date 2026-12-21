@@ -881,14 +881,20 @@ body.light-theme {
 /* ════════════════════════════════════════════════
    PRIVACY / DISCRETE MODE
    ════════════════════════════════════════════════ */
-.privacy-blur {
-  filter: blur(7px);
-  user-select: none;
+.amount-figure {
+  font-variant-numeric: tabular-nums;
   transition: filter 0.2s ease;
 }
 
-.privacy-blur * {
-  pointer-events: none;
+.privacy-blur .amount-figure:not(.no-blur),
+.privacy-blur [data-sensitive]:not(.no-blur),
+.privacy-blur.sensitive-root {
+  filter: blur(7px);
+  user-select: none;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
 }
 
 /* ════════════════════════════════════════════════

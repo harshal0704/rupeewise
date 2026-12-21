@@ -1,166 +1,232 @@
-import React, { useState, useEffect } from 'react';
-import { HashRouter as Router, Routes, Route, Link, useLocation, Navigate, Outlet } from 'react-router-dom';
-import { LayoutDashboard, Smartphone, TrendingUp, FileText, MessageSquareText, Box, Menu, X, LineChart, LogOut } from 'lucide-react';
-
-import Dashboard from './components/Dashboard';
-import ExpenseBook from './components/ExpenseBook';
-import TaxSimplifier from './components/TaxSimplifier';
-import AICoach from './components/AICoach';
-import SimulationSandbox from './components/SimulationSandbox';
-import SimulationSummary from './components/SimulationSummary';
-import MarketHub from './components/MarketHub';
-import Academy from './components/Academy';
-import GoalPlanner from './components/GoalPlanner';
-import Watchlist from './components/Watchlist';
-import StockDetails from './components/StockDetails';
-import Portfolio from './components/Portfolio';
-import Login from './components/Login';
-import Onboarding from './components/Onboarding';
-import Settings from './components/Settings';
-import LandingPage from './components/LandingPage';
-import PrivacyStrategy from './components/legal/PrivacyStrategy';
-import TermsOfUse from './components/legal/TermsOfUse';
-import RiskDisclosure from './components/legal/RiskDisclosure';
-import PaperTradingJournal from './components/PaperTradingJournal';
-import OptionsSimulator from './components/OptionsSimulator';
-import PriceAlertManager from './components/PriceAlertManager';
-import { Transaction } from './types';
+import React, { Suspense, lazy, useEffect } from 'react';
+import {
+  BrowserRouter as Router,
+  Routes,
+  Route,
+  Navigate,
+  Outlet,
+  useNavigate,
+} from 'react-router-dom';
 import { AuthProvider, useAuth } from './context/AuthContext';
-import { NotificationProvider } from './context/NotificationContext';
 import { ThemeProvider } from './context/ThemeContext';
-import { api } from './services/api';
+import { NotificationProvider } from './context/NotificationContext';
+import { DialogProvider } from './context/DialogContext';
+import { resolveRouteGuard } from './lib/routeGuards';
+import { useTheme } from './context/ThemeContext';
+import { initNativeBridge, syncNativeChrome } from './lib/native';
+import OfflineBanner from './components/ui/OfflineBanner';
+import PwaUpdatePrompt from './components/ui/PwaUpdatePrompt';
 
-import Layout from './components/Layout';
+const Layout = lazy(() => import('./components/Layout'));
+const Dashboard = lazy(() => import('./components/Dashboard'));
+const ExpenseBook = lazy(() => import('./components/ExpenseBook'));
+const TaxSimplifier = lazy(() => import('./components/TaxSimplifier'));
+const AICoach = lazy(() => import('./components/AICoach'));
+const SimulationSandbox = lazy(() => import('./components/SimulationSandbox'));
+const SimulationSummary = lazy(() => import('./components/SimulationSummary'));
+const MarketHub = lazy(() => import('./components/MarketHub'));
+const Academy = lazy(() => import('./components/Academy'));
+const GoalPlanner = lazy(() => import('./components/GoalPlanner'));
+const Watchlist = lazy(() => import('./components/Watchlist'));
+const StockDetails = lazy(() => import('./components/StockDetails'));
+const Portfolio = lazy(() => import('./components/Portfolio'));
+const Login = lazy(() => import('./components/Login'));
+const AuthCallback = lazy(() => import('./components/AuthCallback'));
+const ResetPassword = lazy(() => import('./components/ResetPassword'));
+const Onboarding = lazy(() => import('./components/Onboarding'));
+const Settings = lazy(() => import('./components/Settings'));
+const LandingPage = lazy(() => import('./components/LandingPage'));
+const PrivacyStrategy = lazy(() => import('./components/legal/PrivacyStrategy'));
+const TermsOfUse = lazy(() => import('./components/legal/TermsOfUse'));
+const RiskDisclosure = lazy(() => import('./components/legal/RiskDisclosure'));
+const PaperTradingJournal = lazy(() => import('./components/PaperTradingJournal'));
+const OptionsSimulator = lazy(() => import('./components/OptionsSimulator'));
+const PriceAlertManager = lazy(() => import('./components/PriceAlertManager'));
 
-// --- PROTECTED ROUTE (Requires Auth & Onboarding) ---
-const ProtectedRoute = () => {
-  const { user, profile, loading } = useAuth();
-  const location = useLocation();
-
-  if (loading) return (
-    <div className="min-h-screen flex flex-col items-center justify-center bg-surface-0 relative overflow-hidden z-50">
-       <div className="absolute top-[-20%] left-[-10%] w-[600px] h-[600px] bg-primary/10 rounded-full blur-[150px] animate-pulse-glow"></div>
-       <div className="absolute bottom-[-20%] right-[-10%] w-[500px] h-[500px] bg-secondary/10 rounded-full blur-[120px] animate-fade-in"></div>
-       
-       <div className="relative z-10 flex flex-col items-center animate-fade-in-up">
-         <div className="relative mb-8">
-            <div className="absolute inset-0 bg-primary/20 blur-2xl rounded-full animate-pulse"></div>
-            <img src="/logo.png" alt="RupeeWise Logo" className="w-24 h-24 object-contain relative z-10 drop-shadow-2xl animate-float" />
-         </div>
-         <h1 className="text-3xl font-black text-text-main tracking-tight mb-2 flex items-center gap-2">
-            Rupee<span className="text-primary">Wise</span>
-         </h1>
-         <p className="text-text-muted text-sm font-medium tracking-widest uppercase animate-pulse">Initializing Cortex...</p>
-         
-         <div className="mt-8 w-48 h-1 bg-surface-2 rounded-full overflow-hidden">
-            <div className="h-full bg-gradient-to-r from-primary to-secondary rounded-full animate-progress-indeterminate"></div>
-         </div>
-       </div>
+function FullScreenLoader({ label = 'Loading RupeeWise…' }: { label?: string }) {
+  return (
+    <div className="min-h-screen flex flex-col items-center justify-center bg-surface-0 text-text-main">
+      <div className="relative mb-6">
+        <div className="absolute inset-0 bg-primary/20 blur-2xl rounded-full animate-pulse" />
+        <img src="/logo.png" alt="RupeeWise" className="w-16 h-16 object-contain relative z-10" />
+      </div>
+      <p className="text-sm text-text-muted">{label}</p>
+      <div className="mt-4 w-40 h-1 bg-surface-2 rounded-full overflow-hidden">
+        <div className="h-full w-1/2 bg-primary rounded-full animate-pulse" />
+      </div>
     </div>
   );
+}
 
-  if (!user) return <Navigate to="/welcome" replace />;
+function GuardLoading() {
+  return <FullScreenLoader label="Preparing your cockpit…" />;
+}
 
-  if (profile && !profile.onboarding_completed) {
-    return <Navigate to="/onboarding" replace />;
-  }
+function useGuardInput() {
+  const { user, profile, loading } = useAuth();
+  return {
+    loading,
+    user: user ? { id: user.id } : null,
+    profile: profile
+      ? { onboardingCompleted: Boolean(profile.onboardingCompleted) }
+      : null,
+  };
+}
 
-  return <Layout />;
+const ProtectedRoute = () => {
+  const input = useGuardInput();
+  const result = resolveRouteGuard({ variant: 'protected', ...input });
+  if (result.type === 'loading') return <GuardLoading />;
+  if (result.type === 'redirect') return <Navigate to={result.to} replace />;
+  return <Outlet />;
 };
 
-// --- AUTH REQUIRED ROUTE (Just Auth, No Onboarding Check) ---
 const AuthRequired = ({ children }: { children: React.ReactNode }) => {
-  const { user, loading } = useAuth();
-  if (loading) return null;
-  return user ? <>{children}</> : <Navigate to="/login" replace />;
+  const input = useGuardInput();
+  const result = resolveRouteGuard({ variant: 'auth-required', ...input });
+  if (result.type === 'loading') return <GuardLoading />;
+  if (result.type === 'redirect') return <Navigate to={result.to} replace />;
+  return <>{children}</>;
 };
 
-// --- PUBLIC ROUTE (Redirect to dashboard if already logged in) ---
 const PublicRoute = ({ children }: { children: React.ReactNode }) => {
-  const { user, loading } = useAuth();
-  if (loading) return null;
-  return user ? <Navigate to="/" replace /> : <>{children}</>;
+  const input = useGuardInput();
+  const result = resolveRouteGuard({ variant: 'public', ...input });
+  if (result.type === 'loading') return <GuardLoading />;
+  if (result.type === 'redirect') return <Navigate to={result.to} replace />;
+  return <>{children}</>;
+};
+
+const NativeBridge = () => {
+  const navigate = useNavigate();
+  const { refreshSession } = useAuth();
+  const { resolvedIsLight } = useTheme();
+
+  useEffect(() => {
+    void syncNativeChrome(resolvedIsLight);
+  }, [resolvedIsLight]);
+
+  useEffect(() => {
+    let cleanup: (() => void) | undefined;
+    let cancelled = false;
+    const host = typeof window !== 'undefined' ? window.location.host : '';
+    void initNativeBridge({
+      isLight: () => resolvedIsLight,
+      allowedHosts: [host],
+      onDeepLink: (path) => {
+        navigate(path);
+        window.setTimeout(() => {
+          void refreshSession();
+        }, 150);
+      },
+    }).then((fn) => {
+      if (cancelled) fn();
+      else cleanup = fn;
+    });
+    return () => {
+      cancelled = true;
+      cleanup?.();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [navigate]);
+
+  return null;
 };
 
 const AppRoutes = () => {
-  const [transactions, setTransactions] = useState<Transaction[]>([]);
-  const { user } = useAuth();
-
-  useEffect(() => {
-    if (user) {
-      const fetchData = async () => {
-        try {
-          const txs = await api.transactions.getAll();
-          setTransactions(txs);
-        } catch (error) {
-          console.error("Failed to fetch transactions:", error);
-        }
-      };
-      fetchData();
-    } else {
-      setTransactions([]);
-    }
-  }, [user]);
-
-  const addTransaction = async (t: Transaction) => {
-    const newTx = await api.transactions.add(t);
-    setTransactions(prev => [newTx, ...prev]);
-  };
-
   return (
-    <Routes>
-      {/* Public Routes */}
-      <Route path="/welcome" element={
-        <PublicRoute><LandingPage /></PublicRoute>
-      } />
-      <Route path="/login" element={<Login />} />
-      <Route path="/privacy" element={<PublicRoute><PrivacyStrategy /></PublicRoute>} />
-      <Route path="/terms" element={<PublicRoute><TermsOfUse /></PublicRoute>} />
-      <Route path="/risk" element={<PublicRoute><RiskDisclosure /></PublicRoute>} />
+    <Suspense fallback={<FullScreenLoader />}>
+      <Routes>
+        {/* Public */}
+        <Route
+          path="/welcome"
+          element={
+            <PublicRoute>
+              <LandingPage />
+            </PublicRoute>
+          }
+        />
+        <Route path="/login" element={<Login />} />
+        <Route path="/auth/callback" element={<AuthCallback />} />
+        <Route path="/reset-password" element={<ResetPassword />} />
+        <Route
+          path="/privacy"
+          element={
+            <PublicRoute>
+              <PrivacyStrategy />
+            </PublicRoute>
+          }
+        />
+        <Route
+          path="/terms"
+          element={
+            <PublicRoute>
+              <TermsOfUse />
+            </PublicRoute>
+          }
+        />
+        <Route
+          path="/risk"
+          element={
+            <PublicRoute>
+              <RiskDisclosure />
+            </PublicRoute>
+          }
+        />
 
-      {/* Onboarding Route - Auth only */}
-      <Route path="/onboarding" element={
-        <AuthRequired>
-          <Onboarding />
-        </AuthRequired>
-      } />
+        {/* Auth only, no onboarding required */}
+        <Route
+          path="/onboarding"
+          element={
+            <AuthRequired>
+              <Onboarding />
+            </AuthRequired>
+          }
+        />
 
-      {/* Main App Routes - Auth + Onboarding */}
-      <Route element={<ProtectedRoute />}>
-        <Route path="/" element={<Dashboard transactions={transactions} />} />
-        <Route path="/expenses" element={<ExpenseBook transactions={transactions} addTransaction={addTransaction} />} />
-        <Route path="/invest" element={<SimulationSandbox />} />
-        <Route path="/simulation-summary" element={<SimulationSummary />} />
-        <Route path="/stocks" element={<MarketHub />} />
-        <Route path="/learn" element={<Academy />} />
-        <Route path="/goals" element={<GoalPlanner />} />
-        <Route path="/watchlist" element={<Watchlist />} />
-        <Route path="/stock/:symbol" element={<StockDetails />} />
-        <Route path="/portfolio" element={<Portfolio />} />
-        <Route path="/paper-trading" element={<PaperTradingJournal />} />
-        <Route path="/options" element={<OptionsSimulator />} />
-        <Route path="/alerts" element={<PriceAlertManager />} />
-        <Route path="/tax" element={<TaxSimplifier />} />
-        <Route path="/coach" element={<AICoach />} />
-        <Route path="/settings" element={<Settings />} />
-      </Route>
+        {/* Protected app shell */}
+        <Route element={<ProtectedRoute />}>
+          <Route element={<Layout />}>
+            <Route path="/" element={<Dashboard />} />
+            <Route path="/expenses" element={<ExpenseBook />} />
+            <Route path="/invest" element={<SimulationSandbox />} />
+            <Route path="/simulation-summary" element={<SimulationSummary />} />
+            <Route path="/stocks" element={<MarketHub />} />
+            <Route path="/learn" element={<Academy />} />
+            <Route path="/goals" element={<GoalPlanner />} />
+            <Route path="/watchlist" element={<Watchlist />} />
+            <Route path="/stock/:symbol" element={<StockDetails />} />
+            <Route path="/portfolio" element={<Portfolio />} />
+            <Route path="/paper-trading" element={<PaperTradingJournal />} />
+            <Route path="/options" element={<OptionsSimulator />} />
+            <Route path="/alerts" element={<PriceAlertManager />} />
+            <Route path="/tax" element={<TaxSimplifier />} />
+            <Route path="/coach" element={<AICoach />} />
+            <Route path="/settings" element={<Settings />} />
+          </Route>
+        </Route>
 
-      {/* Catch-all */}
-      <Route path="*" element={<Navigate to="/welcome" replace />} />
-    </Routes>
+        <Route path="*" element={<Navigate to="/welcome" replace />} />
+      </Routes>
+    </Suspense>
   );
 };
 
 const App: React.FC = () => {
   return (
     <AuthProvider>
-      <NotificationProvider>
-        <ThemeProvider>
-          <Router>
-            <AppRoutes />
-          </Router>
-        </ThemeProvider>
-      </NotificationProvider>
+      <ThemeProvider>
+        <DialogProvider>
+          <NotificationProvider>
+            <Router>
+              <NativeBridge />
+              <OfflineBanner />
+              <AppRoutes />
+              <PwaUpdatePrompt />
+            </Router>
+          </NotificationProvider>
+        </DialogProvider>
+      </ThemeProvider>
     </AuthProvider>
   );
 };

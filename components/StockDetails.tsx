@@ -1,237 +1,359 @@
-import React, { useEffect, useState } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
-import { ArrowLeft, RefreshCw, ExternalLink, TrendingUp, TrendingDown, PieChart, Shield, Activity, LineChart as LineChartIcon, ActivitySquare } from 'lucide-react';
-import { screenerService } from '../services/screenerService';
-import { msnFinance, MSNQuote } from '../services/msnFinance';
-import { AdvancedRealTimeChart } from 'react-ts-tradingview-widgets';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { Link, useNavigate, useParams } from 'react-router-dom';
+import {
+  ArrowLeft,
+  CalendarClock,
+  LineChart as LineChartIcon,
+  Sparkles,
+  TrendingUp,
+} from 'lucide-react';
+import { api } from '../services/api';
+import { aiClient, type AiScreenerResponse } from '../services/aiClient';
+import { useDialog } from '../context/DialogContext';
+import { AmountText } from './ui/AmountText';
+import { FreshnessBadge } from './ui/FreshnessBadge';
+import { SkeletonCard } from './ui/Skeleton';
+import { EmptyState } from './ui/EmptyState';
+
+function toYahooSymbol(raw: string): string {
+  const upper = raw.trim().toUpperCase();
+  if (!upper) return upper;
+  if (upper.startsWith('^') || upper.includes('.')) return upper;
+  return `${upper}.NS`;
+}
 
 const StockDetails: React.FC = () => {
-    const { symbol } = useParams<{ symbol: string }>();
-    const navigate = useNavigate();
-    const [loading, setLoading] = useState(true);
-    const [insightLoading, setInsightLoading] = useState(true);
-    const [insights, setInsights] = useState<any>(null);
-    const [quote, setQuote] = useState<MSNQuote | null>(null);
+  const { symbol: rawSymbol = '' } = useParams();
+  const navigate = useNavigate();
+  const { toast } = useDialog();
+  const symbol = useMemo(() => toYahooSymbol(decodeURIComponent(rawSymbol)), [rawSymbol]);
 
-    useEffect(() => {
-        if (!symbol) return;
-        
-        const fetchDetails = async () => {
-            setLoading(true);
-            try {
-                const quoteData = await msnFinance.getQuotes([symbol]);
-                if (quoteData && quoteData.length > 0) {
-                    setQuote(quoteData[0]);
-                }
-            } catch (err) {
-                console.error("Quote fetch error", err);
-            } finally {
-                setLoading(false);
-            }
+  const [quote, setQuote] = useState<any | null>(null);
+  const [candles, setCandles] = useState<any[]>([]);
+  const [actions, setActions] = useState<any | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [period, setPeriod] = useState('6mo');
+  const [historyLoading, setHistoryLoading] = useState(false);
 
-            setInsightLoading(true);
-            try {
-                const aiData = await screenerService.analyzeStock(symbol);
-                setInsights(aiData);
-            } catch (err) {
-                console.error("Insights fetch error", err);
-            } finally {
-                setInsightLoading(false);
-            }
-        };
+  const [screener, setScreener] = useState<AiScreenerResponse | null>(null);
+  const [screening, setScreening] = useState(false);
 
-        fetchDetails();
-    }, [symbol]);
+  const loadHistory = useCallback(
+    async (range: string) => {
+      setHistoryLoading(true);
+      try {
+        const res = await api.market.history(symbol, range, '1d');
+        setCandles(Array.isArray(res.candles) ? res.candles : []);
+      } catch {
+        setCandles([]);
+      } finally {
+        setHistoryLoading(false);
+      }
+    },
+    [symbol]
+  );
 
-    if (!symbol) return null;
+  const load = useCallback(async () => {
+    setLoading(true);
+    setError('');
+    try {
+      const [quoteRes, actionsRes] = await Promise.all([
+        api.market.quote(symbol),
+        api.market.actions(symbol).catch(() => null),
+      ]);
+      const first = quoteRes.quotes?.[0] ?? null;
+      setQuote(first);
+      if (first && first.price === null) {
+        setError('Live quote is unavailable for this symbol right now.');
+      }
+      if (actionsRes) setActions(actionsRes.actions?.[0] ?? null);
+      await loadHistory(period);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not load stock details.');
+    } finally {
+      setLoading(false);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [symbol, loadHistory]);
 
-    const cleanSymbol = symbol.replace('.NS', '').replace('.BO', '');
-    const screenerUrl = `https://www.screener.in/company/${cleanSymbol}/`;
+  useEffect(() => {
+    void load();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [symbol]);
 
+  const changePeriod = (next: string) => {
+    setPeriod(next);
+    void loadHistory(next);
+  };
+
+  const runScreener = async () => {
+    setScreening(true);
+    try {
+      const res = await aiClient.screener(`Analyse ${symbol} fundamentals and risks`);
+      setScreener(res);
+    } catch (err) {
+      toast(err instanceof Error ? err.message : 'AI summary unavailable.', 'error');
+    } finally {
+      setScreening(false);
+    }
+  };
+
+  const currency = quote?.currency === 'USD' ? 'USD' : 'INR';
+
+  const chart = useMemo(() => {
+    if (candles.length < 2) return null;
+    const closes = candles.map((c) => Number(c.close));
+    const min = Math.min(...closes);
+    const max = Math.max(...closes);
+    const range = max - min || 1;
+    const points = closes
+      .map((close, index) => {
+        const x = (index / (closes.length - 1)) * 600;
+        const y = 180 - ((close - min) / range) * 160;
+        return { x, y };
+      });
+    const path = points
+      .map((point, index) => `${index === 0 ? 'M' : 'L'} ${point.x.toFixed(1)} ${point.y.toFixed(1)}`)
+      .join(' ');
+    const up = closes[closes.length - 1] >= closes[0];
+    return { path, min, max, up };
+  }, [candles]);
+
+  if (loading) {
     return (
-        <div className="flex flex-col h-[calc(100vh-8rem)] animate-fade-in overflow-y-auto custom-scrollbar pb-24 md:pb-20">
-            {/* Header */}
-            <header className="flex flex-col gap-4 sm:gap-6 mb-6 sm:mb-8 mt-2 sticky top-0 bg-surface-0/90 backdrop-blur-md z-30 py-3 sm:py-4 border-b border-surface-3">
-                <div className="flex items-center gap-4">
-                    <button 
-                        onClick={() => navigate(-1)} 
-                        className="p-3 rounded-full hover:bg-surface-2 transition-colors bg-surface-1 border border-surface-3 text-zinc-400 hover:text-white"
-                    >
-                        <ArrowLeft size={20} />
-                    </button>
-                    <div>
-                        <div className="flex items-center gap-2 sm:gap-3 mb-1">
-                            <h1 className="text-2xl sm:text-3xl lg:text-4xl font-black text-white tracking-tight">{symbol}</h1>
-                            <div className="px-2 py-0.5 rounded-md bg-primary/10 border border-primary/20 text-primary text-[10px] uppercase font-bold tracking-widest">
-                                AI Analysis
-                            </div>
-                        </div>
-                        {quote ? (
-                            <div className="flex items-center gap-3">
-                                <span className="text-xl font-bold text-white">₹{quote.price.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
-                                <span className={`flex items-center text-sm font-bold ${quote.change >= 0 ? 'text-success' : 'text-error'}`}>
-                                    {quote.change >= 0 ? <TrendingUp size={16} className="mr-1" /> : <TrendingDown size={16} className="mr-1" />}
-                                    {Math.abs(quote.changePercent).toFixed(2)}%
-                                </span>
-                            </div>
-                        ) : loading ? (
-                            <p className="text-zinc-500 animate-pulse text-sm">Loading live data...</p>
-                        ) : null}
-                    </div>
-                </div>
-
-                <div className="flex gap-2 sm:gap-3 flex-wrap">
-                    <button onClick={() => navigate('/invest', { state: { ticker: symbol } })} className="px-4 sm:px-6 py-2.5 sm:py-3 bg-surface-2 hover:bg-surface-3 transition-colors border border-surface-3 rounded-xl flex items-center justify-center gap-2 text-xs sm:text-sm font-bold text-white shadow-sm group flex-1 sm:flex-none">
-                        <LineChartIcon size={16} className="text-primary group-hover:scale-110 transition-transform" /> Alpha Terminal
-                    </button>
-                    <a href={screenerUrl} target="_blank" rel="noopener noreferrer" className="px-4 sm:px-6 py-2.5 sm:py-3 bg-primary hover:bg-primary-glow transition-all rounded-xl flex items-center justify-center gap-2 text-xs sm:text-sm font-bold text-white shadow-[0_0_20px_rgba(16,185,129,0.2)] flex-1 sm:flex-none">
-                        Screener.in <ExternalLink size={14} className="text-white/80" />
-                    </a>
-                </div>
-            </header>
-
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-                {/* Left Column - Chart & Quick Stats */}
-                <div className="lg:col-span-2 space-y-8">
-                    {/* Advanced Chart */}
-                    <div className="glass-panel rounded-xl sm:rounded-[2.5rem] border border-surface-3 shadow-2xl relative bg-[#131722] overflow-hidden h-[350px] sm:h-[450px] lg:h-[600px] flex flex-col">
-                        <div className="p-5 border-b border-surface-3 bg-[#1e222d] flex justify-between items-center">
-                            <h3 className="text-white font-black flex items-center gap-3 text-xs uppercase tracking-[0.2em]">
-                                <ActivitySquare size={18} className="text-primary" /> Live Technical Analysis
-                            </h3>
-                            <div className="flex items-center gap-2">
-                                <div className="w-2 h-2 rounded-full bg-success animate-pulse" />
-                                <p className="text-[10px] text-zinc-500 font-bold uppercase tracking-widest">Real-time Data</p>
-                            </div>
-                        </div>
-                        <div className="flex-1 w-full relative">
-                            <AdvancedRealTimeChart
-                                symbol={(() => {
-                                    let s = symbol.toUpperCase();
-                                    if (s.endsWith('.NS')) s = s.replace('.NS', '');
-                                    if (s.endsWith('.BO')) s = s.replace('.BO', '');
-                                    if (s.includes(':')) return s;
-                                    
-                                    const isUS = ['AAPL', 'MSFT', 'GOOGL', 'AMZN', 'TSLA', 'META', 'NVDA', 'NFLX', 'AMD', 'INTC'].includes(s);
-                                    if (isUS) return `NASDAQ:${s}`;
-                                    
-                                    // Default Indian stocks to BSE to ensure widget loads correctly, since NSE is often blocked
-                                    return `BSE:${s}`;
-                                })()}
-                                theme="dark"
-                                autosize
-                                hide_legend={false}
-                                hide_side_toolbar={false}
-                                allow_symbol_change={false}
-                                details={true}
-                                calendar={true}
-                                container_id="tradingview_stock_details"
-                            />
-                        </div>
-                    </div>
-
-                    {/* AI Fundamentals Overview */}
-                    <div className="glass-panel p-10 rounded-[2.5rem] border border-surface-3 relative overflow-hidden group">
-                        <div className="absolute top-0 right-0 w-64 h-64 bg-primary/5 rounded-full blur-[80px] -mr-32 -mt-32 pointer-events-none" />
-                        <h3 className="text-xl font-black text-white flex items-center gap-3 uppercase tracking-widest mb-8">
-                            <Activity size={24} className="text-primary" /> Executive Intelligence Summary
-                        </h3>
-                        {insightLoading ? (
-                            <div className="flex items-center gap-3 text-zinc-400 font-bold uppercase tracking-widest text-xs animate-pulse">
-                                <RefreshCw size={20} className="animate-spin text-primary" /> Synthesizing Market Intelligence...
-                            </div>
-                        ) : insights?.summary ? (
-                            <div className="relative">
-                                <p className="text-white text-2xl leading-relaxed font-black tracking-tight drop-shadow-sm">
-                                    {insights.summary}
-                                </p>
-                                <div className="mt-6 flex gap-4">
-                                    <div className="h-1 w-20 bg-primary rounded-full" />
-                                    <div className="h-1 w-10 bg-surface-3 rounded-full" />
-                                </div>
-                            </div>
-                        ) : (
-                            <p className="text-zinc-500 italic">Financial intelligence not available for this ticker.</p>
-                        )}
-                    </div>
-                </div>
-
-                {/* Right Column - Deep Dive Analytics */}
-                <div className="space-y-6">
-                    {insightLoading ? (
-                        <div className="glass-panel p-12 rounded-3xl border border-surface-3 flex flex-col items-center justify-center text-center h-full min-h-[400px]">
-                            <div className="relative mb-6">
-                                <div className="absolute inset-0 border-4 border-surface-3 rounded-full"></div>
-                                <div className="absolute inset-0 border-4 border-primary border-t-transparent rounded-full animate-spin"></div>
-                                <RefreshCw size={32} className="text-primary m-6 opacity-0" />
-                            </div>
-                            <h3 className="text-xl font-bold text-white mb-2 uppercase tracking-widest">Running Deep Dive</h3>
-                            <p className="text-sm text-zinc-400 max-w-[200px]">Analyzing financials, valuations, and market sentiment...</p>
-                        </div>
-                    ) : insights ? (
-                        <>
-                            {/* Key Metrics Grid */}
-                            <div className="glass-panel p-5 sm:p-6 rounded-2xl sm:rounded-3xl border border-surface-3 space-y-4">
-                                <h3 className="text-sm font-extrabold text-white flex items-center gap-2 uppercase tracking-widest mb-2">
-                                    <PieChart size={18} className="text-primary" /> Valuation Metrics
-                                </h3>
-                                <div className="grid grid-cols-2 gap-3 sm:gap-4">
-                                    {insights.ratios && insights.ratios.length > 0 ? (
-                                        insights.ratios.slice(0, 6).map((r: any, idx: number) => (
-                                            <div key={idx} className="bg-surface-2 p-3 sm:p-4 rounded-xl sm:rounded-2xl border border-surface-3 hover:border-primary/30 transition-colors">
-                                                <p className="text-[9px] sm:text-[10px] text-zinc-500 uppercase font-bold tracking-wider mb-1 sm:mb-1.5">{r.label}</p>
-                                                <p className="text-base sm:text-lg font-black text-white tracking-tight">{r.value || 'N/A'}</p>
-                                            </div>
-                                        ))
-                                    ) : (
-                                        /* Show 6 placeholder metric boxes */
-                                        ['Market Cap', 'P/E Ratio', 'ROCE %', 'ROE %', 'Dividend Yield', 'Debt to Equity'].map((label, idx) => (
-                                            <div key={idx} className="bg-surface-2 p-3 sm:p-4 rounded-xl sm:rounded-2xl border border-surface-3">
-                                                <p className="text-[9px] sm:text-[10px] text-zinc-500 uppercase font-bold tracking-wider mb-1 sm:mb-1.5">{label}</p>
-                                                <p className="text-base sm:text-lg font-black text-zinc-600 tracking-tight">—</p>
-                                            </div>
-                                        ))
-                                    )}
-                                </div>
-                            </div>
-
-                            {/* Pros */}
-                            <div className="bg-success/5 border border-success/20 p-6 rounded-3xl relative overflow-hidden shadow-[inset_0_0_40px_rgba(16,185,129,0.05)]">
-                                <div className="absolute top-0 right-0 w-40 h-40 bg-success/10 rounded-full blur-[50px] -mr-20 -mt-20 pointer-events-none" />
-                                <h3 className="text-sm font-black text-success flex items-center gap-2 uppercase tracking-widest mb-4 relative z-10">
-                                    <TrendingUp size={18} strokeWidth={3} /> Strengths & Tailwinds
-                                </h3>
-                                <ul className="text-zinc-300 space-y-3 relative z-10 font-medium text-sm">
-                                    {insights.pros?.length > 0 ? insights.pros.map((p: string, i: number) => (
-                                        <li key={i} className="flex gap-3 leading-relaxed">
-                                            <span className="text-success mt-0.5 select-none text-lg leading-none">•</span> 
-                                            <span>{p}</span>
-                                        </li>
-                                    )) : <li className="text-zinc-500">No significant strengths flagged.</li>}
-                                </ul>
-                            </div>
-
-                            {/* Cons */}
-                            <div className="bg-error/5 border border-error/20 p-6 rounded-3xl relative overflow-hidden shadow-[inset_0_0_40px_rgba(239,68,68,0.05)]">
-                                <div className="absolute bottom-0 right-0 w-40 h-40 bg-error/10 rounded-full blur-[50px] -mr-20 -mb-20 pointer-events-none" />
-                                <h3 className="text-sm font-black text-error flex items-center gap-2 uppercase tracking-widest mb-4 relative z-10">
-                                    <Shield size={18} strokeWidth={3} /> Weaknesses & Risks
-                                </h3>
-                                <ul className="text-zinc-300 space-y-3 relative z-10 font-medium text-sm">
-                                    {insights.cons?.length > 0 ? insights.cons.map((p: string, i: number) => (
-                                        <li key={i} className="flex gap-3 leading-relaxed">
-                                            <span className="text-error mt-0.5 select-none text-lg leading-none">!</span> 
-                                            <span>{p}</span>
-                                        </li>
-                                    )) : <li className="text-zinc-500">No significant risks flagged.</li>}
-                                </ul>
-                            </div>
-                        </>
-                    ) : null}
-                </div>
-            </div>
-        </div>
+      <div className="space-y-4">
+        <SkeletonCard />
+        <SkeletonCard />
+      </div>
     );
+  }
+
+  return (
+    <div className="space-y-5">
+      <div className="flex items-center justify-between gap-3">
+        <button
+          type="button"
+          onClick={() => navigate(-1)}
+          className="flex items-center gap-1.5 text-sm font-medium text-text-secondary hover:text-text-main"
+        >
+          <ArrowLeft size={16} /> Back
+        </button>
+        <span className="text-xs text-text-muted">{symbol}</span>
+      </div>
+
+      {error && !quote?.price && (
+        <EmptyState
+          icon={<LineChartIcon size={20} />}
+          title="Quote unavailable"
+          description={error}
+          action={
+            <Link to="/stocks" className="rounded-xl bg-primary px-4 py-2 text-sm font-bold text-black">
+              Back to Invest Hub
+            </Link>
+          }
+        />
+      )}
+
+      {quote && (
+        <>
+          <section className="rounded-3xl border border-surface-3 bg-surface-1 p-5">
+            <div className="flex flex-wrap items-start justify-between gap-4">
+              <div>
+                <h1 className="text-2xl font-bold tracking-tight">
+                  {quote.name ?? quote.symbol}
+                </h1>
+                <p className="mt-0.5 text-xs text-text-muted">
+                  {quote.symbol} · {quote.exchange ?? 'NSE'}
+                </p>
+                <div className="mt-3 flex flex-wrap items-baseline gap-3">
+                  <span className="text-3xl font-black tabular-nums">
+                    {quote.price !== null && quote.price !== undefined ? (
+                      <AmountText value={quote.price} currency={currency} decimals={2} />
+                    ) : (
+                      '—'
+                    )}
+                  </span>
+                  {quote.change !== null && quote.change !== undefined && (
+                    <span
+                      className={`text-sm font-semibold tabular-nums ${
+                        Number(quote.change) >= 0 ? 'text-success' : 'text-error'
+                      }`}
+                    >
+                      {Number(quote.change) >= 0 ? '+' : ''}
+                      {Number(quote.change).toFixed(2)} (
+                      {Number(quote.changePercent) >= 0 ? '+' : ''}
+                      {Number(quote.changePercent).toFixed(2)}%)
+                    </span>
+                  )}
+                </div>
+                <div className="mt-2 flex flex-wrap gap-2">
+                  <FreshnessBadge
+                    status={quote.status}
+                    isStale={quote.isStale}
+                    asOf={quote.asOf}
+                    source={quote.source}
+                  />
+                  {quote.previousClose !== null && quote.previousClose !== undefined && (
+                    <span className="text-xs text-text-muted">
+                      Prev close{' '}
+                      <AmountText value={quote.previousClose} currency={currency} decimals={2} />
+                    </span>
+                  )}
+                </div>
+              </div>
+
+              <div className="flex flex-wrap gap-2">
+                <Link
+                  to="/portfolio"
+                  className="rounded-xl bg-primary px-3 py-2.5 text-xs font-bold text-black"
+                >
+                  Add to Portfolio
+                </Link>
+                <Link
+                  to="/invest"
+                  state={{ ticker: quote.symbol }}
+                  className="rounded-xl border border-surface-3 bg-surface-2 px-3 py-2.5 text-xs font-semibold flex items-center gap-1.5"
+                >
+                  <TrendingUp size={14} /> Simulate SIP
+                </Link>
+              </div>
+            </div>
+          </section>
+
+          <section className="rounded-3xl border border-surface-3 bg-surface-1 p-5">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <h2 className="text-sm font-bold">Price history</h2>
+              <div className="flex gap-1 rounded-xl border border-surface-3 bg-surface-2 p-1">
+                {['1mo', '3mo', '6mo', '1y'].map((range) => (
+                  <button
+                    key={range}
+                    type="button"
+                    onClick={() => changePeriod(range)}
+                    className={`rounded-lg px-2.5 py-1 text-xs font-semibold ${
+                      period === range ? 'bg-primary text-black' : 'text-text-muted'
+                    }`}
+                  >
+                    {range.toUpperCase()}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {historyLoading ? (
+              <div className="mt-4 skeleton h-48 rounded-2xl" />
+            ) : chart ? (
+              <div className="mt-4">
+                <svg viewBox="0 0 600 190" className="w-full h-48" preserveAspectRatio="none">
+                  <defs>
+                    <linearGradient id="priceArea" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="0%" stopColor="var(--primary)" stopOpacity="0.25" />
+                      <stop offset="100%" stopColor="var(--primary)" stopOpacity="0" />
+                    </linearGradient>
+                  </defs>
+                  <path
+                    d={`${chart.path} L 600 190 L 0 190 Z`}
+                    fill="url(#priceArea)"
+                  />
+                  <path
+                    d={chart.path}
+                    fill="none"
+                    stroke={chart.up ? 'var(--success)' : 'var(--error)'}
+                    strokeWidth="2.5"
+                    strokeLinejoin="round"
+                    strokeLinecap="round"
+                  />
+                </svg>
+                <div className="flex justify-between text-[11px] text-text-muted">
+                  <span>
+                    Low <AmountText value={chart.min} currency={currency} decimals={2} />
+                  </span>
+                  <span>
+                    High <AmountText value={chart.max} currency={currency} decimals={2} />
+                  </span>
+                </div>
+              </div>
+            ) : (
+              <p className="mt-3 text-xs text-text-muted">
+                Historical candles unavailable right now.
+              </p>
+            )}
+          </section>
+
+          <section className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            <div className="rounded-3xl border border-surface-3 bg-surface-1 p-5">
+              <h2 className="text-sm font-bold flex items-center gap-2">
+                <CalendarClock size={15} className="text-primary" /> Dividends & splits
+              </h2>
+              {!actions ||
+              ((actions.dividends?.length ?? 0) === 0 && (actions.splits?.length ?? 0) === 0) ? (
+                <p className="mt-3 text-xs text-text-muted">
+                  No recent corporate actions reported for this symbol.
+                </p>
+              ) : (
+                <ul className="mt-3 space-y-2">
+                  {(actions.dividends ?? []).slice(0, 6).map((div: any) => (
+                    <li
+                      key={`div-${div.date}-${div.amount}`}
+                      className="flex items-center justify-between rounded-xl bg-surface-2 px-3 py-2 text-xs"
+                    >
+                      <span className="text-text-muted">{div.date}</span>
+                      <span className="font-semibold text-success">
+                        Dividend <AmountText value={div.amount} currency={currency} decimals={2} />
+                      </span>
+                    </li>
+                  ))}
+                  {(actions.splits ?? []).slice(0, 6).map((split: any) => (
+                    <li
+                      key={`split-${split.date}-${split.ratio}`}
+                      className="flex items-center justify-between rounded-xl bg-surface-2 px-3 py-2 text-xs"
+                    >
+                      <span className="text-text-muted">{split.date}</span>
+                      <span className="font-semibold text-info">Split {split.ratio}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+
+            <div className="rounded-3xl border border-surface-3 bg-surface-1 p-5">
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="text-sm font-bold flex items-center gap-2">
+                  <Sparkles size={15} className="text-primary" /> AI research note
+                </h2>
+                <button
+                  type="button"
+                  onClick={() => void runScreener()}
+                  disabled={screening}
+                  className="rounded-xl border border-surface-3 bg-surface-2 px-3 py-1.5 text-xs font-semibold disabled:opacity-50"
+                >
+                  {screening ? 'Analysing…' : 'Generate'}
+                </button>
+              </div>
+              {screener ? (
+                <div className="mt-3">
+                  <span className="rounded-full bg-primary/10 px-2.5 py-1 text-[10px] font-bold text-primary">
+                    {screener.badge}
+                  </span>
+                  <p className="mt-2 text-xs text-text-secondary leading-relaxed">
+                    {screener.summary}
+                  </p>
+                  {screener.results?.[0]?.reasoning && (
+                    <p className="mt-2 text-xs text-text-main">{screener.results[0].reasoning}</p>
+                  )}
+                  <p className="mt-2 text-[11px] text-text-muted">{screener.disclaimer}</p>
+                </div>
+              ) : (
+                <p className="mt-3 text-xs text-text-muted">
+                  Generate a clearly-badged AI note. Prices always come from live/cached market data.
+                </p>
+              )}
+            </div>
+          </section>
+        </>
+      )}
+    </div>
+  );
 };
 
 export default StockDetails;

@@ -1,111 +1,327 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
-import { supabase } from '../services/supabaseClient';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import {
+  authClient,
+  clearDraftKeys,
+  getSessionSnapshot,
+  isAuthConfigured,
+  signInWithEmailOtp,
+  signInWithGoogle,
+  signInWithPassword,
+  signOutEverywhere,
+  signUpWithPassword,
+  type SignUpResult,
+} from '../services/authClient';
+import { api } from '../services/api';
+import { onUnauthorized } from '../services/apiClient';
+
+export interface AuthUser {
+  id: string;
+  email: string;
+  name: string | null;
+  image?: string | null;
+}
+
+export interface AuthProfile {
+  id?: string;
+  fullName?: string | null;
+  avatarUrl?: string | null;
+  jobTitle?: string | null;
+  dream?: string | null;
+  primaryGoal?: string;
+  experienceLevel?: string;
+  incomeType?: string;
+  monthlyIncome?: number;
+  defaultFy?: string;
+  defaultRegime?: string;
+  onboardingCompleted?: boolean;
+  isSampleSeeded?: boolean;
+  [key: string]: unknown;
+}
+
+export interface UserPreferences {
+  theme?: string;
+  displayMode?: 'dark' | 'light' | 'system';
+  currency?: string;
+  preferredExchange?: string;
+  privacyMode?: boolean;
+  hapticsEnabled?: boolean;
+  animationsEnabled?: boolean;
+  priceAlertsEnabled?: boolean;
+  dailySummaryEnabled?: boolean;
+  [key: string]: unknown;
+}
 
 interface AuthContextType {
-  user: any;
-  profile: any;
+  user: AuthUser | null;
+  profile: AuthProfile | null;
+  preferences: UserPreferences;
   loading: boolean;
-  login: (e: string, p: string) => Promise<void>;
-  signup: (n: string, e: string, p: string) => Promise<void>;
-  logout: () => void;
+  isConfigured: boolean;
+  privacyMode: boolean;
+  togglePrivacyMode: () => void;
+  setPrivacyMode: (value: boolean) => void;
+  setPreferences: (next: Partial<UserPreferences>) => void;
+  login: (email: string, password: string) => Promise<void>;
+  signup: (name: string, email: string, password: string) => Promise<SignUpResult>;
+  loginWithOtp: (email: string, code: string) => Promise<void>;
+  loginWithGoogle: (callbackURL?: string) => Promise<void>;
+  logout: () => Promise<void>;
   refreshProfile: () => Promise<void>;
+  refreshSession: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextType | null>(null);
 
-export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [user, setUser] = useState<any>(null);
-  const [profile, setProfile] = useState<any>(null);
-  const [loading, setLoading] = useState(true);
-
-  const fetchProfile = async (userId: string) => {
-    try {
-      const { data, error } = await supabase
-        .from('profiles')
-        .select('*')
-        .eq('id', userId)
-        .maybeSingle();
-
-      if (error) {
-        console.error("Profile fetch error:", error);
-      } else {
-        setProfile(data);
-      }
-    } catch (err) {
-      console.error("Profile error:", err);
-    }
+function normalizeProfile(raw: unknown): AuthProfile | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const profile = raw as AuthProfile;
+  return {
+    ...profile,
+    onboardingCompleted: Boolean(profile.onboardingCompleted ?? profile.onboarding_completed),
   };
+}
+
+export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const sessionState: any = (authClient as any).useSession
+    ? (authClient as any).useSession()
+    : { data: null, isPending: false, error: null, refetch: async () => undefined };
+
+  const [snapshot, setSnapshot] = useState<{ user: AuthUser | null; token: string | null }>({
+    user: null,
+    token: null,
+  });
+  const [sessionFallbackDone, setSessionFallbackDone] = useState(false);
+  const [profile, setProfile] = useState<AuthProfile | null>(null);
+  const [preferences, setPreferencesState] = useState<UserPreferences>({});
+  const [profileLoading, setProfileLoading] = useState(false);
+  const [profileLoadedFor, setProfileLoadedFor] = useState<string | null>(null);
+
+  const sessionData = sessionState?.data;
+  const hookUser: AuthUser | null = sessionData?.user?.id
+    ? {
+        id: String(sessionData.user.id),
+        email: String(sessionData.user.email ?? ''),
+        name: sessionData.user.name ?? null,
+        image: sessionData.user.image ?? null,
+      }
+    : null;
+
+  const user = hookUser ?? snapshot.user;
+  const sessionPending = Boolean(sessionState?.isPending);
+
+  // Fallback/manual session fetch so we still hydrate if the hook is unavailable.
+  const refreshSession = useCallback(async () => {
+    const next = await getSessionSnapshot();
+    setSnapshot(next);
+    if (typeof sessionState?.refetch === 'function') {
+      try {
+        await sessionState.refetch();
+      } catch {
+        // ignore refetch errors
+      }
+    }
+  }, [sessionState]);
 
   useEffect(() => {
-    // 1. Get the initial session (handles page refresh / PWA reload)
-    supabase.auth.getSession().then(({ data: { session } }) => {
-      const sessionUser = session?.user ?? null;
-      setUser(sessionUser);
-      if (sessionUser) {
-        fetchProfile(sessionUser.id).finally(() => setLoading(false));
-      } else {
-        setLoading(false);
+    let active = true;
+    (async () => {
+      if (!isAuthConfigured) {
+        setSessionFallbackDone(true);
+        return;
       }
-    });
-
-    // 2. Listen for auth state changes (login, logout, token refresh)
-    const { data: { subscription } } = supabase.auth.onAuthStateChange(
-      (_event, session) => {
-        const sessionUser = session?.user ?? null;
-        setUser(sessionUser);
-        if (sessionUser) {
-          fetchProfile(sessionUser.id);
-        } else {
-          setProfile(null);
-        }
-      }
-    );
-
-    return () => subscription.unsubscribe();
+      const next = await getSessionSnapshot();
+      if (!active) return;
+      setSnapshot(next);
+      setSessionFallbackDone(true);
+    })();
+    return () => {
+      active = false;
+    };
   }, []);
 
-  const login = async (email: string, pass: string) => {
-    const { data, error } = await supabase.auth.signInWithPassword({ email, password: pass });
-    if (error) throw error;
-    setUser(data.user);
-    if (data.user) await fetchProfile(data.user.id);
-  };
-
-  const signup = async (name: string, email: string, pass: string) => {
-    const { data, error } = await supabase.auth.signUp({
-      email,
-      password: pass,
-      options: { data: { name, full_name: name } },
+  // Reset in-memory auth state on 401 from authenticated API requests without wiping drafts.
+  useEffect(() => {
+    return onUnauthorized(() => {
+      setSnapshot({ user: null, token: null });
+      setProfile(null);
+      setProfileLoadedFor(null);
+      setPreferencesState({});
     });
-    if (error) throw error;
-    
-    if (!data.session) {
-      throw new Error("Registration successful. Please check your email to verify your account.");
+  }, []);
+
+  // Handle OAuth redirects where the session verifier lands on /auth/callback.
+  useEffect(() => {
+    if (!isAuthConfigured) return;
+    const params = new URLSearchParams(window.location.search);
+    if (params.has('neon_auth_session_verifier') || params.has('neon_popup')) {
+      refreshSession();
     }
-    
-    setUser(data.user);
-    if (data.user) await fetchProfile(data.user.id);
-  };
+  }, [refreshSession]);
 
-  const logout = async () => {
-    await supabase.auth.signOut();
-    setUser(null);
-    setProfile(null);
-  };
+  const fetchProfile = useCallback(async (userId: string) => {
+    try {
+      const res = await api.profile.get();
+      setProfile(normalizeProfile(res.profile));
+    } catch {
+      setProfile(null);
+    } finally {
+      setProfileLoadedFor(userId);
+    }
+  }, []);
 
-  const refreshProfile = async () => {
-    if (user) await fetchProfile(user.id);
-  };
+  const fetchPreferences = useCallback(async () => {
+    try {
+      const res = await api.preferences.get();
+      if (res?.preferences) setPreferencesState(res.preferences as UserPreferences);
+    } catch {
+      // Keep local defaults when offline.
+    }
+  }, []);
 
-  return (
-    <AuthContext.Provider value={{ user, profile, loading, login, signup, logout, refreshProfile }}>
-      {children}
-    </AuthContext.Provider>
+  useEffect(() => {
+    if (!user?.id) {
+      setProfile(null);
+      setProfileLoadedFor(null);
+      setPreferencesState({});
+      return;
+    }
+    if (profileLoadedFor === user.id) return;
+    setProfileLoading(true);
+    fetchProfile(user.id).finally(() => setProfileLoading(false));
+    fetchPreferences();
+  }, [user?.id, profileLoadedFor, fetchProfile, fetchPreferences]);
+
+  // When auth is not configured for this build, ignore the hook's pending state
+  // (it would otherwise wait on a placeholder endpoint and block public pages).
+  const loading = (isAuthConfigured ? sessionPending && !sessionFallbackDone : false) || profileLoading;
+
+  const login = useCallback(
+    async (email: string, password: string) => {
+      await signInWithPassword(email, password);
+      await refreshSession();
+    },
+    [refreshSession]
   );
+
+  const signup = useCallback(
+    async (name: string, email: string, password: string) => {
+      const result = await signUpWithPassword({ name, email, password });
+      if (!result.needsVerification) {
+        await refreshSession();
+      }
+      return result;
+    },
+    [refreshSession]
+  );
+
+  const loginWithOtp = useCallback(
+    async (email: string, code: string) => {
+      await signInWithEmailOtp(email, code);
+      await refreshSession();
+    },
+    [refreshSession]
+  );
+
+  const loginWithGoogle = useCallback(async (callbackURL?: string) => {
+    await signInWithGoogle(callbackURL);
+  }, []);
+
+  const logout = useCallback(async () => {
+    await signOutEverywhere();
+    clearDraftKeys();
+    setSnapshot({ user: null, token: null });
+    setProfile(null);
+    setProfileLoadedFor(null);
+    setPreferencesState({});
+    try {
+      await sessionState?.refetch?.();
+    } catch {
+      // ignore
+    }
+  }, [sessionState]);
+
+  const refreshProfile = useCallback(async () => {
+    if (user?.id) await fetchProfile(user.id);
+  }, [user?.id, fetchProfile]);
+
+  const persistPreferences = useCallback(async (patch: Partial<UserPreferences>) => {
+    try {
+      const res = await api.preferences.update(patch as Record<string, unknown>);
+      if (res?.preferences) setPreferencesState(res.preferences as UserPreferences);
+    } catch {
+      // Offline — local state still reflects the change.
+    }
+  }, []);
+
+  const setPreferences = useCallback(
+    (next: Partial<UserPreferences>) => {
+      setPreferencesState((prev) => ({ ...prev, ...next }));
+      if (user?.id) void persistPreferences(next);
+    },
+    [user?.id, persistPreferences]
+  );
+
+  const setPrivacyMode = useCallback(
+    (value: boolean) => {
+      setPreferencesState((prev) => ({ ...prev, privacyMode: value }));
+      if (user?.id) void persistPreferences({ privacyMode: value });
+    },
+    [user?.id, persistPreferences]
+  );
+
+  const togglePrivacyMode = useCallback(() => {
+    setPreferencesState((prev) => {
+      const next = !prev.privacyMode;
+      if (user?.id) void persistPreferences({ privacyMode: next });
+      return { ...prev, privacyMode: next };
+    });
+  }, [user?.id, persistPreferences]);
+
+  const privacyMode = Boolean(preferences.privacyMode);
+
+  const value = useMemo<AuthContextType>(
+    () => ({
+      user,
+      profile,
+      preferences,
+      loading,
+      isConfigured: isAuthConfigured,
+      privacyMode,
+      togglePrivacyMode,
+      setPrivacyMode,
+      setPreferences,
+      login,
+      signup,
+      loginWithOtp,
+      loginWithGoogle,
+      logout,
+      refreshProfile,
+      refreshSession,
+    }),
+    [
+      user,
+      profile,
+      preferences,
+      loading,
+      privacyMode,
+      togglePrivacyMode,
+      setPrivacyMode,
+      setPreferences,
+      login,
+      signup,
+      loginWithOtp,
+      loginWithGoogle,
+      logout,
+      refreshProfile,
+      refreshSession,
+    ]
+  );
+
+  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 };
 
 export const useAuth = () => {
   const context = useContext(AuthContext);
-  if (!context) throw new Error("useAuth must be used within AuthProvider");
+  if (!context) throw new Error('useAuth must be used within AuthProvider');
   return context;
 };

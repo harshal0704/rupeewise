@@ -1,488 +1,422 @@
-import React, { useEffect, useRef } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { motion, useScroll, useTransform, useSpring, AnimatePresence } from 'framer-motion';
+import React, { useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
 import {
-    Bot, Smartphone, Target, FileText, GraduationCap,
-    Shield, ShieldAlert, BarChart3, ChevronRight, Lock, Globe,
-    LineChart, CheckCircle2, PlayCircle, Fingerprint, Wallet, Monitor, Sparkles, Youtube, Instagram
+  ArrowRight,
+  Bot,
+  Calculator,
+  CheckCircle2,
+  FileText,
+  GraduationCap,
+  LineChart,
+  PiggyBank,
+  ShieldCheck,
+  Sparkles,
+  Target,
+  Wallet,
 } from 'lucide-react';
+import { useAuth } from '../context/AuthContext';
+import { calculateTaxEstimate } from '../lib/taxEngine';
+import { computeStepUpSip } from '../lib/wealthTools';
+import { AmountText } from './ui/AmountText';
 
-// ─── Animation Variants ───
-const fadeInUp = {
-    initial: { opacity: 0, y: 40 },
-    animate: { opacity: 1, y: 0, transition: { duration: 0.8, ease: [0.25, 0.1, 0.25, 1] as any } }
-};
+const FEATURES = [
+  {
+    icon: Wallet,
+    title: 'Money Hub',
+    description: 'Quick-add expenses from SMS/natural language, budgets, splits, recurring commitments and CSV import.',
+  },
+  {
+    icon: Target,
+    title: 'Goals & Planning',
+    description: 'Pots with progress, EMI prepayment optimizer, FIRE planner and CTC to in-hand calculator.',
+  },
+  {
+    icon: LineChart,
+    title: 'Invest Hub',
+    description: 'Live NSE/BSE quotes, official AMFI mutual fund NAVs, portfolio XIRR and rebalancing hints.',
+  },
+  {
+    icon: Calculator,
+    title: 'Quant Simulators',
+    description: '1,000-path Monte Carlo, exact options payoff and a paper trading journal with real costs.',
+  },
+  {
+    icon: FileText,
+    title: 'Tax Advisor FY 26-27',
+    description: 'New & old regime comparison, 87A marginal relief, HRA, harvesting scanner and ITR selector.',
+  },
+  {
+    icon: Bot,
+    title: 'AI Money Coach',
+    description: 'Context-aware guidance from server-side AI — numbers always come from deterministic maths.',
+  },
+];
 
-const staggerContainer = {
-    animate: {
-        transition: {
-            staggerChildren: 0.1
-        }
-    }
-};
+const CURATED_TRACKS = [
+  'SIP Fundamentals for India',
+  'Term vs Endowment Insurance',
+  'CIBIL 750+: Credit Score Mastery',
+  'Tax FY 2026-27 for Young Earners',
+  'F&O Risk Reality',
+];
 
-const letterReveal = {
-    initial: { y: "100%" },
-    animate: { y: 0, transition: { duration: 1, ease: [0.22, 1, 0.36, 1] as any } }
-};
+const PARTICLES = [
+  { left: '8%', top: '18%', delay: '0s', size: 6 },
+  { left: '22%', top: '72%', delay: '1.2s', size: 4 },
+  { left: '46%', top: '12%', delay: '2.1s', size: 5 },
+  { left: '64%', top: '66%', delay: '0.6s', size: 7 },
+  { left: '78%', top: '28%', delay: '1.8s', size: 4 },
+  { left: '90%', top: '78%', delay: '2.6s', size: 5 },
+];
 
-// ─── Floating Particle Background ───
-const BackgroundParticles = () => {
-    return (
-        <div className="absolute inset-0 overflow-hidden pointer-events-none z-0">
-            {[...Array(20)].map((_, i) => (
-                <motion.div
-                    key={i}
-                    className="absolute rounded-full"
-                    style={{
-                        width: Math.random() * 3 + 1 + 'px',
-                        height: Math.random() * 3 + 1 + 'px',
-                        backgroundColor: i % 2 === 0 ? 'var(--primary)' : 'var(--secondary)',
-                        left: Math.random() * 100 + '%',
-                        top: Math.random() * 100 + '%',
-                        opacity: 0.2,
-                    }}
-                    animate={{
-                        y: [0, -100, 0],
-                        opacity: [0.1, 0.3, 0.1],
-                        scale: [1, 1.5, 1],
-                    }}
-                    transition={{
-                        duration: Math.random() * 10 + 20,
-                        repeat: Infinity,
-                        ease: "linear"
-                    }}
-                />
-            ))}
-        </div>
-    );
-};
-
-// ─── Nav Component ───
-const Navbar = ({ onSignIn }: { onSignIn: () => void }) => {
-    const navigate = useNavigate();
-    const [scrolled, setScrolled] = React.useState(false);
-
-    React.useEffect(() => {
-        const handleScroll = () => setScrolled(window.scrollY > 50);
-        window.addEventListener('scroll', handleScroll);
-        return () => window.removeEventListener('scroll', handleScroll);
-    }, []);
-
-    return (
-        <motion.nav
-            initial={{ y: -100, opacity: 0 }}
-            animate={{ y: 0, opacity: 1 }}
-            transition={{ duration: 0.8, ease: "easeOut" }}
-            className={`fixed top-0 w-full z-50 transition-all duration-500 ${scrolled
-                ? 'py-3 bg-black/80 backdrop-blur-2xl border-b border-white/5 shadow-2xl'
-                : 'py-5 bg-transparent'
-                }`}
-        >
-            <div className="max-w-7xl mx-auto px-6 flex items-center justify-between">
-                {/* Logo */}
-                <div className="flex items-center gap-3 cursor-pointer" onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}>
-                    <img src="/logo.png" alt="RupeeWise" className="w-12 h-12 object-contain" />
-                    <span className="text-white text-2xl font-black tracking-tight hidden sm:block">Rupee<span className="text-primary">Wise</span></span>
-                </div>
-
-                {/* Center Nav */}
-                <div className="hidden md:flex items-center gap-1 bg-white/[0.04] border border-white/[0.08] rounded-full px-2 py-1.5 backdrop-blur-sm">
-                    {[
-                        { label: 'Features', href: '#terminal' },
-                        { label: 'Ecosystem', href: '#ecosystem' },
-                        { label: 'Academy', href: '#academy' },
-                    ].map(link => (
-                        <a
-                            key={link.label}
-                            href={link.href}
-                            className="px-5 py-2 text-[13px] font-semibold text-zinc-400 hover:text-white hover:bg-white/[0.06] rounded-full transition-all duration-200"
-                        >
-                            {link.label}
-                        </a>
-                    ))}
-                </div>
-
-                {/* CTA */}
-                <motion.button
-                    whileHover={{ scale: 1.03 }}
-                    whileTap={{ scale: 0.97 }}
-                    onClick={onSignIn}
-                    className="px-6 py-2.5 text-sm font-bold bg-white text-black rounded-full hover:shadow-[0_4px_20px_rgba(255,255,255,0.15)] transition-all"
-                >
-                    Get Started
-                </motion.button>
-            </div>
-        </motion.nav>
-    );
-};
-
-// ─── Main Landing Page ───
 const LandingPage: React.FC = () => {
-    const navigate = useNavigate();
-    const { scrollYProgress } = useScroll();
-    const scaleX = useSpring(scrollYProgress, {
-        stiffness: 100,
-        damping: 30,
-        restDelta: 0.001
-    });
+  const { user } = useAuth();
+  const dashboardPath = user ? '/' : '/login';
 
-    return (
-        <div className="min-h-screen relative overflow-x-hidden bg-[#050607] font-sans selection:bg-primary/40 selection:text-white text-slate-100">
-            {/* Scroll Progress Bar */}
-            <motion.div className="fixed top-0 left-0 right-0 h-1 bg-gradient-to-r from-primary to-secondary z-[60] origin-left" style={{ scaleX }} />
+  const [income, setIncome] = useState(1275000);
+  const [monthlySip, setMonthlySip] = useState(15000);
+  const [years, setYears] = useState(15);
 
-            <BackgroundParticles />
-            <Navbar onSignIn={() => navigate('/login')} />
+  const taxPreview = useMemo(
+    () =>
+      calculateTaxEstimate(
+        {
+          salary: income,
+          business: 0,
+          capitalGains: { stcg: 0, ltcg: 0, stcgDebt: 0, ltcgDebt: 0 },
+          houseProperty: 0,
+          other: 0,
+        },
+        {},
+        '2026-27',
+        { isSalaried: true }
+      ),
+    [income]
+  );
 
-            <main className="relative z-10">
-                {/* ═══ HERO SECTION ═══ */}
-                <section className="relative min-h-screen flex flex-col items-center justify-center px-4 pt-20">
-                    <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[80vw] h-[80vw] max-w-[1000px] max-h-[1000px] bg-primary/5 rounded-full blur-[200px] pointer-events-none" />
+  const sipPreview = useMemo(
+    () =>
+      computeStepUpSip({
+        initialMonthlySip: monthlySip,
+        stepUpPctAnnual: 0,
+        years,
+        expectedReturnPct: 12,
+        inflationPct: 6,
+      }),
+    [monthlySip, years]
+  );
 
-                    <motion.div
-                        initial="initial"
-                        animate="animate"
-                        variants={staggerContainer}
-                        className="max-w-6xl mx-auto space-y-10 text-center relative z-10"
-                    >
-                        <motion.div
-                            variants={fadeInUp}
-                            className="inline-flex items-center gap-2 px-5 py-2 rounded-full bg-surface-1 border border-primary/20 shadow-[0_0_40px_rgba(212,168,83,0.1)] backdrop-blur-xl"
-                        >
-                            <Sparkles size={14} className="text-primary animate-pulse" />
-                            <span className="text-primary text-[11px] font-black uppercase tracking-[0.2em]">Personal Finance & Wealth Management</span>
-                        </motion.div>
+  const otherRegimeTax =
+    taxPreview.recommended === 'New' ? taxPreview.oldRegime.totalTax : taxPreview.newRegime.totalTax;
 
-                        <div className="space-y-4">
-                            <h1 className="text-[10vw] md:text-[6.5rem] lg:text-[8.5rem] font-black leading-[0.9] tracking-tighter text-white">
-                                <motion.span variants={fadeInUp} className="block">COMMAND YOUR</motion.span>
-                                <motion.span
-                                    variants={fadeInUp}
-                                    className="block text-transparent bg-clip-text bg-gradient-to-br from-[#D4AF37] via-[#F9E29C] to-[#B8860B] drop-shadow-[0_0_30px_rgba(212,175,55,0.2)] skew-x-[-5deg] pb-2"
-                                >
-                                    FINANCIAL DESTINY
-                                </motion.span>
-                            </h1>
-                        </div>
-
-                        <motion.p
-                            variants={fadeInUp}
-                            className="max-w-3xl mx-auto text-slate-400 text-lg md:text-2xl font-medium leading-relaxed opacity-80"
-                        >
-                            Command your net worth. AI-driven UPI syncing, pro-tier investment simulations, and personalized tax optimization—engineered for India's smartest investors.
-                        </motion.p>
-
-                        <motion.div
-                            variants={fadeInUp}
-                            className="flex flex-col sm:flex-row gap-6 justify-center items-center pt-6"
-                        >
-                            <motion.button
-                                whileHover={{ scale: 1.05, boxShadow: "0 0 50px rgba(212, 175, 55, 0.4)" }}
-                                whileTap={{ scale: 0.95 }}
-                                onClick={() => navigate('/login')}
-                                className="h-20 px-12 bg-primary text-black font-black rounded-[2rem] text-xl shadow-[0_20px_40px_rgba(212,175,55,0.2)] transition-all flex items-center justify-center gap-3 group"
-                            >
-                                Get Started <ChevronRight size={24} className="group-hover:translate-x-2 transition-transform" />
-                            </motion.button>
-
-                            <motion.button
-                                whileHover={{ backgroundColor: "rgba(255,255,255,0.08)" }}
-                                onClick={() => navigate('/login')}
-                                className="h-20 px-10 border border-white/10 text-white font-black rounded-[2rem] flex items-center justify-center gap-4 group backdrop-blur-sm"
-                            >
-                                <div className="p-2.5 bg-white/10 rounded-full group-hover:scale-110 transition-transform">
-                                    <PlayCircle size={24} className="text-primary" />
-                                </div>
-                                <span className="uppercase tracking-widest text-sm">Vision</span>
-                            </motion.button>
-                        </motion.div>
-                    </motion.div>
-
-                    {/* Scroll Indicator */}
-                    <motion.div
-                        initial={{ opacity: 0 }}
-                        animate={{ opacity: 1 }}
-                        transition={{ delay: 2, duration: 1 }}
-                        className="absolute bottom-10 flex flex-col items-center gap-4"
-                    >
-                        <div className="text-white/20 text-[10px] uppercase tracking-[0.3em] font-black">Scroll to Explore</div>
-                        <div className="w-[1px] h-20 bg-gradient-to-b from-primary/50 to-transparent" />
-                    </motion.div>
-                </section>
-
-                {/* ═══ BENTO SHOWCASE ═══ */}
-                <section id="terminal" className="px-6 py-32 max-w-7xl mx-auto">
-                    <div className="grid grid-cols-1 md:grid-cols-12 gap-6 md:auto-rows-[300px]">
-
-                        {/* Featured High-Res Card */}
-                        <motion.div
-                            whileInView={{ opacity: 1, scale: 1 }}
-                            initial={{ opacity: 0, scale: 0.9 }}
-                            viewport={{ once: true }}
-                            className="md:col-span-8 md:row-span-2 relative rounded-[3rem] overflow-hidden group shadow-[0_0_50px_rgba(212,175,55,0.08)] border border-white/10 hover:border-primary/40 transition-all duration-700 hover:shadow-[0_0_80px_rgba(212,175,55,0.15)]"
-                        >
-                            <img
-                                src="/dashboard.png"
-                                alt="Modern Dashboard"
-                                className="w-full h-full object-cover transition-transform duration-[3s] group-hover:scale-110 opacity-70 grayscale-[0.6] group-hover:grayscale-[0.2]"
-                            />
-                            <div className="absolute inset-0 bg-gradient-to-t from-black via-black/40 to-transparent" />
-                            <div className="absolute inset-0 bg-primary/20 opacity-0 group-hover:opacity-100 transition-opacity duration-1000" />
-
-                            <div className="absolute bottom-0 left-0 p-10 md:p-16">
-                                <motion.div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-white/10 backdrop-blur-xl border border-white/20 mb-6 font-bold text-[10px] uppercase tracking-widest text-white shadow-xl">
-                                    <Monitor size={14} className="text-primary" /> Institutional Grade
-                                </motion.div>
-                                <h3 className="text-4xl md:text-6xl font-black text-white leading-[1.1] tracking-tight max-w-3xl mb-6">
-                                    Your entire financial <span className="text-primary">nebula</span> in one view.
-                                </h3>
-                                <p className="text-slate-300 text-lg md:text-xl max-w-xl font-light leading-relaxed">
-                                    Professional visualization tools once reserved for elite traders, now beautifully reimagined for your personal success.
-                                </p>
-                            </div>
-                        </motion.div>
-
-                        {/* Interactive Stats Card */}
-                        <motion.div
-                            whileInView={{ opacity: 1, x: 0 }}
-                            initial={{ opacity: 0, x: 50 }}
-                            viewport={{ once: true }}
-                            className="md:col-span-4 bg-surface-1 border border-white/10 rounded-[3rem] p-10 flex flex-col justify-between group overflow-hidden relative"
-                        >
-                            <div className="absolute top-0 right-0 w-32 h-32 bg-secondary/10 blur-[50px] -mr-16 -mt-16 group-hover:bg-secondary/20 transition-all duration-1000" />
-                            <div className="relative z-10 w-16 h-16 bg-secondary/10 border border-secondary/20 rounded-2xl flex items-center justify-center mb-6 shadow-[0_0_20px_rgba(52,211,153,0.1)] group-hover:scale-110 transition-transform">
-                                <LineChart className="text-secondary" size={32} />
-                            </div>
-                            <div className="relative z-10">
-                                <h4 className="text-white text-2xl font-black mb-3">Wealth Pulse</h4>
-                                <p className="text-slate-400 font-medium">Real-time market velocity tracking and dynamic net-worth analytics.</p>
-                            </div>
-                            <div className="mt-8 relative z-10 flex gap-2 items-end h-16">
-                                {[30, 70, 45, 90, 60].map((h, i) => (
-                                    <motion.div
-                                        key={i}
-                                        initial={{ height: 0 }}
-                                        whileInView={{ height: `${h}%` }}
-                                        transition={{ delay: i * 0.1, duration: 1 }}
-                                        className="flex-1 bg-gradient-to-t from-secondary/5 to-secondary/40 rounded-t-lg"
-                                    />
-                                ))}
-                            </div>
-                        </motion.div>
-
-                        {/* AI Coach Snippet */}
-                        <motion.div
-                            whileInView={{ opacity: 1, x: 0 }}
-                            initial={{ opacity: 0, x: 50 }}
-                            viewport={{ once: true }}
-                            className="md:col-span-4 bg-primary text-black rounded-[3rem] p-10 flex flex-col justify-between group cursor-pointer relative overflow-hidden"
-                            onClick={() => navigate('/login')}
-                        >
-                            <img
-                                src="/ai_coach.png"
-                                alt="AI Coach"
-                                className="absolute inset-0 w-full h-full object-cover transition-transform duration-[3s] group-hover:scale-110 opacity-60"
-                            />
-                            <div className="absolute inset-0 bg-primary/40 mix-blend-multiply" />
-                            <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/20 to-transparent opacity-80" />
-                            <div className="absolute inset-0 bg-black/5 opacity-0 group-hover:opacity-100 transition-opacity" />
-                            <div className="relative z-10 flex justify-between items-start w-full text-white">
-                                <div className="w-14 h-14 bg-white/20 backdrop-blur-md rounded-2xl flex items-center justify-center shadow-inner border border-white/30 text-white">
-                                    <Bot size={28} />
-                                </div>
-                                <div className="w-10 h-10 bg-white/10 backdrop-blur-md rounded-full flex items-center justify-center text-white">
-                                    <ChevronRight size={24} />
-                                </div>
-                            </div>
-                            <div className="relative z-10 text-white mt-8">
-                                <h4 className="text-2xl font-black mb-2 tracking-tight drop-shadow-md">AI Wealth Coach</h4>
-                                <p className="text-white/80 font-medium leading-snug">Autonomous text parsing, tax strategy generation, and deep financial advisory.</p>
-                            </div>
-                        </motion.div>
-
-                    </div>
-                </section>
-
-                {/* ═══ INNOVATION HORIZON ═══ */}
-                <section id="ecosystem" className="py-32 px-6 relative bg-gradient-to-b from-transparent to-black/40">
-                    <div className="max-w-6xl mx-auto grid grid-cols-1 md:grid-cols-2 gap-20 items-center">
-                        <motion.div
-                            whileInView={{ opacity: 1, x: 0 }}
-                            initial={{ opacity: 0, x: -50 }}
-                            viewport={{ once: true }}
-                            className="space-y-8"
-                        >
-                            <span className="text-primary text-xs font-black uppercase tracking-[0.4em] block drop-shadow-[0_0_10px_var(--primary-glow)]">Advanced Ecosystem</span>
-                            <h3 className="text-5xl md:text-7xl font-black text-white leading-[1] tracking-tighter">
-                                Everything you need. <span className="text-slate-600">Perfectly synced.</span>
-                            </h3>
-
-                            <div className="space-y-6 pt-4">
-                                {[
-                                    { icon: Smartphone, title: "UPI Auto-Tracker", desc: "Instantly sync SMS receipts via AI deduplication to track every rupee seamlessly." },
-                                    { icon: Target, title: "Pro-Tier Sandbox", desc: "Strategy backtesting, Time Machines, and Monte Carlo wealth projections." },
-                                    { icon: GraduationCap, title: "Capital Academy", desc: "Dynamically generated, AI-curated coursework focused strictly on asset scaling." }
-                                ].map((item, idx) => (
-                                    <motion.div
-                                        key={idx}
-                                        whileInView={{ opacity: 1, y: 0 }}
-                                        initial={{ opacity: 0, y: 20 }}
-                                        transition={{ delay: idx * 0.2 }}
-                                        viewport={{ once: true }}
-                                        className="flex gap-6 group"
-                                    >
-                                        <div className="mt-1 w-12 h-12 shrink-0 bg-surface-1 border border-white/5 rounded-2xl flex items-center justify-center group-hover:border-primary/50 transition-colors shadow-xl">
-                                            <item.icon size={20} className="text-white group-hover:text-primary transition-colors" />
-                                        </div>
-                                        <div>
-                                            <h5 className="text-white font-black text-lg mb-1">{item.title}</h5>
-                                            <p className="text-slate-500 font-medium text-base">{item.desc}</p>
-                                        </div>
-                                    </motion.div>
-                                ))}
-                            </div>
-                        </motion.div>
-
-                        <motion.div
-                            whileInView={{ opacity: 1, scale: 1, rotate: -2 }}
-                            initial={{ opacity: 0, scale: 0.8, rotate: 2 }}
-                            viewport={{ once: true }}
-                            className="relative"
-                        >
-                            <div className="absolute inset-0 bg-primary/20 blur-[120px] rounded-full pointer-events-none" />
-                            <div className="relative glass-panel rounded-[3rem] p-12 border-primary/20 backdrop-blur-3xl shadow-[0_0_80px_rgba(212,175,55,0.1)]">
-                                <div className="space-y-8">
-                                    <div className="flex justify-between items-center bg-white/5 p-6 rounded-3xl border border-white/5 shadow-inner">
-                                        <div className="flex gap-4 items-center">
-                                            <div className="w-12 h-12 bg-primary rounded-2xl flex items-center justify-center text-black font-black"><CheckCircle2 /></div>
-                                            <span className="font-black text-white">Smart Parsing</span>
-                                        </div>
-                                        <div className="text-primary font-bold">100% Success</div>
-                                    </div>
-                                    <div className="p-8 bg-black/40 rounded-3xl border border-white/5 space-y-4 shadow-2xl">
-                                        <p className="text-xs text-slate-500 uppercase tracking-widest font-bold">Recent Insights</p>
-                                        <p className="text-xl font-medium text-slate-300 italic">"Your savings velocity increased by 14% this month following the capital reallocation suggested by AI."</p>
-                                        <div className="flex gap-2">
-                                            <div className="w-8 h-8 rounded-full bg-primary/20 flex items-center justify-center"><Sparkles size={14} className="text-primary" /></div>
-                                            <span className="text-primary font-black text-sm self-center">Coach Recommendation</span>
-                                        </div>
-                                    </div>
-                                    <button className="w-full py-5 bg-white/5 hover:bg-white/10 border border-white/10 rounded-2xl text-white font-black uppercase tracking-[0.2em] text-xs transition-all text-center">
-                                        View Dashboard
-                                    </button>
-                                </div>
-                            </div>
-                        </motion.div>
-                    </div>
-                </section>
-
-                {/* ═══ CTA SECTION ═══ */}
-                <section className="px-6 py-40 relative flex flex-col items-center justify-center text-center overflow-hidden">
-                    <div className="absolute inset-0 bg-gradient-radial from-primary/10 to-transparent blur-3xl opacity-30 pointer-events-none" />
-
-                    <motion.div
-                        whileInView={{ opacity: 1, y: 0 }}
-                        initial={{ opacity: 0, y: 50 }}
-                        viewport={{ once: true }}
-                        className="max-w-4xl space-y-12 relative z-10"
-                    >
-                        <h2 className="text-6xl md:text-9xl font-black text-white leading-[0.9] tracking-tighter">
-                            THE LAST <br /> <span className="text-primary">FINANCE APP</span> YOU'LL <br /> EVER NEED.
-                        </h2>
-
-                        <p className="text-slate-400 text-xl font-medium max-w-2xl mx-auto pt-4 leading-relaxed">
-                            Stop guessing. Start command-line level execution. Join the private network of India's most vision-oriented investors today.
-                        </p>
-
-                        <div className="flex flex-col md:flex-row gap-6 justify-center pt-4">
-                            <motion.button
-                                whileHover={{ scale: 1.05, boxShadow: "0 0 60px rgba(212, 175, 55, 0.5)" }}
-                                whileTap={{ scale: 0.95 }}
-                                onClick={() => navigate('/login')}
-                                className="h-24 px-16 bg-gradient-to-r from-primary via-[#F9E29C] to-primary bg-[length:200%_auto] text-black font-black rounded-full text-2xl shadow-3xl transition-all duration-700 hover:bg-[position:right_center]"
-                            >
-                                Secure My Access
-                            </motion.button>
-                        </div>
-
-                        <div className="flex items-center justify-center gap-6 pt-4 text-slate-600 font-bold uppercase tracking-[0.2em] text-[10px]">
-                            <span className="flex items-center gap-2"><Lock size={12} /> Military Grade</span>
-                            <span className="flex items-center gap-2"><Globe size={12} /> Global Support</span>
-                            <span className="flex items-center gap-2"><Shield size={12} /> SOC2 Ready</span>
-                        </div>
-                    </motion.div>
-                </section>
-            </main>
-
-            {/* ═══ FOOTER ═══ */}
-            <footer className="relative z-10 bg-[#050505] pt-20 pb-10 px-6">
-                {/* Gradient line */}
-                <div className="absolute top-0 left-0 right-0 h-px bg-gradient-to-r from-transparent via-primary/30 to-transparent" />
-
-                <div className="max-w-7xl mx-auto">
-                    <div className="grid grid-cols-2 md:grid-cols-4 gap-12 mb-16">
-                        {/* Brand */}
-                        <div className="col-span-2 md:col-span-1 space-y-5">
-                            <div className="flex items-center gap-2.5 cursor-pointer" onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}>
-                                <img src="/logo.png" alt="Logo" className="w-8 h-8 object-contain" />
-                                <span className="text-white text-lg font-black tracking-tight">RupeeWise</span>
-                            </div>
-                            <p className="text-zinc-500 text-sm leading-relaxed max-w-xs">
-                                The personal finance operating system for India's next generation of wealth builders.
-                            </p>
-                        </div>
-
-                        {/* Product */}
-                        <div className="space-y-4">
-                            <h6 className="text-zinc-300 font-semibold text-sm">Product</h6>
-                            <ul className="space-y-3 text-zinc-500 text-sm">
-                                <li><a href="#terminal" className="hover:text-white transition-colors">Simulator</a></li>
-                                <li><a href="#ecosystem" className="hover:text-white transition-colors">Ecosystem</a></li>
-                                <li><a href="#academy" className="hover:text-white transition-colors">Academy</a></li>
-                                <li><a onClick={() => navigate('/login')} className="hover:text-white transition-colors cursor-pointer">Dashboard</a></li>
-                            </ul>
-                        </div>
-
-                        {/* Social */}
-                        <div className="space-y-4">
-                            <h6 className="text-zinc-300 font-semibold text-sm">Socials</h6>
-                            <div className="flex gap-4">
-                                <a href="https://www.instagram.com/rupeewise.money/" target="_blank" rel="noreferrer" className="w-10 h-10 rounded-full bg-white/5 border border-white/10 flex items-center justify-center text-zinc-400 hover:text-white hover:bg-white/10 transition-all cursor-pointer">
-                                    <Instagram size={18} />
-                                </a>
-                                <a href="https://www.youtube.com/@rupeewisesp" target="_blank" rel="noreferrer" className="w-10 h-10 rounded-full bg-white/5 border border-white/10 flex items-center justify-center text-zinc-400 hover:text-white hover:bg-white/10 transition-all cursor-pointer">
-                                    <Youtube size={18} />
-                                </a>
-                            </div>
-                        </div>
-
-                        {/* Legal */}
-                        <div className="space-y-4">
-                            <h6 className="text-zinc-300 font-semibold text-sm">Legal</h6>
-                            <ul className="space-y-3 text-zinc-500 text-sm">
-                                <li><a onClick={() => navigate('/privacy')} className="hover:text-white transition-colors cursor-pointer">Privacy Policy</a></li>
-                                <li><a onClick={() => navigate('/terms')} className="hover:text-white transition-colors cursor-pointer">Terms of Service</a></li>
-                                <li><a onClick={() => navigate('/risk')} className="hover:text-white transition-colors cursor-pointer">Risk Disclosure</a></li>
-                            </ul>
-                        </div>
-                    </div>
-
-                    {/* Bottom Bar */}
-                    <div className="border-t border-zinc-800/80 pt-8 flex flex-col md:flex-row justify-between items-center gap-4">
-                        <p className="text-zinc-600 text-xs">
-                            © {new Date().getFullYear()} RupeeWise Technologies. All rights reserved.
-                        </p>
-                        <div className="flex items-center gap-6 text-zinc-600 text-xs">
-                            <span className="flex items-center gap-1.5"><Lock size={12} /> Encrypted</span>
-                            <span className="flex items-center gap-1.5"><Shield size={12} /> SOC2 Ready</span>
-                            <span className="flex items-center gap-1.5"><Fingerprint size={12} /> GDPR</span>
-                        </div>
-                    </div>
-                </div>
-            </footer>
+  return (
+    <div className="min-h-screen bg-surface-0 text-text-main overflow-x-hidden">
+      {/* Header */}
+      <header className="sticky top-0 z-30 border-b border-surface-3 bg-surface-0/85 backdrop-blur-xl">
+        <div className="mx-auto max-w-6xl px-4 sm:px-6 py-3 flex items-center justify-between">
+          <div className="flex items-center gap-2.5">
+            <img src="/logo.png" alt="RupeeWise" className="w-9 h-9 object-contain" />
+            <span className="text-lg font-black tracking-tight">
+              Rupee<span className="text-primary">Wise</span>
+            </span>
+          </div>
+          <div className="flex items-center gap-2">
+            <Link
+              to="/login"
+              className="rounded-xl border border-surface-3 bg-surface-1 px-3 py-2 text-sm font-semibold text-text-main"
+            >
+              Sign in
+            </Link>
+            <Link
+              to="/login"
+              className="rounded-xl bg-primary px-3 py-2 text-sm font-bold text-black"
+            >
+              Get started
+            </Link>
+          </div>
         </div>
-    );
+      </header>
+
+      {/* Hero */}
+      <section className="relative px-4 sm:px-6 pt-14 pb-16 sm:pt-20">
+        <div className="pointer-events-none absolute -top-32 -left-24 h-[420px] w-[420px] rounded-full bg-primary/10 blur-[120px]" />
+        <div className="pointer-events-none absolute top-20 -right-24 h-[360px] w-[360px] rounded-full bg-secondary/10 blur-[120px]" />
+        {PARTICLES.map((particle, index) => (
+          <span
+            key={index}
+            className="pointer-events-none absolute rounded-full bg-primary/30 animate-float hidden sm:block"
+            style={{
+              left: particle.left,
+              top: particle.top,
+              width: particle.size,
+              height: particle.size,
+              animationDelay: particle.delay,
+            }}
+            aria-hidden
+          />
+        ))}
+
+        <div className="relative mx-auto max-w-6xl grid grid-cols-1 lg:grid-cols-2 gap-10 items-center">
+          <div className="animate-fade-in-up">
+            <span className="inline-flex items-center gap-2 rounded-full border border-primary/30 bg-primary/10 px-3 py-1 text-xs font-semibold text-primary">
+              <Sparkles size={13} /> Built for India · FY 2026-27 ready
+            </span>
+            <h1 className="mt-5 text-4xl sm:text-5xl lg:text-6xl font-black leading-[1.05] tracking-tight">
+              Your money cockpit.
+              <span className="block text-primary">Accurate. Private. Mobile-first.</span>
+            </h1>
+            <p className="mt-5 text-base sm:text-lg text-text-secondary leading-relaxed max-w-xl">
+              Track UPI spending, budgets, SIPs, goals and Indian tax in one place — with real
+              NSE/BSE and AMFI data, deterministic tax maths, and AI that explains rather than guesses.
+            </p>
+            <div className="mt-7 flex flex-wrap gap-3">
+              <Link
+                to={dashboardPath}
+                className="rounded-2xl bg-primary px-5 py-3.5 text-sm font-bold text-black flex items-center gap-2"
+              >
+                {user ? 'View Dashboard' : 'Open Dashboard'} <ArrowRight size={16} />
+              </Link>
+              <Link
+                to="/login"
+                className="rounded-2xl border border-surface-3 bg-surface-1 px-5 py-3.5 text-sm font-semibold text-text-main"
+              >
+                Create free account
+              </Link>
+            </div>
+            <p className="mt-4 text-xs text-text-muted flex items-center gap-2">
+              <ShieldCheck size={14} className="text-primary" />
+              Open signup · Email + password, Google, or one-time email code. No card required.
+            </p>
+          </div>
+
+          {/* Interactive real Tax + SIP preview */}
+          <div className="rounded-3xl border border-surface-3 bg-surface-1 p-5 sm:p-6 shadow-2xl animate-fade-in">
+            <h2 className="text-sm font-bold flex items-center gap-2">
+              <Calculator size={16} className="text-primary" /> Live preview — real tax & SIP maths
+            </h2>
+
+            <div className="mt-4 space-y-4">
+              <div>
+                <label className="flex items-center justify-between text-xs font-medium text-text-muted mb-1.5">
+                  <span>Annual salary (₹)</span>
+                  <span className="text-text-main font-semibold tabular-nums">
+                    <AmountText value={income} compact />
+                  </span>
+                </label>
+                <input
+                  type="range"
+                  min={400000}
+                  max={5000000}
+                  step={25000}
+                  value={income}
+                  onChange={(e) => setIncome(Number(e.target.value))}
+                  className="w-full accent-[var(--primary)]"
+                />
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-sm">
+                <div className="rounded-2xl bg-surface-2 p-4 sm:col-span-1">
+                  <p className="text-[11px] text-text-muted">FY 2026-27 tax ({taxPreview.recommended})</p>
+                  <p className="mt-1 text-xl font-bold tabular-nums">
+                    <AmountText value={taxPreview.totalTax} compact />
+                  </p>
+                  <p className="mt-1 text-[11px] text-success">
+                    Saves <AmountText value={taxPreview.savings} compact /> vs other regime
+                  </p>
+                </div>
+                <div className="rounded-2xl bg-surface-2 p-4">
+                  <p className="text-[11px] text-text-muted">Other regime tax</p>
+                  <p className="mt-1 text-xl font-bold tabular-nums">
+                    <AmountText value={otherRegimeTax} compact />
+                  </p>
+                  <p className="mt-1 text-[11px] text-text-muted">
+                    Monthly TDS <AmountText value={taxPreview.monthlyTds} compact />
+                  </p>
+                </div>
+                <div className="rounded-2xl bg-surface-2 p-4">
+                  <p className="text-[11px] text-text-muted">Take-home / month</p>
+                  <p className="mt-1 text-xl font-bold tabular-nums text-primary">
+                    <AmountText value={(income - taxPreview.totalTax) / 12} compact />
+                  </p>
+                </div>
+              </div>
+
+              <div className="border-t border-surface-3 pt-4">
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-medium text-text-muted mb-1.5">
+                      Monthly SIP (₹{monthlySip.toLocaleString('en-IN')})
+                    </label>
+                    <input
+                      type="range"
+                      min={1000}
+                      max={100000}
+                      step={1000}
+                      value={monthlySip}
+                      onChange={(e) => setMonthlySip(Number(e.target.value))}
+                      className="w-full accent-[var(--primary)]"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium text-text-muted mb-1.5">
+                      Years ({years})
+                    </label>
+                    <input
+                      type="range"
+                      min={3}
+                      max={30}
+                      step={1}
+                      value={years}
+                      onChange={(e) => setYears(Number(e.target.value))}
+                      className="w-full accent-[var(--primary)]"
+                    />
+                  </div>
+                </div>
+                <div className="mt-3 grid grid-cols-2 gap-3 text-sm">
+                  <div className="rounded-2xl bg-primary/10 border border-primary/30 p-4">
+                    <p className="text-[11px] text-text-muted">At 12% expected return</p>
+                    <p className="mt-1 text-lg font-bold text-primary tabular-nums">
+                      <AmountText value={sipPreview.flatFutureValue} compact />
+                    </p>
+                    <p className="text-[11px] text-text-muted">
+                      Invested <AmountText value={sipPreview.invested} compact />
+                    </p>
+                  </div>
+                  <div className="rounded-2xl bg-surface-2 p-4">
+                    <p className="text-[11px] text-text-muted">In today&apos;s money (6% inflation)</p>
+                    <p className="mt-1 text-lg font-bold tabular-nums">
+                      <AmountText value={sipPreview.realPurchasingPower} compact />
+                    </p>
+                    <p className="text-[11px] text-text-muted">Real purchasing power</p>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <p className="mt-3 text-[11px] text-text-muted">
+              Illustrative only — uses the same deterministic engine as the app. Not investment advice.
+            </p>
+          </div>
+        </div>
+      </section>
+
+      {/* Features */}
+      <section className="px-4 sm:px-6 py-14 border-t border-surface-3">
+        <div className="mx-auto max-w-6xl">
+          <h2 className="text-2xl sm:text-3xl font-black tracking-tight text-center">
+            Everything you need to run your money
+          </h2>
+          <p className="mt-2 text-sm text-text-secondary text-center max-w-2xl mx-auto">
+            Built as an installable PWA and native Android/iOS shell from one secure codebase.
+          </p>
+          <div className="mt-8 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+            {FEATURES.map((feature) => (
+              <div
+                key={feature.title}
+                className="rounded-3xl border border-surface-3 bg-surface-1 p-5"
+              >
+                <span className="flex h-10 w-10 items-center justify-center rounded-2xl bg-primary/10 text-primary">
+                  <feature.icon size={18} />
+                </span>
+                <h3 className="mt-3 text-sm font-bold">{feature.title}</h3>
+                <p className="mt-1.5 text-xs text-text-secondary leading-relaxed">
+                  {feature.description}
+                </p>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* Academy section */}
+      <section id="academy" className="px-4 sm:px-6 py-14 border-t border-surface-3">
+        <div className="mx-auto max-w-6xl grid grid-cols-1 lg:grid-cols-2 gap-8 items-center">
+          <div>
+            <span className="inline-flex items-center gap-2 rounded-full border border-surface-3 bg-surface-1 px-3 py-1 text-xs font-semibold text-text-secondary">
+              <GraduationCap size={14} className="text-primary" /> Academy
+            </span>
+            <h2 className="mt-4 text-2xl sm:text-3xl font-black tracking-tight">
+              Practical money education, India-first.
+            </h2>
+            <p className="mt-3 text-sm text-text-secondary leading-relaxed">
+              Short curated tracks and a daily three-question quiz help you build durable habits —
+              without jargon or sales pitches.
+            </p>
+            <ul className="mt-5 space-y-2">
+              {CURATED_TRACKS.map((track) => (
+                <li key={track} className="flex items-center gap-2 text-sm text-text-secondary">
+                  <CheckCircle2 size={15} className="text-success shrink-0" />
+                  {track}
+                </li>
+              ))}
+            </ul>
+            <Link
+              to={dashboardPath}
+              className="mt-6 inline-flex items-center gap-2 rounded-2xl bg-primary px-5 py-3 text-sm font-bold text-black"
+            >
+              {user ? 'Open Academy' : 'Start learning free'} <ArrowRight size={16} />
+            </Link>
+          </div>
+          <div className="rounded-3xl border border-surface-3 bg-surface-1 p-6">
+            <div className="flex items-center gap-3">
+              <img src="/coach.png" alt="RupeeWise AI Coach" className="w-16 h-16 rounded-2xl object-cover bg-surface-2" />
+              <div>
+                <p className="text-sm font-bold">AI Coach + Academy</p>
+                <p className="text-xs text-text-muted">Ask questions, take quizzes, track streaks</p>
+              </div>
+            </div>
+            <div className="mt-5 grid grid-cols-3 gap-3 text-center">
+              {[
+                { label: 'Curated tracks', value: '5' },
+                { label: 'Daily quiz', value: '3 Qs' },
+                { label: 'Themes', value: '5' },
+              ].map((stat) => (
+                <div key={stat.label} className="rounded-2xl bg-surface-2 px-3 py-4">
+                  <p className="text-xl font-black text-primary">{stat.value}</p>
+                  <p className="mt-1 text-[11px] text-text-muted">{stat.label}</p>
+                </div>
+              ))}
+            </div>
+            <div className="mt-5 flex items-center gap-2 rounded-2xl border border-surface-3 bg-surface-2 px-4 py-3 text-xs text-text-secondary">
+              <PiggyBank size={15} className="text-primary shrink-0" />
+              Sample data is strictly opt-in, clearly badged and removable in one click.
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* Honest positioning + Footer */}
+      <footer className="border-t border-surface-3 px-4 sm:px-6 py-10">
+        <div className="mx-auto max-w-6xl">
+          <div className="rounded-3xl border border-surface-3 bg-surface-1 p-5">
+            <h3 className="text-sm font-bold">Honest positioning</h3>
+            <p className="mt-2 text-xs text-text-secondary leading-relaxed">
+              RupeeWise is an AI financial intelligence, wealth tracking, tax planning and trading
+              simulator for India. It is <strong>not a bank, broker or SEBI-registered investment
+              adviser</strong>, and does not execute real trades or hold your money. Market data may be
+              delayed or cached with timestamps shown; tax estimates are educational and not a substitute
+              for a Chartered Accountant.
+            </p>
+            <p className="mt-2 text-xs text-text-muted">
+              Security: authentication cookies are managed by Neon Auth; market data, AI calls and
+              uploads run in serverless functions so no provider API keys ship in your browser.
+            </p>
+          </div>
+          <div className="mt-6 flex flex-wrap items-center justify-between gap-3 text-xs text-text-muted">
+            <div className="flex items-center gap-2">
+              <img src="/logo.png" alt="RupeeWise" className="w-6 h-6 object-contain" />
+              <span>© {new Date().getFullYear()} RupeeWise</span>
+            </div>
+            <div className="flex flex-wrap gap-4">
+              <Link to="/privacy" className="hover:text-text-main">Privacy</Link>
+              <Link to="/terms" className="hover:text-text-main">Terms</Link>
+              <Link to="/risk" className="hover:text-text-main">Risk Disclosure</Link>
+              <Link to="/login" className="hover:text-text-main">Sign in</Link>
+            </div>
+          </div>
+        </div>
+      </footer>
+    </div>
+  );
 };
 
 export default LandingPage;

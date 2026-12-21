@@ -1,509 +1,910 @@
-import React, { useState, useEffect } from 'react';
-import { runStockSimulation, screenStocks, getHistoricalComparison } from '../services/geminiService';
-import { finnhub, NewsItem } from '../services/finnhub';
-import { newsService, UnifiedNewsItem } from '../services/newsService';
-import { MarkdownRenderer } from '../services/markdownRenderer';
-import { supabase } from '../services/supabaseClient';
-import { useAuth } from '../context/AuthContext';
-import { LineChart as LineChartIcon, Bot, Search, GitCompare, Plus, X, Newspaper, RefreshCw, CheckCircle, Activity, ChevronRight, ExternalLink } from 'lucide-react';
-import { TradingViewChart } from './TradingViewChart';
-import { TickerTape } from './TickerTape';
-import { eodhdService } from '../services/eodhdService';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
+import {
+  ArrowUpRight,
+  CalendarDays,
+  ChevronDown,
+  ChevronUp,
+  LineChart,
+  Newspaper,
+  RefreshCw,
+  Search,
+  Sparkles,
+  TrendingUp,
+  Wallet,
+} from 'lucide-react';
 import { api } from '../services/api';
+import { aiClient, type AiScreenerResponse } from '../services/aiClient';
+import { useDialog } from '../context/DialogContext';
+import { listHolidaysForYear } from '../lib/holidays';
+import { safeUrl, formatINR } from '../lib/format';
+import { computeDirectVsRegularDrag, computeStepUpSip } from '../lib/wealthTools';
+import { AmountText } from './ui/AmountText';
+import { FreshnessBadge } from './ui/FreshnessBadge';
+import { MarketStatusPill } from './ui/MarketStatusPill';
+import { EmptyState } from './ui/EmptyState';
+
+type TabId = 'overview' | 'funds' | 'compare' | 'screener';
+
+const TABS: Array<{ id: TabId; label: string }> = [
+  { id: 'overview', label: 'Overview' },
+  { id: 'funds', label: 'Mutual Funds' },
+  { id: 'compare', label: 'Compare' },
+  { id: 'screener', label: 'AI Screener' },
+];
+
+const inputClass =
+  'w-full rounded-xl border border-surface-3 bg-surface-2 px-3 py-2.5 text-sm text-text-main outline-none focus:border-primary';
+const labelClass = 'block text-xs font-medium text-text-muted mb-1.5';
+
+function ChangeBadge({ value }: { value: number | null | undefined }) {
+  if (value === null || value === undefined || !Number.isFinite(value)) {
+    return <span className="text-xs text-text-muted">—</span>;
+  }
+  const positive = value >= 0;
+  return (
+    <span
+      className={`text-xs font-semibold tabular-nums ${positive ? 'text-success' : 'text-error'}`}
+    >
+      {positive ? '+' : ''}
+      {value.toFixed(2)}%
+    </span>
+  );
+}
 
 const MarketHub: React.FC = () => {
-    const [activeTab, setActiveTab] = useState<'stocks' | 'crypto' | 'screener' | 'compare' | 'news'>('stocks');
+  const [searchParams, setSearchParams] = useSearchParams();
+  const location = useLocation();
+  const navigate = useNavigate();
+  const { toast } = useDialog();
 
-    // Analysis State
-    const [ticker, setTicker] = useState('AAPL');
-    const [strategy, setStrategy] = useState('SIP');
-    const [duration, setDuration] = useState('1 Year');
-    const [loading, setLoading] = useState(false);
-    const [result, setResult] = useState<any>(null);
+  const [tab, setTab] = useState<TabId>('overview');
+  const [indices, setIndices] = useState<any[]>([]);
+  const [indicesLoading, setIndicesLoading] = useState(true);
+  const [indicesError, setIndicesError] = useState('');
+  const [news, setNews] = useState<any[]>([]);
+  const [newsLoading, setNewsLoading] = useState(true);
 
-    // Screener State
-    const [screenerQuery, setScreenerQuery] = useState('');
-    const [screenerResult, setScreenerResult] = useState<any>(null);
-    const [screenerLoading, setScreenerLoading] = useState(false);
+  const [searchQuery, setSearchQuery] = useState(searchParams.get('search') ?? '');
+  const [searchResults, setSearchResults] = useState<any[]>([]);
+  const [searching, setSearching] = useState(false);
 
-    // Compare State
-    const [compareStocks, setCompareStocks] = useState<string[]>([]);
-    const [compareInput, setCompareInput] = useState('');
-    const [compareData, setCompareData] = useState<any[]>([]);
-    const [compareLoading, setCompareLoading] = useState(false);
+  const [holidaysOpen, setHolidaysOpen] = useState(false);
+  const holidayYear = new Date().getFullYear();
+  const holidays = useMemo(() => listHolidaysForYear(holidayYear), [holidayYear]);
 
-    // News State
-    const [news, setNews] = useState<UnifiedNewsItem[]>([]);
-    const [newsLoading, setNewsLoading] = useState(false);
-    const [newsCategory, setNewsCategory] = useState('general');
+  // Mutual funds
+  const [mfQuery, setMfQuery] = useState('');
+  const [mfResults, setMfResults] = useState<any[]>([]);
+  const [mfSearching, setMfSearching] = useState(false);
+  const [mfDetail, setMfDetail] = useState<any | null>(null);
+  const [mfLoading, setMfLoading] = useState(false);
+  const [mfError, setMfError] = useState('');
 
-    // Order State
-    const [orderQuantity, setOrderQuantity] = useState(1);
-    const [orderPrice, setOrderPrice] = useState<string>('');
-    const [orderType, setOrderType] = useState<'buy' | 'sell'>('buy');
-    const [orderLoading, setOrderLoading] = useState(false);
-    const { user } = useAuth();
+  const [dragForm, setDragForm] = useState({
+    monthlySip: '15000',
+    years: '20',
+    grossReturnPct: '12',
+    regularTerPct: '1.8',
+    directTerPct: '0.6',
+  });
+  const [stepUpForm, setStepUpForm] = useState({
+    initialMonthlySip: '10000',
+    stepUpPctAnnual: '10',
+    years: '15',
+    expectedReturnPct: '12',
+    inflationPct: '6',
+  });
 
-    useEffect(() => {
-        const fetchNews = async () => {
-            setNewsLoading(true);
-            try {
-                const cat = activeTab === 'news' ? newsCategory : 'general';
-                const data = await newsService.getAggregatedNews(cat);
-                setNews(data.slice(0, 30));
-            } catch (error) {
-                console.error("News fetch error:", error);
-            } finally {
-                setNewsLoading(false);
-            }
-        };
+  // Compare
+  const [compareA, setCompareA] = useState('RELIANCE.NS');
+  const [compareB, setCompareB] = useState('TCS.NS');
+  const [compareQuotes, setCompareQuotes] = useState<any[]>([]);
+  const [comparing, setComparing] = useState(false);
 
-        fetchNews();
-    }, [ticker, activeTab, newsCategory]);
+  // Screener
+  const [screenerQuery, setScreenerQuery] = useState('');
+  const [screenerResult, setScreenerResult] = useState<AiScreenerResponse | null>(null);
+  const [screening, setScreenerLoading] = useState(false);
 
-    const handleAnalyze = async () => {
-        if (!ticker) return;
-        setLoading(true);
-        try {
-            // Get AI Analysis
-            const data = await runStockSimulation(ticker, strategy, duration);
-            setResult(data);
-        } catch (error) {
-            console.error("Analysis error:", error);
-        } finally {
-            setLoading(false);
-        }
+  const loadMfDetail = useCallback(async (code: string) => {
+    setMfLoading(true);
+    setMfError('');
+    try {
+      const res = await api.mf.get(code);
+      setMfDetail(res);
+    } catch (err) {
+      setMfDetail(null);
+      setMfError(err instanceof Error ? err.message : 'Could not load fund details.');
+    } finally {
+      setMfLoading(false);
+    }
+  }, []);
+
+  const loadIndices = useCallback(async () => {
+    setIndicesLoading(true);
+    setIndicesError('');
+    try {
+      const res = await api.market.indices();
+      setIndices(Array.isArray(res.indices) ? res.indices : []);
+    } catch (err) {
+      setIndicesError(err instanceof Error ? err.message : 'Market indices unavailable.');
+      setIndices([]);
+    } finally {
+      setIndicesLoading(false);
+    }
+  }, []);
+
+  const loadNews = useCallback(async () => {
+    setNewsLoading(true);
+    try {
+      const res = await api.news.get();
+      setNews(Array.isArray(res.items) ? res.items.slice(0, 12) : []);
+    } catch {
+      setNews([]);
+    } finally {
+      setNewsLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadIndices();
+    void loadNews();
+  }, [loadIndices, loadNews]);
+
+  // Read incoming search / ticker state.
+  useEffect(() => {
+    const stateSearch = (location.state as any)?.search;
+    const stateTicker = (location.state as any)?.ticker;
+    if (stateSearch) {
+      setSearchQuery(String(stateSearch));
+      setTab('overview');
+    }
+    if (stateTicker) {
+      navigate(`/stock/${encodeURIComponent(String(stateTicker))}`);
+    }
+    const mfParam = searchParams.get('mf');
+    if (mfParam) {
+      setTab('funds');
+      void loadMfDetail(mfParam);
+    }
+  }, [location.state, navigate, searchParams, loadMfDetail]);
+
+  // Live search when query changes.
+  useEffect(() => {
+    const q = searchQuery.trim();
+    if (q.length < 2) {
+      setSearchResults([]);
+      return;
+    }
+    let cancelled = false;
+    setSearching(true);
+    const timer = window.setTimeout(async () => {
+      try {
+        const res = await api.market.search(q);
+        if (!cancelled) setSearchResults(Array.isArray(res.results) ? res.results.slice(0, 10) : []);
+      } catch {
+        if (!cancelled) setSearchResults([]);
+      } finally {
+        if (!cancelled) setSearching(false);
+      }
+    }, 300);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
     };
+  }, [searchQuery]);
 
-    const handleScreenerSearch = async (e: React.FormEvent) => {
-        e.preventDefault();
-        if (!screenerQuery) return;
-        setScreenerLoading(true);
-        try {
-            const data = await screenStocks(screenerQuery);
-            setScreenerResult(data);
-        } catch (error) {
-            console.error("Screener error:", error);
-        } finally {
-            setScreenerLoading(false);
-        }
-    };
+  const openSearchResult = (item: any) => {
+    if (item.schemeCode || item.type === 'MUTUAL_FUND' || item.type === 'mf') {
+      setTab('funds');
+      setMfDetail(null);
+      void loadMfDetail(String(item.schemeCode ?? item.symbol));
+      return;
+    }
+    navigate(`/stock/${encodeURIComponent(String(item.symbol))}`);
+  };
 
-    const addCompareStock = () => {
-        if (compareInput && !compareStocks.includes(compareInput.toUpperCase())) {
-            setCompareStocks([...compareStocks, compareInput.toUpperCase()]);
-            setCompareInput('');
-        }
-    };
+  const runMfSearch = async () => {
+    const q = mfQuery.trim();
+    if (q.length < 1) return;
+    setMfSearching(true);
+    setMfError('');
+    try {
+      const res = await api.mf.search(q);
+      setMfResults(Array.isArray(res.results) ? res.results.slice(0, 15) : []);
+      if ((res.results ?? []).length === 0) setMfError('No matching schemes found.');
+    } catch (err) {
+      setMfError(err instanceof Error ? err.message : 'Fund search failed.');
+    } finally {
+      setMfSearching(false);
+    }
+  };
 
-    const handleTrade = async () => {
-        if (!user || !ticker) return;
-        setOrderLoading(true);
-        try {
-            // 1. Fetch current price if not set
-            let price = parseFloat(orderPrice);
-            if (!price || isNaN(price)) {
-                // Fetch real-time price via EODHD
-                const quote = await eodhdService.getLivePrice(ticker);
-                price = quote?.price || 0;
-            }
+  const dragResult = useMemo(
+    () =>
+      computeDirectVsRegularDrag({
+        monthlySip: Number(dragForm.monthlySip) || 0,
+        years: Number(dragForm.years) || 0,
+        grossReturnPct: Number(dragForm.grossReturnPct) || 0,
+        regularTerPct: Number(dragForm.regularTerPct) || 0,
+        directTerPct: Number(dragForm.directTerPct) || 0,
+      }),
+    [dragForm]
+  );
 
-            if (price <= 0) {
-                alert("Could not fetch valid price. Please enter manually.");
-                setOrderLoading(false);
-                return;
-            }
+  const stepUpResult = useMemo(
+    () =>
+      computeStepUpSip({
+        initialMonthlySip: Number(stepUpForm.initialMonthlySip) || 0,
+        stepUpPctAnnual: Number(stepUpForm.stepUpPctAnnual) || 0,
+        years: Number(stepUpForm.years) || 0,
+        expectedReturnPct: Number(stepUpForm.expectedReturnPct) || 0,
+        inflationPct: Number(stepUpForm.inflationPct) || 0,
+      }),
+    [stepUpForm]
+  );
 
-            if (orderType === 'buy') {
-                // Insert into Portfolio
-                const { error } = await supabase.from('portfolio_holdings').insert([{
-                    user_id: user.id,
-                    symbol: ticker,
-                    name: ticker,
-                    quantity: orderQuantity,
-                    avg_price: price,
-                    type: activeTab === 'crypto' ? 'Crypto' : 'Stock'
-                }]);
+  const runCompare = async () => {
+    const symbols = [compareA.trim(), compareB.trim()].filter(Boolean);
+    if (symbols.length < 2) {
+      toast('Enter two symbols to compare (e.g. RELIANCE.NS and TCS.NS).', 'warning');
+      return;
+    }
+    setComparing(true);
+    try {
+      const res = await api.market.quote(symbols);
+      setCompareQuotes(res.quotes ?? []);
+      if ((res.quotes ?? []).every((q: any) => q.price === null)) {
+        toast('Quotes unavailable right now — try again after a moment.', 'warning');
+      }
+    } catch (err) {
+      toast(err instanceof Error ? err.message : 'Compare failed.', 'error');
+    } finally {
+      setComparing(false);
+    }
+  };
 
-                if (error) throw error;
-                alert(`Successfully bought ${orderQuantity} shares of ${ticker} at ₹${price}`);
-            } else {
-                // Sell logic - verify holdings and book profit
-                const { data: holdings, error: fetchError } = await supabase
-                    .from('portfolio_holdings')
-                    .select('*')
-                    .eq('user_id', user.id)
-                    .eq('symbol', ticker);
+  const runScreener = async () => {
+    const query = screenerQuery.trim();
+    if (query.length < 2) {
+      toast('Describe what you are screening for.', 'warning');
+      return;
+    }
+    setScreenerLoading(true);
+    try {
+      const res = await aiClient.screener(query);
+      setScreenerResult(res);
+    } catch (err) {
+      toast(err instanceof Error ? err.message : 'Screener unavailable.', 'error');
+    } finally {
+      setScreenerLoading(false);
+    }
+  };
 
-                if (fetchError) throw fetchError;
-
-                if (!holdings || holdings.length === 0) {
-                    alert("You do not own this asset in your portfolio.");
-                    setOrderLoading(false);
-                    return;
-                }
-
-                const totalQty = holdings.reduce((sum: number, h: any) => sum + h.quantity, 0);
-                if (totalQty < orderQuantity) {
-                    alert(`Insufficient quantity. You only own ${totalQty} shares.`);
-                    setOrderLoading(false);
-                    return;
-                }
-
-                let totalInvested = holdings.reduce((sum: number, h: any) => sum + (h.quantity * h.avg_price), 0);
-                let avgCostBasis = totalInvested / totalQty;
-                let profit = (price - avgCostBasis) * orderQuantity;
-
-                let remainingToSell = orderQuantity;
-                for (const h of holdings) {
-                    if (remainingToSell <= 0) break;
-
-                    if (h.quantity <= remainingToSell) {
-                        await supabase.from('portfolio_holdings').delete().eq('id', h.id);
-                        remainingToSell -= h.quantity;
-                    } else {
-                        await supabase.from('portfolio_holdings').update({ quantity: h.quantity - remainingToSell }).eq('id', h.id);
-                        remainingToSell = 0;
-                    }
-                }
-
-                await api.transactions.add({
-                    id: '',
-                    merchant: `Sold ${orderQuantity} ${ticker} (${profit >= 0 ? 'Profit' : 'Loss'})`,
-                    amount: Math.abs(profit),
-                    type: profit >= 0 ? 'credit' : 'debit',
-                    category: 'Investment',
-                    date: new Date().toISOString().split('T')[0],
-                    paymentMethod: 'Cash'
-                });
-
-                alert(`Successfully sold ${orderQuantity} shares. Booked a ${profit >= 0 ? 'profit' : 'loss'} of ₹${Math.abs(profit).toFixed(2)} in transaction history!`);
-            }
-
-            setOrderQuantity(1);
-            setOrderPrice('');
-
-        } catch (error: any) {
-            console.error("Trade Error:", error);
-            alert("Failed to place order: " + error.message);
-        } finally {
-            setOrderLoading(false);
-        }
-    };
-
-    return (
-        <div className="space-y-6 animate-fade-in pb-20">
-            {/* Header */}
-            <div>
-                <h1 className="text-3xl font-bold text-white flex items-center gap-2 mb-2">
-                    <LineChartIcon className="text-primary" /> Market Hub
-                </h1>
-                <p className="text-zinc-400 mb-6">Advanced Trading Simulator & Analysis</p>
-
-                {/* Ticker Tape */}
-                <div className="rounded-xl overflow-hidden border border-zinc-700/50 shadow-lg">
-                    <TickerTape />
-                </div>
-            </div>
-
-            {/* Navigation Tabs */}
-            <div className="flex border-b border-zinc-700/50 overflow-x-auto gap-6 mt-6">
-                {['stocks', 'crypto', 'screener', 'news'].map((tab) => (
-                    <button
-                        key={tab}
-                        onClick={() => setActiveTab(tab as any)}
-                        className={`pb-3 px-2 text-sm font-semibold capitalize transition-all border-b-2 ${activeTab === tab
-                            ? 'border-primary text-primary'
-                            : 'border-transparent text-zinc-400 hover:text-white'
-                            }`}
-                    >
-                        {tab}
-                    </button>
-                ))}
-            </div>
-
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-                {/* Main Chart Area (Stocks/Crypto) */}
-                {(activeTab === 'stocks' || activeTab === 'crypto') && (
-                    <>
-                        <div className="lg:col-span-2 space-y-6">
-                            {/* Chart Card */}
-                            <div className="glass-panel p-1 rounded-3xl h-[calc(100vh-220px)] min-h-[500px] flex flex-col overflow-hidden bg-[#131722]">
-                                <div className="h-full w-full">
-                                    <TradingViewChart symbol={activeTab === 'crypto' ? "BITSTAMP:BTCUSD" : ticker.endsWith('.NS') ? `NSE:${ticker.replace('.NS', '')}` : ticker.endsWith('.BO') ? `BSE:${ticker.replace('.BO', '')}` : ticker.includes(':') ? ticker : `NSE:${ticker}`} />
-                                </div>
-                            </div>
-
-                            {/* Controls */}
-                            <div className="glass-panel p-6 rounded-3xl flex flex-wrap gap-4 items-center justify-between">
-                                <div className="flex items-center gap-4">
-                                    <input
-                                        type="text"
-                                        value={ticker}
-                                        onChange={(e) => setTicker(e.target.value.toUpperCase())}
-                                        className="bg-zinc-900 border border-zinc-700 text-white px-4 py-2 rounded-xl outline-none focus:border-primary w-32 font-bold"
-                                        placeholder="SYMBOL"
-                                    />
-                                    <select
-                                        value={duration}
-                                        onChange={(e) => setDuration(e.target.value)}
-                                        className="bg-zinc-900 border border-zinc-700 text-white px-4 py-2 rounded-xl outline-none focus:border-primary"
-                                    >
-                                        <option value="1 Year">1 Year</option>
-                                        <option value="5 Year">5 Years</option>
-                                    </select>
-                                </div>
-                                <button
-                                    onClick={handleAnalyze}
-                                    disabled={loading}
-                                    className="px-6 py-2 bg-primary text-white rounded-xl hover:bg-primary-glow transition-all disabled:opacity-50 flex items-center gap-2"
-                                >
-                                    {loading ? <RefreshCw className="animate-spin" size={18} /> : <Bot size={18} />}
-                                    Generate AI Analysis
-                                </button>
-                            </div>
-
-                            {/* Analysis Card */}
-                            {result?.analysis && (
-                                <div className="glass-panel p-6 rounded-3xl animate-fade-in">
-                                    <h3 className="text-lg font-bold text-white mb-4 flex items-center gap-2">
-                                        <Bot size={20} className="text-accent" /> AI Market Analysis
-                                    </h3>
-                                    <div className="prose prose-invert prose-sm max-w-none text-zinc-300">
-                                        <MarkdownRenderer content={result.analysis} />
-                                    </div>
-                                </div>
-                            )}
-                        </div>
-
-                        {/* Sidebar: Trading & News */}
-                        <div className="space-y-6">
-                            {/* Trading Panel */}
-                            <div className="glass-panel p-6 rounded-3xl">
-                                <h3 className="text-lg font-bold text-white mb-4">Place Order</h3>
-                                <div className="flex gap-2 mb-4 p-1 bg-zinc-800 rounded-xl">
-                                    <button
-                                        onClick={() => setOrderType('buy')}
-                                        className={`flex-1 py-2 rounded-lg font-bold transition-colors ${orderType === 'buy' ? 'bg-green-500/20 text-green-400' : 'text-zinc-400 hover:bg-zinc-700'}`}>Buy</button>
-                                    <button
-                                        onClick={() => setOrderType('sell')}
-                                        className={`flex-1 py-2 rounded-lg font-bold transition-colors ${orderType === 'sell' ? 'bg-red-500/20 text-red-400' : 'text-zinc-400 hover:bg-zinc-700'}`}>Sell</button>
-                                </div>
-
-                                <div className="space-y-4">
-                                    <div>
-                                        <label className="text-xs text-zinc-500 font-semibold uppercase">Quantity</label>
-                                        <input
-                                            type="number"
-                                            min="1"
-                                            value={orderQuantity}
-                                            onChange={(e) => setOrderQuantity(parseInt(e.target.value) || 0)}
-                                            className="w-full bg-zinc-900 border border-zinc-700 rounded-xl px-4 py-3 text-white outline-none focus:border-primary mt-1"
-                                        />
-                                    </div>
-                                    <div>
-                                        <label className="text-xs text-zinc-500 font-semibold uppercase">Price Limit (₹)</label>
-                                        <input
-                                            type="number"
-                                            value={orderPrice}
-                                            onChange={(e) => setOrderPrice(e.target.value)}
-                                            className="w-full bg-zinc-900 border border-zinc-700 rounded-xl px-4 py-3 text-white outline-none focus:border-primary mt-1"
-                                            placeholder="Market Price"
-                                        />
-                                    </div>
-
-                                    <div className="pt-4 border-t border-zinc-700/50 flex justify-between items-center text-sm">
-                                        <span className="text-zinc-400">Margin Required</span>
-                                        <span className="text-white font-bold">
-                                            {orderPrice && orderQuantity > 0
-                                                ? `₹${(parseFloat(orderPrice) * orderQuantity).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
-                                                : 'Enter price'}
-                                        </span>
-                                    </div>
-
-                                    <button
-                                        onClick={handleTrade}
-                                        disabled={orderLoading || !ticker}
-                                        className={`w-full py-4 text-white font-bold rounded-xl transition-all shadow-lg flex items-center justify-center gap-2 ${orderType === 'buy' ? 'bg-green-600 hover:bg-green-500 shadow-green-600/20' : 'bg-red-600 hover:bg-red-500 shadow-red-600/20'}`}
-                                    >
-                                        {orderLoading ? <RefreshCw className="animate-spin" /> : orderType === 'buy' ? "Execute Buy Trade" : "Execute Sell Trade"}
-                                    </button>
-                                </div>
-                            </div>
-                        </div>
-                    </>
-                )}
-
-                {/* Screener Tab */}
-                {activeTab === 'screener' && (
-                    <div className="lg:col-span-3">
-                        <div className="glass-panel p-8 rounded-3xl text-center max-w-3xl mx-auto mb-12">
-                            <h2 className="text-3xl font-bold text-white mb-4">AI Stock Screener</h2>
-                            <p className="text-zinc-400 mb-8">Find hidden gems using natural language. Try "High growth IT stocks with low debt".</p>
-
-                            <form onSubmit={handleScreenerSearch} className="relative max-w-xl mx-auto">
-                                <input
-                                    type="text"
-                                    value={screenerQuery}
-                                    onChange={(e) => setScreenerQuery(e.target.value)}
-                                    placeholder="Describe your strategy..."
-                                    className="w-full pl-6 pr-14 py-4 rounded-full bg-zinc-900 border border-zinc-700 text-white focus:border-primary focus:ring-1 focus:ring-primary outline-none transition-all"
-                                />
-                                <button
-                                    type="submit"
-                                    disabled={!screenerQuery || screenerLoading}
-                                    className="absolute right-2 top-2 p-2 bg-primary text-white rounded-full hover:bg-primary-glow transition-all disabled:opacity-50"
-                                >
-                                    {screenerLoading ? <div className="w-6 h-6 border-2 border-white border-t-transparent rounded-full animate-spin" /> : <Search size={24} />}
-                                </button>
-                            </form>
-                        </div>
-
-                        {screenerResult && (
-                            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-                                {screenerResult.results.map((item: any, idx: number) => (
-                                    <div key={idx} className="glass-panel p-6 rounded-2xl hover:border-primary/50 transition-colors group">
-                                        <div className="flex justify-between items-start mb-4">
-                                            <div>
-                                                <h4 className="font-bold text-xl text-white group-hover:text-primary transition-colors">{item.symbol}</h4>
-                                                <p className="text-xs text-zinc-400">{item.name}</p>
-                                            </div>
-                                            <span className="bg-zinc-800 text-white text-xs font-bold px-3 py-1 rounded-lg border border-zinc-700">
-                                                {item.price}
-                                            </span>
-                                        </div>
-                                        <p className="text-sm text-zinc-300 leading-relaxed border-t border-zinc-700/50 pt-4">
-                                            {item.reasoning}
-                                        </p>
-                                    </div>
-                                ))}
-                            </div>
-                        )}
-                    </div>
-                )}
-
-                {/* News Tab */}
-                {activeTab === 'news' && (
-                    <div className="lg:col-span-3">
-                        <div className="flex flex-col md:flex-row md:justify-between md:items-center gap-4 mb-8">
-                            <div>
-                                <h2 className="text-3xl font-black text-white flex items-center gap-3 tracking-tight">
-                                    <Newspaper size={32} className="text-primary" />
-                                    {newsCategory === 'general' ? 'Market Wide Pulse' :
-                                        newsCategory === 'crypto' ? 'Digital Asset Intelligence' :
-                                            newsCategory === 'forex' ? 'Global Currency Desk' :
-                                                newsCategory === 'merger' ? 'M&A & Deal Flow' :
-                                                    newsCategory.charAt(0).toUpperCase() + newsCategory.slice(1) + ' Briefing'}
-                                </h2>
-                                <p className="text-zinc-500 font-medium mt-1">Aggregated insights from 12+ premium financial providers</p>
-                            </div>
-                            <div className="flex gap-2 overflow-x-auto pb-2 scrollbar-hide">
-                                {[
-                                    { id: 'general', label: 'Market Wide' },
-                                    { id: 'crypto', label: 'Crypto' },
-                                    { id: 'forex', label: 'Forex' },
-                                    { id: 'merger', label: 'M&A' },
-                                    { id: 'technology', label: 'Tech' },
-                                    { id: 'business', label: 'Business' },
-                                    { id: 'economy', label: 'Economy' }
-                                ].map(cat => (
-                                    <button
-                                        key={cat.id}
-                                        onClick={() => setNewsCategory(cat.id)}
-                                        className={`px-5 py-2.5 rounded-2xl text-xs font-black uppercase tracking-widest transition-all whitespace-nowrap border ${newsCategory === cat.id
-                                                ? 'bg-primary text-white border-primary shadow-[0_0_20px_rgba(var(--primary),0.3)]'
-                                                : 'bg-surface-2 text-zinc-500 border-surface-3 hover:border-zinc-500 hover:text-white'
-                                            }`}
-                                    >
-                                        {cat.label}
-                                    </button>
-                                ))}
-                            </div>
-                        </div>
-
-                        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
-                            {newsLoading ? (
-                                Array.from({ length: 8 }).map((_, i) => (
-                                    <div key={i} className="glass-panel p-0 overflow-hidden rounded-3xl border border-surface-3 h-[420px] animate-pulse">
-                                        <div className="w-full h-48 bg-surface-3" />
-                                        <div className="p-6 space-y-4">
-                                            <div className="h-4 bg-surface-3 rounded w-1/4" />
-                                            <div className="h-6 bg-surface-3 rounded w-full" />
-                                            <div className="h-6 bg-surface-3 rounded w-3/4" />
-                                            <div className="h-20 bg-surface-3 rounded w-full" />
-                                        </div>
-                                    </div>
-                                ))
-                            ) : news.length === 0 ? (
-                                <div className="col-span-full flex flex-col items-center justify-center py-20 text-center glass-panel rounded-[3rem] border-surface-3">
-                                    <div className="w-20 h-20 rounded-full bg-surface-2 flex items-center justify-center mb-6">
-                                        <RefreshCw size={32} className="text-zinc-600" />
-                                    </div>
-                                    <h3 className="text-xl font-bold text-white mb-2">No Headlines Found</h3>
-                                    <p className="text-zinc-500 max-w-sm">We couldn't aggregate news for this category. Try switching to Market Wide for the latest updates.</p>
-                                </div>
-                            ) : (
-                                news.map((item, idx) => (
-                                    <a
-                                        key={idx}
-                                        href={item.url}
-                                        target="_blank"
-                                        rel="noopener noreferrer"
-                                        className="group cursor-pointer glass-panel !bg-surface-1/40 hover:!bg-surface-2/60 p-0 overflow-hidden rounded-[2rem] border border-surface-3 transition-all hover:scale-[1.03] hover:-translate-y-2 hover:shadow-[0_30px_60px_-15px_rgba(0,0,0,0.6)] flex flex-col h-[480px] relative"
-                                    >
-                                        <div className="absolute inset-0 bg-gradient-to-br from-primary/5 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-500" />
-
-                                        {item.image ? (
-                                            <div className="w-full h-48 overflow-hidden relative shrink-0">
-                                                <div className="absolute inset-0 bg-gradient-to-t from-zinc-900/80 via-transparent to-transparent z-10" />
-                                                <img
-                                                    src={item.image}
-                                                    alt=""
-                                                    className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-1000"
-                                                    onError={(e) => { (e.target as HTMLImageElement).style.display = 'none'; }}
-                                                />
-                                            </div>
-                                        ) : (
-                                            <div className="w-full h-48 bg-surface-2 flex flex-col gap-2 items-center justify-center text-zinc-700 border-b border-surface-3 shrink-0">
-                                                <Activity size={48} className="opacity-20" />
-                                                <span className="text-[10px] uppercase font-black tracking-[0.2em]">{item.source}</span>
-                                            </div>
-                                        )}
-
-                                        <div className="p-6 flex flex-col flex-1 relative z-10">
-                                            <div className="flex justify-between items-center mb-4">
-                                                <span className="text-[9px] font-black text-white bg-primary/90 px-2.5 py-1 rounded-lg shadow-sm tracking-[0.1em] uppercase border border-white/10 group-hover:bg-primary transition-colors">
-                                                    {item.source}
-                                                </span>
-                                                <span className="text-[10px] text-zinc-500 font-bold uppercase tracking-wider">
-                                                    {new Date(item.datetime * 1000).toLocaleDateString('en-IN', { day: '2-digit', month: 'short' })}
-                                                </span>
-                                            </div>
-
-                                            <h3 className="font-black text-white text-lg leading-[1.3] group-hover:text-primary transition-colors mb-3 line-clamp-3 tracking-tight">
-                                                {item.headline}
-                                            </h3>
-
-                                            <p className="text-sm text-zinc-400 font-medium line-clamp-4 leading-relaxed group-hover:text-zinc-300 transition-colors">
-                                                {item.summary}
-                                            </p>
-
-                                            <div className="mt-auto pt-4 flex items-center justify-between">
-                                                <span className="text-[10px] font-bold text-zinc-600 group-hover:text-primary transition-colors flex items-center gap-1">
-                                                    READ FULL ARTICLE <ChevronRight size={12} />
-                                                </span>
-                                                <ExternalLink size={14} className="text-zinc-800 group-hover:text-primary transition-colors" />
-                                            </div>
-                                        </div>
-                                    </a>
-                                ))
-                            )}
-                        </div>
-                    </div>
-                )}
-            </div>
+  return (
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight">Invest Hub</h1>
+          <p className="text-sm text-text-secondary">
+            Live NSE/BSE quotes, AMFI mutual funds, Indian news and calculators.
+          </p>
         </div>
-    );
+        <MarketStatusPill />
+      </div>
+
+      <div className="flex gap-1.5 overflow-x-auto rounded-2xl border border-surface-3 bg-surface-1 p-1.5">
+        {TABS.map((item) => (
+          <button
+            key={item.id}
+            type="button"
+            onClick={() => setTab(item.id)}
+            className={`flex-1 min-w-[110px] rounded-xl px-3 py-2 text-sm font-semibold transition-colors ${
+              tab === item.id ? 'bg-primary text-black' : 'text-text-secondary hover:text-text-main'
+            }`}
+          >
+            {item.label}
+          </button>
+        ))}
+      </div>
+
+      {tab === 'overview' && (
+        <div className="space-y-5">
+          <div className="rounded-3xl border border-surface-3 bg-surface-1 p-5">
+            <div className="relative">
+              <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-text-muted" size={18} />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Search NSE/BSE stocks, indices or mutual funds…"
+                className="w-full rounded-2xl border border-surface-3 bg-surface-2 pl-11 pr-4 py-3 text-sm outline-none focus:border-primary"
+              />
+            </div>
+            {searching && <p className="mt-2 text-xs text-text-muted">Searching…</p>}
+            {searchResults.length > 0 && (
+              <ul className="mt-3 divide-y divide-surface-3 rounded-2xl border border-surface-3 overflow-hidden">
+                {searchResults.map((item) => (
+                  <li key={`${item.id ?? item.symbol ?? item.schemeCode}`}>
+                    <button
+                      type="button"
+                      onClick={() => openSearchResult(item)}
+                      className="w-full px-4 py-3 flex items-center justify-between gap-3 text-left hover:bg-surface-2"
+                    >
+                      <div className="min-w-0">
+                        <p className="text-sm font-semibold truncate">{item.symbol ?? item.schemeCode}</p>
+                        <p className="text-xs text-text-muted truncate">{item.name}</p>
+                      </div>
+                      <span className="text-[10px] uppercase rounded-full bg-surface-2 px-2 py-0.5 text-text-muted shrink-0">
+                        {item.exchange ?? (item.source === 'amfi' ? 'AMFI' : item.type)}
+                      </span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+
+          {/* Indices */}
+          <div className="rounded-3xl border border-surface-3 bg-surface-1 p-5">
+            <div className="flex items-center justify-between">
+              <h2 className="text-sm font-bold flex items-center gap-2">
+                <LineChart size={16} className="text-primary" /> Indices
+              </h2>
+              <button
+                type="button"
+                onClick={() => void loadIndices()}
+                className="text-xs text-text-muted hover:text-text-main flex items-center gap-1"
+              >
+                <RefreshCw size={13} className={indicesLoading ? 'animate-spin' : ''} /> Refresh
+              </button>
+            </div>
+            {indicesLoading ? (
+              <div className="mt-4 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+                {[0, 1, 2, 3, 4].map((i) => (
+                  <div key={i} className="skeleton h-24 rounded-2xl" />
+                ))}
+              </div>
+            ) : indicesError ? (
+              <p className="mt-3 text-xs text-text-muted">{indicesError}</p>
+            ) : indices.length === 0 ? (
+              <EmptyState className="mt-3" title="Indices unavailable" description="Upstream market data is temporarily unavailable." />
+            ) : (
+              <div className="mt-4 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+                {indices.map((quote) => (
+                  <div key={quote.symbol} className="rounded-2xl border border-surface-3 bg-surface-2 p-3">
+                    <div className="flex items-center justify-between gap-1">
+                      <p className="text-xs font-semibold truncate">
+                        {quote.name ?? quote.symbol}
+                      </p>
+                    </div>
+                    <p className="mt-2 text-lg font-bold tabular-nums">
+                      {quote.price !== null && quote.price !== undefined ? (
+                        <AmountText
+                          value={quote.price}
+                          currency={quote.currency === 'USD' ? 'USD' : 'INR'}
+                          decimals={2}
+                        />
+                      ) : (
+                        '—'
+                      )}
+                    </p>
+                    <div className="mt-1 flex items-center justify-between gap-1">
+                      <ChangeBadge value={quote.changePercent} />
+                      <FreshnessBadge status={quote.status} isStale={quote.isStale} asOf={quote.asOf} />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* Holiday calendar */}
+          <div className="rounded-3xl border border-surface-3 bg-surface-1 p-5">
+            <button
+              type="button"
+              onClick={() => setHolidaysOpen((open) => !open)}
+              className="w-full flex items-center justify-between text-left"
+            >
+              <span className="text-sm font-bold flex items-center gap-2">
+                <CalendarDays size={16} className="text-primary" /> NSE/BSE holiday calendar {holidayYear}
+              </span>
+              {holidaysOpen ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
+            </button>
+            {holidaysOpen && (
+              <div className="mt-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+                {holidays.map((holiday) => (
+                  <div
+                    key={holiday.date}
+                    className="flex items-center justify-between gap-2 rounded-xl bg-surface-2 px-3 py-2 text-xs"
+                  >
+                    <span className="text-text-muted tabular-nums">{holiday.date}</span>
+                    <span className="font-medium text-text-main truncate">{holiday.name}</span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* News */}
+          <div className="rounded-3xl border border-surface-3 bg-surface-1 p-5">
+            <h2 className="text-sm font-bold flex items-center gap-2">
+              <Newspaper size={16} className="text-primary" /> Indian market news
+            </h2>
+            {newsLoading ? (
+              <div className="mt-4 space-y-2">
+                <div className="skeleton h-4 w-2/3" />
+                <div className="skeleton h-4 w-1/2" />
+              </div>
+            ) : news.length === 0 ? (
+              <p className="mt-3 text-xs text-text-muted">News feeds unavailable right now.</p>
+            ) : (
+              <ul className="mt-3 divide-y divide-surface-3">
+                {news.map((item) => {
+                  const href = safeUrl(String(item.link ?? ''));
+                  return (
+                    <li key={item.id ?? item.link} className="py-3">
+                      {href ? (
+                        <a
+                          href={href}
+                          target="_blank"
+                          rel="noopener noreferrer nofollow"
+                          className="text-sm font-medium text-text-main hover:text-primary transition-colors"
+                        >
+                          {item.title}
+                        </a>
+                      ) : (
+                        <span className="text-sm font-medium text-text-main">{item.title}</span>
+                      )}
+                      <p className="mt-1 text-[11px] text-text-muted">
+                        {item.source}
+                        {item.publishedAt ? ` · ${String(item.publishedAt).slice(0, 16).replace('T', ' ')}` : ''}
+                      </p>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </div>
+        </div>
+      )}
+
+      {tab === 'funds' && (
+        <div className="space-y-5">
+          <div className="rounded-3xl border border-surface-3 bg-surface-1 p-5">
+            <h2 className="text-sm font-bold flex items-center gap-2">
+              <Wallet size={16} className="text-primary" /> AMFI Mutual Fund Explorer
+            </h2>
+            <p className="mt-1 text-xs text-text-muted">
+              Official daily NAVs from AMFI via api.mfapi.in — zero fake data.
+            </p>
+            <div className="mt-3 flex gap-2">
+              <input
+                type="text"
+                value={mfQuery}
+                onChange={(e) => setMfQuery(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') void runMfSearch();
+                }}
+                placeholder="e.g. Parag Parikh Flexi Cap, Axis ELSS…"
+                className={inputClass}
+              />
+              <button
+                type="button"
+                onClick={() => void runMfSearch()}
+                disabled={mfSearching}
+                className="rounded-xl bg-primary px-4 py-2.5 text-sm font-bold text-black disabled:opacity-50"
+              >
+                {mfSearching ? '…' : 'Search'}
+              </button>
+            </div>
+            {mfError && <p className="mt-2 text-xs text-error">{mfError}</p>}
+            {mfResults.length > 0 && (
+              <ul className="mt-3 divide-y divide-surface-3 rounded-2xl border border-surface-3 overflow-hidden">
+                {mfResults.map((fund) => (
+                  <li key={fund.schemeCode}>
+                    <button
+                      type="button"
+                      onClick={() => void loadMfDetail(String(fund.schemeCode))}
+                      className="w-full px-4 py-3 text-left hover:bg-surface-2 flex items-center justify-between gap-3"
+                    >
+                      <span className="text-sm font-medium text-text-main truncate">
+                        {fund.schemeName}
+                      </span>
+                      <span className="text-[10px] text-text-muted shrink-0">#{fund.schemeCode}</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+
+            {mfLoading && <div className="mt-4 skeleton h-24 rounded-2xl" />}
+            {mfDetail && !mfLoading && (
+              <div className="mt-4 rounded-2xl border border-surface-3 bg-surface-2 p-4">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div>
+                    <p className="text-sm font-bold text-text-main">{mfDetail.schemeName ?? mfDetail.schemeCode}</p>
+                    <p className="text-xs text-text-muted">
+                      {[mfDetail.fundHouse, mfDetail.schemeCategory, mfDetail.schemeType]
+                        .filter(Boolean)
+                        .join(' · ')}
+                    </p>
+                  </div>
+                  <FreshnessBadge
+                    status={mfDetail.status === 'ok' ? 'delayed' : 'unavailable'}
+                    isStale={mfDetail.isStale}
+                    asOf={mfDetail.asOf}
+                    navDate={mfDetail.navDate}
+                    source="amfi"
+                  />
+                </div>
+                <div className="mt-3 flex flex-wrap items-baseline gap-3">
+                  <p className="text-2xl font-bold tabular-nums">
+                    {mfDetail.nav !== null && mfDetail.nav !== undefined ? (
+                      <AmountText value={mfDetail.nav} decimals={2} />
+                    ) : (
+                      'NAV unavailable'
+                    )}
+                  </p>
+                  {mfDetail.navDate && (
+                    <span className="text-xs text-text-muted">NAV date {mfDetail.navDate}</span>
+                  )}
+                </div>
+                {Array.isArray(mfDetail.history) && mfDetail.history.length > 1 && (
+                  <div className="mt-3">
+                    <MfSparkline history={mfDetail.history} />
+                    <p className="mt-1 text-[11px] text-text-muted">
+                      {mfDetail.history.length} NAV data points from AMFI.
+                    </p>
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            <div className="rounded-3xl border border-surface-3 bg-surface-1 p-5">
+              <h2 className="text-sm font-bold">Direct vs Regular fee drag</h2>
+              <div className="mt-3 grid grid-cols-2 gap-3">
+                <div>
+                  <label className={labelClass}>Monthly SIP (₹)</label>
+                  <input
+                    type="number"
+                    value={dragForm.monthlySip}
+                    onChange={(e) => setDragForm({ ...dragForm, monthlySip: e.target.value })}
+                    className={inputClass}
+                  />
+                </div>
+                <div>
+                  <label className={labelClass}>Years</label>
+                  <input
+                    type="number"
+                    value={dragForm.years}
+                    onChange={(e) => setDragForm({ ...dragForm, years: e.target.value })}
+                    className={inputClass}
+                  />
+                </div>
+                <div>
+                  <label className={labelClass}>Gross return (%)</label>
+                  <input
+                    type="number"
+                    step="0.1"
+                    value={dragForm.grossReturnPct}
+                    onChange={(e) => setDragForm({ ...dragForm, grossReturnPct: e.target.value })}
+                    className={inputClass}
+                  />
+                </div>
+                <div>
+                  <label className={labelClass}>Regular TER (%)</label>
+                  <input
+                    type="number"
+                    step="0.05"
+                    value={dragForm.regularTerPct}
+                    onChange={(e) => setDragForm({ ...dragForm, regularTerPct: e.target.value })}
+                    className={inputClass}
+                  />
+                </div>
+                <div>
+                  <label className={labelClass}>Direct TER (%)</label>
+                  <input
+                    type="number"
+                    step="0.05"
+                    value={dragForm.directTerPct}
+                    onChange={(e) => setDragForm({ ...dragForm, directTerPct: e.target.value })}
+                    className={inputClass}
+                  />
+                </div>
+              </div>
+              <div className="mt-4 grid grid-cols-2 gap-3 text-sm">
+                <div className="rounded-2xl bg-surface-2 p-3">
+                  <p className="text-[11px] text-text-muted">Direct plan value</p>
+                  <p className="font-bold text-success tabular-nums">
+                    <AmountText value={dragResult.directValue} compact />
+                  </p>
+                </div>
+                <div className="rounded-2xl bg-surface-2 p-3">
+                  <p className="text-[11px] text-text-muted">Regular plan value</p>
+                  <p className="font-bold tabular-nums">
+                    <AmountText value={dragResult.regularValue} compact />
+                  </p>
+                </div>
+              </div>
+              <p className="mt-2 text-xs text-text-secondary">
+                Choosing Direct saves{' '}
+                <span className="font-semibold text-success">
+                  <AmountText value={dragResult.commissionLost} compact />
+                </span>{' '}
+                in commissions over {dragForm.years || 0} years.
+              </p>
+            </div>
+
+            <div className="rounded-3xl border border-surface-3 bg-surface-1 p-5">
+              <h2 className="text-sm font-bold">Step-Up SIP calculator</h2>
+              <div className="mt-3 grid grid-cols-2 gap-3">
+                <div>
+                  <label className={labelClass}>Initial SIP (₹)</label>
+                  <input
+                    type="number"
+                    value={stepUpForm.initialMonthlySip}
+                    onChange={(e) => setStepUpForm({ ...stepUpForm, initialMonthlySip: e.target.value })}
+                    className={inputClass}
+                  />
+                </div>
+                <div>
+                  <label className={labelClass}>Annual step-up (%)</label>
+                  <input
+                    type="number"
+                    value={stepUpForm.stepUpPctAnnual}
+                    onChange={(e) => setStepUpForm({ ...stepUpForm, stepUpPctAnnual: e.target.value })}
+                    className={inputClass}
+                  />
+                </div>
+                <div>
+                  <label className={labelClass}>Years</label>
+                  <input
+                    type="number"
+                    value={stepUpForm.years}
+                    onChange={(e) => setStepUpForm({ ...stepUpForm, years: e.target.value })}
+                    className={inputClass}
+                  />
+                </div>
+                <div>
+                  <label className={labelClass}>Expected return (%)</label>
+                  <input
+                    type="number"
+                    value={stepUpForm.expectedReturnPct}
+                    onChange={(e) => setStepUpForm({ ...stepUpForm, expectedReturnPct: e.target.value })}
+                    className={inputClass}
+                  />
+                </div>
+                <div>
+                  <label className={labelClass}>Inflation (%)</label>
+                  <input
+                    type="number"
+                    value={stepUpForm.inflationPct}
+                    onChange={(e) => setStepUpForm({ ...stepUpForm, inflationPct: e.target.value })}
+                    className={inputClass}
+                  />
+                </div>
+              </div>
+              <div className="mt-4 grid grid-cols-2 gap-3 text-sm">
+                <div className="rounded-2xl bg-surface-2 p-3">
+                  <p className="text-[11px] text-text-muted">Step-Up SIP value</p>
+                  <p className="font-bold text-primary tabular-nums">
+                    <AmountText value={stepUpResult.stepUpFutureValue} compact />
+                  </p>
+                </div>
+                <div className="rounded-2xl bg-surface-2 p-3">
+                  <p className="text-[11px] text-text-muted">Flat SIP value</p>
+                  <p className="font-bold tabular-nums">
+                    <AmountText value={stepUpResult.flatFutureValue} compact />
+                  </p>
+                </div>
+              </div>
+              <p className="mt-2 text-xs text-text-secondary">
+                Invested <AmountText value={stepUpResult.invested} compact /> · real purchasing power{' '}
+                <AmountText value={stepUpResult.realPurchasingPower} compact />.
+              </p>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {tab === 'compare' && (
+        <div className="rounded-3xl border border-surface-3 bg-surface-1 p-5">
+          <h2 className="text-sm font-bold">Compare two securities</h2>
+          <div className="mt-3 grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <input
+              type="text"
+              value={compareA}
+              onChange={(e) => setCompareA(e.target.value)}
+              placeholder="RELIANCE.NS"
+              className={inputClass}
+            />
+            <input
+              type="text"
+              value={compareB}
+              onChange={(e) => setCompareB(e.target.value)}
+              placeholder="TCS.NS"
+              className={inputClass}
+            />
+            <button
+              type="button"
+              onClick={() => void runCompare()}
+              disabled={comparing}
+              className="rounded-xl bg-primary px-4 py-2.5 text-sm font-bold text-black disabled:opacity-50"
+            >
+              {comparing ? 'Comparing…' : 'Compare'}
+            </button>
+          </div>
+          {compareQuotes.length > 0 && (
+            <div className="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-3">
+              {compareQuotes.map((quote) => (
+                <div key={quote.symbol} className="rounded-2xl border border-surface-3 bg-surface-2 p-4">
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <p className="text-sm font-bold">{quote.name ?? quote.symbol}</p>
+                      <p className="text-[11px] text-text-muted">{quote.symbol}</p>
+                    </div>
+                    <FreshnessBadge status={quote.status} isStale={quote.isStale} asOf={quote.asOf} />
+                  </div>
+                  <p className="mt-3 text-2xl font-bold tabular-nums">
+                    {quote.price !== null ? (
+                      <AmountText
+                        value={quote.price}
+                        currency={quote.currency === 'USD' ? 'USD' : 'INR'}
+                        decimals={2}
+                      />
+                    ) : (
+                      'Unavailable'
+                    )}
+                  </p>
+                  <div className="mt-1 flex items-center justify-between text-xs">
+                    <ChangeBadge value={quote.changePercent} />
+                    <span className="text-text-muted">
+                      Prev close{' '}
+                      {quote.previousClose !== null ? (
+                        <AmountText
+                          value={quote.previousClose}
+                          currency={quote.currency === 'USD' ? 'USD' : 'INR'}
+                          decimals={2}
+                        />
+                      ) : (
+                        '—'
+                      )}
+                    </span>
+                  </div>
+                  <Link
+                    to={`/stock/${encodeURIComponent(quote.symbol)}`}
+                    className="mt-3 inline-flex items-center gap-1 text-xs font-semibold text-primary"
+                  >
+                    Open details <ArrowUpRight size={13} />
+                  </Link>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {tab === 'screener' && (
+        <div className="rounded-3xl border border-surface-3 bg-surface-1 p-5">
+          <h2 className="text-sm font-bold flex items-center gap-2">
+            <Sparkles size={16} className="text-primary" /> Natural-language stock screener
+          </h2>
+          <p className="mt-1 text-xs text-text-muted">
+            AI interprets your query, then prices are fetched from live/cached market data — AI never invents prices.
+          </p>
+          <div className="mt-3 flex gap-2">
+            <input
+              type="text"
+              value={screenerQuery}
+              onChange={(e) => setScreenerQuery(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') void runScreener();
+              }}
+              placeholder="e.g. profitable large-cap IT stocks with low debt"
+              className={inputClass}
+            />
+            <button
+              type="button"
+              onClick={() => void runScreener()}
+              disabled={screening}
+              className="rounded-xl bg-primary px-4 py-2.5 text-sm font-bold text-black disabled:opacity-50"
+            >
+              {screening ? 'Screening…' : 'Screen'}
+            </button>
+          </div>
+
+          {screenerResult && (
+            <div className="mt-4">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="rounded-full bg-primary/10 px-2.5 py-1 text-[10px] font-bold text-primary">
+                  {screenerResult.badge}
+                </span>
+                <span className="text-xs text-text-muted">Prices are live/cached quotes</span>
+              </div>
+              <p className="mt-3 text-sm text-text-secondary leading-relaxed">{screenerResult.summary}</p>
+              <div className="mt-4 space-y-2">
+                {screenerResult.results.map((item) => (
+                  <div
+                    key={item.symbol}
+                    className="rounded-2xl border border-surface-3 bg-surface-2 p-4 flex flex-wrap items-start justify-between gap-3"
+                  >
+                    <div className="min-w-0">
+                      <p className="text-sm font-bold">
+                        {item.symbol}{' '}
+                        <span className="text-xs font-normal text-text-muted">{item.name}</span>
+                      </p>
+                      {item.reasoning && (
+                        <p className="mt-1 text-xs text-text-secondary">{item.reasoning}</p>
+                      )}
+                      {item.risk && (
+                        <p className="mt-1 text-[11px] text-warning">Risk: {item.risk}</p>
+                      )}
+                    </div>
+                    <div className="text-right shrink-0">
+                      <p className="text-sm font-bold tabular-nums">
+                        {item.price !== null ? (
+                          <AmountText
+                            value={item.price}
+                            currency={item.currency === 'USD' ? 'USD' : 'INR'}
+                            decimals={2}
+                          />
+                        ) : (
+                          'Unavailable'
+                        )}
+                      </p>
+                      <FreshnessBadge
+                        status={item.quoteStatus}
+                        isStale={item.isStale}
+                        asOf={item.asOf}
+                        className="mt-1"
+                      />
+                    </div>
+                  </div>
+                ))}
+              </div>
+              <p className="mt-3 text-[11px] text-text-muted">{screenerResult.disclaimer}</p>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
 };
+
+function MfSparkline({ history }: { history: Array<{ date: string; nav: number }> }) {
+  const points = useMemo(() => {
+    const ordered = [...history].reverse().slice(-180);
+    if (ordered.length < 2) return '';
+    const values = ordered.map((p) => p.nav);
+    const min = Math.min(...values);
+    const max = Math.max(...values);
+    const range = max - min || 1;
+    return ordered
+      .map((p, i) => {
+        const x = (i / (ordered.length - 1)) * 300;
+        const y = 80 - ((p.nav - min) / range) * 70;
+        return `${x.toFixed(1)},${y.toFixed(1)}`;
+      })
+      .join(' ');
+  }, [history]);
+
+  if (!points) return null;
+  return (
+    <svg viewBox="0 0 300 90" className="w-full h-20" preserveAspectRatio="none">
+      <polyline
+        points={points}
+        fill="none"
+        stroke="var(--primary)"
+        strokeWidth="2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
 
 export default MarketHub;

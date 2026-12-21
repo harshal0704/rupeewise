@@ -1,396 +1,368 @@
-import { Transaction } from '../types';
-import { supabase } from './supabaseClient';
+import { ApiError, apiClient } from './apiClient';
 
-// --- API SERVICE ---
+export type JsonRecord = Record<string, any>;
+
+export interface ListParams {
+  page?: number;
+  limit?: number;
+  type?: 'debit' | 'credit';
+  category?: string;
+  from?: string;
+  to?: string;
+  search?: string;
+}
+
+export interface BootstrapResponse {
+  user: { id: string; email: string | null };
+  profile: JsonRecord;
+  preferences: JsonRecord;
+  unreadNotifications: number;
+  recentTransactions: JsonRecord[];
+  accounts: JsonRecord[];
+  loans: JsonRecord[];
+  goals: JsonRecord[];
+  summary: {
+    netWorth: number;
+    estimatedNetWorth: number;
+    cashBalance: number;
+    liabilities: number;
+    investedValue: number;
+    holdingsCount: number;
+    accountsCount: number;
+    loansCount: number;
+    goalsCount: number;
+    isSampleSeeded: boolean;
+    onboardingCompleted: boolean;
+    latestSnapshot: JsonRecord | null;
+    generatedAt: string;
+  };
+}
+
 export const api = {
-  auth: {
-    login: async (email: string, password: string) => {
-      const { data, error } = await supabase.auth.signInWithPassword({
-        email,
-        password,
-      });
-      if (error) throw error;
-      return { user: data.user, token: data.session?.access_token };
-    },
-    signup: async (name: string, email: string, password: string) => {
-      const { data, error } = await supabase.auth.signUp({
-        email,
-        password,
-        options: {
-          data: {
-            name: name,
-            full_name: name // Add both common keys to be safe
-          },
-        },
-      });
-      if (error) throw error;
-      return { user: data.user, token: data.session?.access_token };
-    },
-    logout: async () => {
-      await supabase.auth.signOut();
-    },
-    getCurrentUser: async () => {
-      const { data: { user } } = await supabase.auth.getUser();
-      return user;
-    }
+  /* ── Core ─────────────────────────────────────────────── */
+  health: () => apiClient.get<JsonRecord>('/api/health', { auth: false }),
+
+  bootstrap: {
+    get: () => apiClient.get<BootstrapResponse>('/api/bootstrap'),
   },
+
+  profile: {
+    get: () => apiClient.get<{ profile: JsonRecord }>('/api/profile'),
+    update: (input: JsonRecord) =>
+      apiClient.put<{ profile: JsonRecord; goalsCreated?: number }>('/api/profile', input),
+  },
+
+  preferences: {
+    get: () => apiClient.get<{ preferences: JsonRecord }>('/api/preferences'),
+    update: (input: JsonRecord) =>
+      apiClient.put<{ preferences: JsonRecord }>('/api/preferences', input),
+  },
+
+  account: {
+    delete: (confirm: 'DELETE' = 'DELETE') =>
+      apiClient.delete<{ deleted: boolean }>('/api/account', { confirm }),
+    exportAll: () => apiClient.get<JsonRecord>('/api/account/export'),
+  },
+
+  sampleData: {
+    seed: (profileHint?: JsonRecord) =>
+      apiClient.post<JsonRecord>('/api/sample-data', profileHint ? { profileHint } : {}),
+    clear: () => apiClient.delete<JsonRecord>('/api/sample-data'),
+  },
+
+  /* ── Accounts & Loans ─────────────────────────────────── */
+  accounts: {
+    list: () => apiClient.get<{ accounts: JsonRecord[]; summary: JsonRecord }>('/api/accounts'),
+    create: (input: JsonRecord) =>
+      apiClient.post<{ account: JsonRecord }>('/api/accounts', input),
+    update: (id: string, input: JsonRecord) =>
+      apiClient.patch<{ account: JsonRecord }>('/api/accounts', { id, ...input }),
+    remove: (id: string) =>
+      apiClient.delete<{ deleted: boolean; id: string }>('/api/accounts', { id }),
+  },
+
+  loans: {
+    list: () => apiClient.get<{ loans: JsonRecord[]; summary: JsonRecord }>('/api/loans'),
+    create: (input: JsonRecord) => apiClient.post<{ loan: JsonRecord }>('/api/loans', input),
+    update: (id: string, input: JsonRecord) =>
+      apiClient.patch<{ loan: JsonRecord }>('/api/loans', { id, ...input }),
+    remove: (id: string) =>
+      apiClient.delete<{ deleted: boolean; id: string }>('/api/loans', { id }),
+  },
+
+  /* ── Transactions, splits, budgets, recurring ─────────── */
   transactions: {
-    getAll: async () => {
-      const { data, error } = await supabase
-        .from('transactions')
-        .select('*')
-        .order('date', { ascending: false });
-
-      if (error) {
-        console.error("Error fetching transactions:", error);
-        return [];
-      }
-
-      return data.map((t: any) => ({
-        ...t,
-        paymentMethod: t.payment_method // Map DB column to App type
-      })) as Transaction[];
+    getAll: async (params: ListParams = {}) => {
+      const res = await apiClient.get<{
+        transactions: JsonRecord[];
+        total: number;
+        page: number;
+        limit: number;
+        hasMore: boolean;
+      }>('/api/transactions', { query: { limit: 200, ...params } });
+      return res.transactions ?? [];
     },
-    add: async (transaction: Partial<Transaction>) => {
-      // Get current user session
-      const { data: { user } } = await supabase.auth.getUser();
-      if (!user) throw new Error("Authentication required to add transactions.");
-
-      // Ensure Date is YYYY-MM-DD for Supabase DATE column
-      let formattedDate = transaction.date || new Date().toISOString().split('T')[0];
-      if (formattedDate.includes('/')) {
-        const [d, m, y] = formattedDate.split('/');
-        formattedDate = `${y}-${m}-${d}`;
-      }
-
-      const dbData = {
-        user_id: user.id,
-        date: formattedDate,
-        merchant: transaction.merchant || 'Unknown',
-        amount: transaction.amount || 0,
-        category: transaction.category || 'Other',
-        type: transaction.type || 'debit',
-        payment_method: transaction.paymentMethod || 'UPI'
-      };
-
-      const { data, error } = await supabase
-        .from('transactions')
-        .insert([dbData])
-        .select()
-        .single();
-
-      if (error) {
-        console.error("Supabase Error adding transaction:", error);
-        throw error;
-      }
-
-      // Return with mapped property for frontend
-      return {
-        ...data,
-        paymentMethod: data.payment_method
-      } as Transaction;
-    }
+    list: (params: ListParams = {}) =>
+      apiClient.get<{
+        transactions: JsonRecord[];
+        total: number;
+        page: number;
+        limit: number;
+        hasMore: boolean;
+      }>('/api/transactions', { query: params as Record<string, any> }),
+    add: async (transaction: JsonRecord) => {
+      const res = await apiClient.post<{ transaction: JsonRecord; duplicate?: boolean }>(
+        '/api/transactions',
+        transaction
+      );
+      return res.transaction;
+    },
+    bulkAdd: (transactions: JsonRecord[]) =>
+      apiClient.post<{
+        created: number;
+        skipped: number;
+        transactions: JsonRecord[];
+      }>('/api/transactions', { transactions }),
+    update: (id: string, patch: JsonRecord) =>
+      apiClient.patch<{ transaction: JsonRecord }>('/api/transactions', { id, ...patch }),
+    remove: (id: string) =>
+      apiClient.delete<{ deleted: boolean; id: string }>('/api/transactions', { id }),
   },
 
-  // ═══════════════════════════════════════════════
-  // CA SYSTEM — ITR Documents CRUD
-  // ═══════════════════════════════════════════════
-  itrDocuments: {
-    getAll: async () => {
-      const { data, error } = await supabase
-        .from('itr_documents')
-        .select('*')
-        .order('created_at', { ascending: false });
-
-      if (error) {
-        console.error("Error fetching ITR documents:", error);
-        return [];
-      }
-
-      return data.map((d: any) => ({
-        id: d.id,
-        userId: d.user_id,
-        assessmentYear: d.assessment_year,
-        financialYear: d.financial_year,
-        fileName: d.file_name,
-        fileSize: d.file_size,
-        fileType: d.file_type,
-        fileUrl: d.file_url,
-        filingStatus: d.filing_status,
-        extractedData: d.extracted_data || {},
-        aiSummary: d.ai_summary,
-        createdAt: d.created_at,
-        updatedAt: d.updated_at,
-      }));
-    },
-
-    upload: async (fileData: {
-      fileName: string;
-      fileSize?: number;
-      fileType?: string;
-      assessmentYear: string;
-      financialYear?: string;
-      extractedData?: any;
-      aiSummary?: string;
-    }) => {
-      const { data: { user } } = await supabase.auth.getUser();
-      if (!user) throw new Error("Authentication required.");
-
-      const dbData = {
-        user_id: user.id,
-        file_name: fileData.fileName,
-        file_size: fileData.fileSize,
-        file_type: fileData.fileType,
-        assessment_year: fileData.assessmentYear,
-        financial_year: fileData.financialYear || '',
-        extracted_data: fileData.extractedData || {},
-        ai_summary: fileData.aiSummary || '',
-        filing_status: fileData.extractedData ? 'Filed' : 'Processing',
-      };
-
-      const { data, error } = await supabase
-        .from('itr_documents')
-        .insert([dbData])
-        .select()
-        .single();
-
-      if (error) {
-        console.error("Error uploading ITR:", error);
-        throw error;
-      }
-      return data;
-    },
-
-    updateStatus: async (id: string, status: string, extractedData?: any, aiSummary?: string) => {
-      const updateData: any = { filing_status: status, updated_at: new Date().toISOString() };
-      if (extractedData) updateData.extracted_data = extractedData;
-      if (aiSummary) updateData.ai_summary = aiSummary;
-
-      const { error } = await supabase
-        .from('itr_documents')
-        .update(updateData)
-        .eq('id', id);
-
-      if (error) {
-        console.error("Error updating ITR status:", error);
-        throw error;
-      }
-    },
-
-    delete: async (id: string) => {
-      const { error } = await supabase
-        .from('itr_documents')
-        .delete()
-        .eq('id', id);
-      if (error) throw error;
-    }
+  splits: {
+    list: () => apiClient.get<{ splits: JsonRecord[]; summary: JsonRecord }>('/api/splits'),
+    create: (input: JsonRecord) => apiClient.post<{ split: JsonRecord }>('/api/splits', input),
+    update: (id: string, patch: JsonRecord) =>
+      apiClient.patch<{ split: JsonRecord }>('/api/splits', { id, ...patch }),
+    remove: (id: string) =>
+      apiClient.delete<{ deleted: boolean; id: string }>('/api/splits', { id }),
   },
 
-  // ═══════════════════════════════════════════════
-  // CA SYSTEM — Invoices CRUD
-  // ═══════════════════════════════════════════════
-  invoices: {
-    getAll: async () => {
-      const { data, error } = await supabase
-        .from('invoices')
-        .select('*')
-        .order('created_at', { ascending: false });
-
-      if (error) {
-        console.error("Error fetching invoices:", error);
-        return [];
-      }
-
-      return data.map((d: any) => ({
-        id: d.id,
-        userId: d.user_id,
-        fileName: d.file_name,
-        fileUrl: d.file_url,
-        fileType: d.file_type,
-        vendorName: d.vendor_name,
-        invoiceNumber: d.invoice_number,
-        invoiceDate: d.invoice_date,
-        dueDate: d.due_date,
-        subtotal: d.subtotal,
-        taxAmount: d.tax_amount,
-        totalAmount: d.total_amount,
-        currency: d.currency,
-        gstNumber: d.gst_number,
-        lineItems: d.line_items || [],
-        category: d.category,
-        expenseType: d.expense_type,
-        status: d.status,
-        journalEntry: d.journal_entry,
-        anomalyFlag: d.anomaly_flag,
-        anomalyReason: d.anomaly_reason,
-        createdAt: d.created_at,
-        updatedAt: d.updated_at,
-      }));
-    },
-
-    add: async (invoiceData: any) => {
-      const { data: { user } } = await supabase.auth.getUser();
-      if (!user) throw new Error("Authentication required.");
-
-      const dbData = {
-        user_id: user.id,
-        file_name: invoiceData.fileName || 'invoice',
-        file_type: invoiceData.fileType,
-        vendor_name: invoiceData.vendorName,
-        invoice_number: invoiceData.invoiceNumber,
-        invoice_date: invoiceData.invoiceDate,
-        due_date: invoiceData.dueDate,
-        subtotal: invoiceData.subtotal,
-        tax_amount: invoiceData.taxAmount,
-        total_amount: invoiceData.totalAmount,
-        currency: invoiceData.currency || 'INR',
-        gst_number: invoiceData.gstNumber,
-        line_items: invoiceData.lineItems || [],
-        category: invoiceData.category,
-        expense_type: invoiceData.expenseType || 'Business',
-        status: 'Draft',
-        journal_entry: invoiceData.journalEntry,
-        anomaly_flag: false,
-      };
-
-      const { data, error } = await supabase
-        .from('invoices')
-        .insert([dbData])
-        .select()
-        .single();
-
-      if (error) {
-        console.error("Error adding invoice:", error);
-        throw error;
-      }
-      return data;
-    },
-
-    updateStatus: async (id: string, status: string) => {
-      const { error } = await supabase
-        .from('invoices')
-        .update({ status, updated_at: new Date().toISOString() })
-        .eq('id', id);
-      if (error) throw error;
-    },
-
-    delete: async (id: string) => {
-      const { error } = await supabase
-        .from('invoices')
-        .delete()
-        .eq('id', id);
-      if (error) throw error;
-    }
+  budgets: {
+    list: () =>
+      apiClient.get<{
+        budgets: JsonRecord[];
+        month: string;
+        summary: JsonRecord;
+      }>('/api/budgets'),
+    upsert: (input: JsonRecord) =>
+      apiClient.put<{ budget: JsonRecord }>('/api/budgets', input),
+    remove: (idOrCategory: string) =>
+      apiClient.delete<{ deleted: boolean }>('/api/budgets', { id: idOrCategory }),
   },
 
-  // ═══════════════════════════════════════════════
-  // CA SYSTEM — Tax Records
-  // ═══════════════════════════════════════════════
-  taxRecords: {
-    get: async (financialYear: string) => {
-      const { data: { user } } = await supabase.auth.getUser();
-      if (!user) return null;
-
-      const { data, error } = await supabase
-        .from('tax_records')
-        .select('*')
-        .eq('user_id', user.id)
-        .eq('financial_year', financialYear)
-        .maybeSingle();
-
-      if (error && error.code !== 'PGRST116') {
-        console.error("Error fetching tax records:", error);
-        return null;
-      }
-      return data;
-    },
-    upsert: async (financialYear: string, income: any, deductions: any) => {
-      const { data: { user } } = await supabase.auth.getUser();
-      if (!user) throw new Error("Authentication required.");
-
-      const { data, error } = await supabase
-        .from('tax_records')
-        .upsert({
-          user_id: user.id,
-          financial_year: financialYear,
-          income,
-          deductions,
-          updated_at: new Date().toISOString()
-        }, {
-          onConflict: 'user_id,financial_year'
-        })
-        .select()
-        .single();
-        
-      if (error) {
-        console.error("Error saving tax records:", error);
-        throw error;
-      }
-      return data;
-    }
+  recurring: {
+    list: () =>
+      apiClient.get<{
+        recurring: JsonRecord[];
+        detectedSubscriptions: JsonRecord[];
+        leaks: JsonRecord[];
+        summary: JsonRecord;
+      }>('/api/recurring'),
+    create: (input: JsonRecord) =>
+      apiClient.post<{ recurring: JsonRecord }>('/api/recurring', input),
+    update: (id: string, patch: JsonRecord) =>
+      apiClient.patch<{ recurring: JsonRecord }>('/api/recurring', { id, ...patch }),
+    remove: (id: string) =>
+      apiClient.delete<{ deleted: boolean; id: string }>('/api/recurring', { id }),
   },
 
-  // ═══════════════════════════════════════════════
-  // CA SYSTEM — Chat History
-  // ═══════════════════════════════════════════════
+  /* ── Health, challenges, goals ─────────────────────────── */
+  healthScore: {
+    get: () => apiClient.get<JsonRecord>('/api/health-score'),
+  },
+
+  challenges: {
+    list: () => apiClient.get<{ challenges: JsonRecord[]; summary: JsonRecord }>('/api/challenges'),
+    create: (input: JsonRecord) =>
+      apiClient.post<{ challenge: JsonRecord }>('/api/challenges', input),
+    update: (id: string, patch: JsonRecord) =>
+      apiClient.patch<{ challenge: JsonRecord }>('/api/challenges', { id, ...patch }),
+  },
+
+  goals: {
+    list: () => apiClient.get<{ goals: JsonRecord[]; summary: JsonRecord }>('/api/goals'),
+    create: (input: JsonRecord) => apiClient.post<{ goal: JsonRecord }>('/api/goals', input),
+    update: (id: string, patch: JsonRecord) =>
+      apiClient.patch<{ goal: JsonRecord; contributed?: number }>('/api/goals', { id, ...patch }),
+    contribute: (id: string, amount: number) =>
+      apiClient.patch<{ goal: JsonRecord; contributed: number }>('/api/goals', { id, contribution: amount }),
+    remove: (id: string) =>
+      apiClient.delete<{ deleted: boolean; id: string }>('/api/goals', { id }),
+  },
+
+  /* ── Portfolio, watchlist, trading ──────────────────────── */
+  portfolio: {
+    list: () => apiClient.get<JsonRecord>('/api/portfolio'),
+    create: (input: JsonRecord) => apiClient.post<JsonRecord>('/api/portfolio', input),
+    update: (id: string, patch: JsonRecord) =>
+      apiClient.patch<JsonRecord>('/api/portfolio', { id, ...patch }),
+    remove: (id: string) =>
+      apiClient.delete<{ deleted: boolean; id: string }>('/api/portfolio', { id }),
+  },
+
+  watchlist: {
+    list: () => apiClient.get<{ watchlist: JsonRecord[]; items: JsonRecord[]; count: number }>('/api/watchlist'),
+    add: (input: JsonRecord) =>
+      apiClient.post<{ item: JsonRecord; watchlistItem: JsonRecord }>('/api/watchlist', input),
+    remove: (idOrSymbol: string | { id?: string; symbol: string; exchange?: string }) =>
+      typeof idOrSymbol === 'string'
+        ? apiClient.delete<{ deleted: boolean }>('/api/watchlist', { id: idOrSymbol })
+        : apiClient.delete<{ deleted: boolean }>('/api/watchlist', idOrSymbol),
+  },
+
+  paperTrades: {
+    list: () => apiClient.get<{ trades: JsonRecord[]; expectancy: JsonRecord; summary: JsonRecord }>('/api/paper-trades'),
+    create: (input: JsonRecord) =>
+      apiClient.post<{ trade: JsonRecord }>('/api/paper-trades', input),
+    update: (id: string, patch: JsonRecord) =>
+      apiClient.patch<{ trade: JsonRecord }>('/api/paper-trades', { id, ...patch }),
+    remove: (id: string) =>
+      apiClient.delete<{ deleted: boolean }>('/api/paper-trades', { id }),
+  },
+
+  alerts: {
+    list: () => apiClient.get<{ alerts: JsonRecord[]; summary: JsonRecord }>('/api/alerts'),
+    create: (input: JsonRecord) => apiClient.post<{ alert: JsonRecord }>('/api/alerts', input),
+    update: (id: string, patch: JsonRecord) =>
+      apiClient.patch<{ alert: JsonRecord }>('/api/alerts', { id, ...patch }),
+    remove: (id: string) =>
+      apiClient.delete<{ deleted: boolean }>('/api/alerts', { id }),
+  },
+
+  strategies: {
+    list: () => apiClient.get<{ strategies: JsonRecord[] }>('/api/strategies'),
+    save: (input: JsonRecord) => apiClient.post<{ strategy: JsonRecord }>('/api/strategies', input),
+    remove: (id: string) =>
+      apiClient.delete<{ deleted: boolean }>('/api/strategies', { id }),
+  },
+
+  /* ── Tax, courses, chat, notifications ──────────────────── */
+  tax: {
+    records: {
+      list: (financialYear?: string) =>
+        apiClient.get<{ records: JsonRecord[]; record: JsonRecord | null; financialYear: string | null }>(
+          '/api/tax/records',
+          { query: financialYear ? { financialYear } : undefined }
+        ),
+      save: (input: JsonRecord) =>
+        apiClient.put<{ record: JsonRecord; financialYear: string }>('/api/tax/records', input),
+    },
+    harvest: (financialYear?: string) =>
+      apiClient.get<JsonRecord>('/api/tax/harvest', {
+        query: financialYear ? { fy: financialYear } : undefined,
+      }),
+    itr: {
+      list: () => apiClient.get<{ documents: JsonRecord[]; itrDocuments: JsonRecord[] }>('/api/tax/itr'),
+      create: (input: JsonRecord) =>
+        apiClient.post<{ document: JsonRecord }>('/api/tax/itr', input),
+      update: (id: string, patch: JsonRecord) =>
+        apiClient.patch<{ document: JsonRecord }>('/api/tax/itr', { id, ...patch }),
+      remove: (id: string) =>
+        apiClient.delete<{ deleted: boolean }>('/api/tax/itr', { id }),
+    },
+    invoices: {
+      list: () => apiClient.get<{ invoices: JsonRecord[]; summary: JsonRecord }>('/api/tax/invoices'),
+      create: (input: JsonRecord) =>
+        apiClient.post<{ invoice: JsonRecord }>('/api/tax/invoices', input),
+      update: (id: string, patch: JsonRecord) =>
+        apiClient.patch<{ invoice: JsonRecord }>('/api/tax/invoices', { id, ...patch }),
+      remove: (id: string) =>
+        apiClient.delete<{ deleted: boolean }>('/api/tax/invoices', { id }),
+    },
+  },
+
+  courses: {
+    list: () => apiClient.get<{ courses: JsonRecord[]; summary: JsonRecord }>('/api/courses'),
+    upsert: (input: JsonRecord) =>
+      apiClient.put<{ course: JsonRecord }>('/api/courses', input),
+    remove: (idOrTitle: string | { id?: string; title?: string }) =>
+      typeof idOrTitle === 'string'
+        ? apiClient.delete<{ deleted: boolean }>('/api/courses', { id: idOrTitle })
+        : apiClient.delete<{ deleted: boolean }>('/api/courses', idOrTitle),
+  },
+
   chat: {
-    getHistory: async () => {
-      const { data: { user } } = await supabase.auth.getUser();
-      if (!user) return [];
+    list: (sessionId?: string) =>
+      apiClient.get<{
+        messages: JsonRecord[];
+        sessionId: string | null;
+        sessions: Array<{ sessionId: string; messageCount: number; lastTimestamp: string | null; preview: string }>;
+      }>('/api/chat', { query: sessionId ? { sessionId } : undefined }),
+    postMessage: (message: string, sessionId?: string, role?: 'user' | 'assistant') =>
+      apiClient.post<{ message: JsonRecord; sessionId: string }>('/api/chat', {
+        message,
+        sessionId: sessionId ?? null,
+        role,
+      }),
+    clear: (sessionId?: string) =>
+      apiClient.delete<{ deleted: boolean; deletedCount: number }>(
+        '/api/chat',
+        sessionId ? { sessionId } : undefined
+      ),
+  },
 
-      const { data, error } = await supabase
-        .from('chat_messages')
-        .select('*')
-        .eq('user_id', user.id)
-        .order('timestamp', { ascending: true });
+  notifications: {
+    list: () =>
+      apiClient.get<{
+        notifications: JsonRecord[];
+        unreadCount: number;
+        total: number;
+      }>('/api/notifications'),
+    markRead: (id: string) =>
+      apiClient.patch<{ notification: JsonRecord; unreadCount: number }>('/api/notifications', {
+        id,
+        isRead: true,
+      }),
+    markAllRead: () =>
+      apiClient.patch<{ updated: number; unreadCount: number }>('/api/notifications', {
+        markAllRead: true,
+      }),
+    clearAll: () =>
+      apiClient.delete<{ deleted: boolean; deletedCount: number }>('/api/notifications'),
+    remove: (id: string) =>
+      apiClient.delete<{ deleted: boolean; deletedCount: number }>('/api/notifications', { id }),
+  },
 
-      if (error) {
-        console.error("Error fetching chat history:", error);
-        return [];
-      }
+  /* ── Market & news (public) ─────────────────────────────── */
+  market: {
+    indices: () => apiClient.get<JsonRecord>('/api/market/indices', { auth: false }),
+    quote: (symbols: string | string[]) =>
+      apiClient.get<{ quotes: JsonRecord[]; asOf: string | null; isStale: boolean }>(
+        '/api/market/quote',
+        {
+          auth: false,
+          query: { symbols: Array.isArray(symbols) ? symbols.join(',') : symbols },
+        }
+      ),
+    history: (symbol: string, period = '1y', interval = '1d') =>
+      apiClient.get<JsonRecord>('/api/market/history', {
+        auth: false,
+        query: { symbol, period, interval },
+      }),
+    actions: (symbols: string | string[]) =>
+      apiClient.get<{ actions: JsonRecord[]; asOf: string | null; isStale: boolean }>(
+        '/api/market/actions',
+        {
+          auth: false,
+          query: { symbols: Array.isArray(symbols) ? symbols.join(',') : symbols },
+        }
+      ),
+    search: (q: string) =>
+      apiClient.get<JsonRecord>('/api/market/search', { auth: false, query: { q } }),
+  },
 
-      return data.map((d: any) => ({
-        id: d.id,
-        role: d.role,
-        text: d.text,
-        timestamp: new Date(d.timestamp)
-      }));
-    },
-    
-    addMessage: async (role: 'user' | 'model', text: string) => {
-      const { data: { user } } = await supabase.auth.getUser();
-      if (!user) return null;
+  mf: {
+    search: (q: string) =>
+      apiClient.get<JsonRecord>('/api/mf/search', { auth: false, query: { q } }),
+    get: (code: string | number) =>
+      apiClient.get<JsonRecord>(`/api/mf/${encodeURIComponent(String(code))}`, { auth: false }),
+  },
 
-      const { data, error } = await supabase
-        .from('chat_messages')
-        .insert([{
-          user_id: user.id,
-          role,
-          text
-        }])
-        .select()
-        .single();
-
-      if (error) {
-        console.error("Error saving chat message:", error);
-        return null;
-      }
-      return data;
-    },
-
-    clearHistory: async () => {
-      const { data: { user } } = await supabase.auth.getUser();
-      if (!user) return;
-
-      const { error } = await supabase
-        .from('chat_messages')
-        .delete()
-        .eq('user_id', user.id);
-
-      if (error) {
-        console.error("Error clearing chat history:", error);
-        throw error;
-      }
-    }
-  }
+  news: {
+    get: () => apiClient.get<{ items: JsonRecord[]; sources?: string[]; fetchedAt?: string; status?: string; isStale: boolean }>('/api/news', { auth: false }),
+  },
 };
+
+export { ApiError };
+export default api;

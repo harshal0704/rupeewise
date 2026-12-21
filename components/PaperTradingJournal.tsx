@@ -1,536 +1,511 @@
-import React, { useState, useEffect, useMemo } from 'react';
-import { BookOpen, Plus, TrendingUp, TrendingDown, Target, X, Edit2, Check, Trash2, Download, Filter, BarChart3 } from 'lucide-react';
-import { supabase } from '../services/supabaseClient';
-import { useAuth } from '../context/AuthContext';
-import { useNotifications } from '../context/NotificationContext';
-import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip, Legend } from 'recharts';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { Award, Plus, Trash2, TrendingUp } from 'lucide-react';
+import { api } from '../services/api';
+import { useDialog } from '../context/DialogContext';
+import { computeTradeExpectancy } from '../lib/portfolioMath';
+import { todayIST } from '../lib/format';
+import { AmountText } from './ui/AmountText';
+import { EmptyState } from './ui/EmptyState';
+import { Sheet } from './ui/Sheet';
 
-interface PaperTrade {
-  id: string;
-  symbol: string;
-  entry_price: number;
-  quantity: number;
-  entry_date: string;
-  exit_price?: number;
-  exit_date?: string;
-  stop_loss?: number;
-  target_price?: number;
-  position_type: 'long' | 'short';
-  status: 'open' | 'closed' | 'cancelled';
-  notes?: string;
-  created_at: string;
-}
+const inputClass =
+  'w-full rounded-xl border border-surface-3 bg-surface-2 px-3 py-2.5 text-sm text-text-main outline-none focus:border-primary';
+const labelClass = 'block text-xs font-medium text-text-muted mb-1.5';
+
+const emptyForm = {
+  symbol: '',
+  exchange: 'NSE' as 'NSE' | 'BSE' | 'US',
+  direction: 'long' as 'long' | 'short',
+  entryPrice: '',
+  exitPrice: '',
+  quantity: '',
+  entryDate: todayIST(),
+  exitDate: '',
+  fees: '20',
+  strategyTag: '',
+  notes: '',
+};
 
 const PaperTradingJournal: React.FC = () => {
-  const { user } = useAuth();
-  const { addNotification } = useNotifications();
-  const [trades, setTrades] = useState<PaperTrade[]>([]);
+  const { toast, confirm: confirmAction } = useDialog();
   const [loading, setLoading] = useState(true);
-  const [showAddModal, setShowAddModal] = useState(false);
-  const [editingTrade, setEditingTrade] = useState<PaperTrade | null>(null);
-  const [filter, setFilter] = useState<'all' | 'open' | 'closed'>('all');
+  const [trades, setTrades] = useState<any[]>([]);
+  const [summary, setSummary] = useState<any>(null);
 
-  const [newTrade, setNewTrade] = useState({
-    symbol: '',
-    entry_price: '',
-    quantity: '',
-    stop_loss: '',
-    target_price: '',
-    position_type: 'long' as 'long' | 'short',
-    notes: ''
-  });
+  const [formOpen, setFormOpen] = useState(false);
+  const [form, setForm] = useState(emptyForm);
+  const [saving, setSaving] = useState(false);
 
-  useEffect(() => {
-    if (user) fetchTrades();
-  }, [user]);
+  const [closeTrade, setCloseTrade] = useState<any | null>(null);
+  const [closePrice, setClosePrice] = useState('');
+  const [closeDate, setCloseDate] = useState(todayIST());
 
-  const fetchTrades = async () => {
+  const load = useCallback(async () => {
+    setLoading(true);
     try {
-      const { data, error } = await supabase
-        .from('paper_trades')
-        .select('*')
-        .order('entry_date', { ascending: false });
-
-      if (error) throw error;
-      setTrades(data || []);
-    } catch (error) {
-      console.error("Error fetching trades:", error);
+      const res = await api.paperTrades.list();
+      setTrades(res.trades ?? []);
+      setSummary(res.summary ?? null);
+    } catch (err) {
+      toast(err instanceof Error ? err.message : 'Could not load paper trades.', 'error');
     } finally {
       setLoading(false);
     }
-  };
+  }, [toast]);
 
-  const handleAddTrade = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!user || !newTrade.symbol || !newTrade.entry_price || !newTrade.quantity) return;
+  useEffect(() => {
+    void load();
+  }, [load]);
 
-    try {
-      const { error } = await supabase.from('paper_trades').insert({
-        user_id: user.id,
-        symbol: newTrade.symbol.toUpperCase(),
-        entry_price: parseFloat(newTrade.entry_price),
-        quantity: parseFloat(newTrade.quantity),
-        stop_loss: newTrade.stop_loss ? parseFloat(newTrade.stop_loss) : null,
-        target_price: newTrade.target_price ? parseFloat(newTrade.target_price) : null,
-        position_type: newTrade.position_type,
-        notes: newTrade.notes,
-        status: 'open'
-      });
+  const closedTrades = useMemo(() => trades.filter((t) => t.status === 'closed'), [trades]);
 
-      if (error) throw error;
-      addNotification("Trade Added", `${newTrade.symbol} position opened.`, "success");
-      setShowAddModal(false);
-      setNewTrade({ symbol: '', entry_price: '', quantity: '', stop_loss: '', target_price: '', position_type: 'long', notes: '' });
-      fetchTrades();
-    } catch (error) {
-      console.error("Error adding trade:", error);
-      addNotification("Error", "Failed to add trade.", "error");
+  const expectancy = useMemo(
+    () =>
+      computeTradeExpectancy(
+        closedTrades.map((trade) => ({
+          direction: trade.positionType === 'short' ? 'short' : 'long',
+          entryPrice: Number(trade.entryPrice) || 0,
+          exitPrice: Number(trade.exitPrice) || 0,
+          quantity: Number(trade.quantity) || 0,
+          fees: Number(trade.fees) || 0,
+        }))
+      ),
+    [closedTrades]
+  );
+
+  const strategyBreakdown = useMemo(() => {
+    const map = new Map<string, any[]>();
+    for (const trade of closedTrades) {
+      const tag = (trade.strategyTag || 'Untagged').trim();
+      const list = map.get(tag) ?? [];
+      list.push(trade);
+      map.set(tag, list);
     }
-  };
-
-  const handleCloseTrade = async (trade: PaperTrade, exitPrice: number) => {
-    try {
-      const { error } = await supabase
-        .from('paper_trades')
-        .update({
-          exit_price: exitPrice,
-          exit_date: new Date().toISOString(),
-          status: 'closed',
-          updated_at: new Date().toISOString()
-        })
-        .eq('id', trade.id);
-
-      if (error) throw error;
-      addNotification("Trade Closed", `${trade.symbol} position closed at ₹${exitPrice}.`, "success");
-      fetchTrades();
-    } catch (error) {
-      console.error("Error closing trade:", error);
-    }
-  };
-
-  const handleDeleteTrade = async (id: string) => {
-    if (!confirm("Delete this trade?")) return;
-    try {
-      const { error } = await supabase.from('paper_trades').delete().eq('id', id);
-      if (error) throw error;
-      addNotification("Trade Deleted", "Trade removed from journal.", "info");
-      fetchTrades();
-    } catch (error) {
-      console.error("Error deleting trade:", error);
-    }
-  };
-
-  const stats = useMemo(() => {
-    const closedTrades = trades.filter(t => t.status === 'closed');
-    const openTrades = trades.filter(t => t.status === 'open');
-    
-    let totalPnL = 0;
-    let wins = 0;
-    let losses = 0;
-    let totalWins = 0;
-    let totalLosses = 0;
-
-    closedTrades.forEach(t => {
-      const pnl = t.position_type === 'long'
-        ? (t.exit_price! - t.entry_price) * t.quantity
-        : (t.entry_price - t.exit_price!) * t.quantity;
-      
-      totalPnL += pnl;
-      if (pnl > 0) {
-        wins++;
-        totalWins += pnl;
-      } else if (pnl < 0) {
-        losses++;
-        totalLosses += Math.abs(pnl);
-      }
+    return [...map.entries()].map(([tag, list]) => {
+      const stats = computeTradeExpectancy(
+        list.map((trade) => ({
+          direction: trade.positionType === 'short' ? 'short' : 'long',
+          entryPrice: Number(trade.entryPrice) || 0,
+          exitPrice: Number(trade.exitPrice) || 0,
+          quantity: Number(trade.quantity) || 0,
+          fees: Number(trade.fees) || 0,
+        }))
+      );
+      return { tag, count: list.length, ...stats };
     });
+  }, [closedTrades]);
 
-    const totalTrades = closedTrades.length;
-    const winRate = totalTrades > 0 ? (wins / totalTrades) * 100 : 0;
-    const avgWin = wins > 0 ? totalWins / wins : 0;
-    const avgLoss = losses > 0 ? totalLosses / losses : 0;
-    const avgReturn = totalTrades > 0 ? (totalPnL / (closedTrades.reduce((sum, t) => sum + t.entry_price * t.quantity, 0))) * 100 : 0;
+  const submitTrade = async () => {
+    const entryPrice = Number(form.entryPrice);
+    const quantity = Number(form.quantity);
+    if (!form.symbol.trim() || !Number.isFinite(entryPrice) || entryPrice <= 0) {
+      toast('Enter a symbol and valid entry price.', 'warning');
+      return;
+    }
+    if (!Number.isFinite(quantity) || quantity <= 0) {
+      toast('Quantity must be above 0.', 'warning');
+      return;
+    }
+    const exitPrice = form.exitPrice.trim() === '' ? null : Number(form.exitPrice);
+    if (exitPrice !== null && (!Number.isFinite(exitPrice) || exitPrice <= 0)) {
+      toast('Exit price must be above 0.', 'warning');
+      return;
+    }
+    setSaving(true);
+    try {
+      await api.paperTrades.create({
+        symbol: form.symbol.trim().toUpperCase(),
+        exchange: form.exchange,
+        direction: form.direction,
+        entryPrice,
+        exitPrice,
+        quantity,
+        entryDate: form.entryDate,
+        exitDate: exitPrice !== null ? form.exitDate || todayIST() : null,
+        fees: Number(form.fees) || 0,
+        strategyTag: form.strategyTag.trim() || undefined,
+        notes: form.notes.trim() || undefined,
+      });
+      setFormOpen(false);
+      setForm(emptyForm);
+      await load();
+      toast('Paper trade logged.', 'success');
+    } catch (err) {
+      toast(err instanceof Error ? err.message : 'Could not save trade.', 'error');
+    } finally {
+      setSaving(false);
+    }
+  };
 
-    return {
-      totalTrades: closedTrades.length,
-      openPositions: openTrades.length,
-      totalPnL,
-      winRate,
-      avgWin,
-      avgLoss,
-      avgReturn,
-      profitFactor: avgLoss > 0 ? (avgWin * wins) / (avgLoss * losses) : 0
-    };
-  }, [trades]);
+  const submitClose = async () => {
+    if (!closeTrade) return;
+    const price = Number(closePrice);
+    if (!Number.isFinite(price) || price <= 0) {
+      toast('Enter a valid exit price.', 'warning');
+      return;
+    }
+    try {
+      await api.paperTrades.update(closeTrade.id, {
+        exitPrice: price,
+        exitDate: closeDate,
+      });
+      setCloseTrade(null);
+      setClosePrice('');
+      await load();
+      toast('Trade closed.', 'success');
+    } catch (err) {
+      toast(err instanceof Error ? err.message : 'Could not close trade.', 'error');
+    }
+  };
 
-  const filteredTrades = trades.filter(t => filter === 'all' || t.status === filter);
-
-  const pieData = useMemo(() => {
-    const wins = trades.filter(t => t.status === 'closed' && ((t.exit_price! - t.entry_price) * t.quantity) > 0).length;
-    const losses = trades.filter(t => t.status === 'closed' && ((t.exit_price! - t.entry_price) * t.quantity) < 0).length;
-    const breakeven = trades.filter(t => t.status === 'closed' && ((t.exit_price! - t.entry_price) * t.quantity) === 0).length;
-    return [
-      { name: 'Wins', value: wins, color: '#10b981' },
-      { name: 'Losses', value: losses, color: '#ef4444' },
-      { name: 'Breakeven', value: breakeven, color: '#f59e0b' }
-    ].filter(d => d.value > 0);
-  }, [trades]);
+  const deleteTrade = async (trade: any) => {
+    const ok = await confirmAction({
+      title: `Delete ${trade.symbol} trade?`,
+      confirmLabel: 'Delete',
+      destructive: true,
+    });
+    if (!ok) return;
+    await api.paperTrades.remove(trade.id).catch(() => undefined);
+    setTrades((prev) => prev.filter((t) => t.id !== trade.id));
+  };
 
   return (
-    <div className="space-y-8 animate-fade-in pb-20">
-      <header className="mb-6">
-        <h1 className="text-3xl font-bold text-text-main flex items-center gap-3">
-          <BookOpen className="text-primary" /> Paper Trading Journal
-        </h1>
-        <p className="text-text-secondary mt-2">Practice trading without risk. Track your hypothetical trades and analyze performance.</p>
-      </header>
-
-      {/* Stats Cards */}
-      <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-5 gap-4">
-        <div className="glass-panel p-5 rounded-2xl">
-          <div className="flex items-center gap-2 mb-2">
-            <BarChart3 size={16} className="text-primary" />
-            <span className="text-xs text-text-muted uppercase tracking-wider">Total Trades</span>
-          </div>
-          <div className="text-2xl font-bold text-text-main">{stats.totalTrades}</div>
-          <div className="text-xs text-text-muted">{stats.openPositions} open</div>
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight">Paper Trading Journal</h1>
+          <p className="text-sm text-text-secondary">
+            Long & short P&amp;L, fees, weighted expectancy and strategy win rates.
+          </p>
         </div>
+        <button
+          type="button"
+          onClick={() => {
+            setForm(emptyForm);
+            setFormOpen(true);
+          }}
+          className="rounded-xl bg-primary px-3 py-2.5 text-sm font-bold text-black flex items-center gap-2"
+        >
+          <Plus size={16} /> Log trade
+        </button>
+      </div>
 
-        <div className="glass-panel p-5 rounded-2xl">
-          <div className="flex items-center gap-2 mb-2">
-            <TrendingUp size={16} className="text-emerald-400" />
-            <span className="text-xs text-text-muted uppercase tracking-wider">Total P&L</span>
-          </div>
-          <div className={`text-2xl font-bold ${stats.totalPnL >= 0 ? 'text-emerald-400' : 'text-red-400'}`}>
-            {stats.totalPnL >= 0 ? '+' : ''}₹{Math.abs(stats.totalPnL).toLocaleString('en-IN')}
-          </div>
-          <div className="text-xs text-text-muted">Simulated profit/loss</div>
+      <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
+        <div className="rounded-2xl border border-surface-3 bg-surface-1 p-4">
+          <p className="text-xs text-text-muted">Total P&amp;L</p>
+          <p className="mt-1 text-lg font-bold tabular-nums">
+            <AmountText value={Number(summary?.totalPnl ?? expectancy.totalPnl) || 0} signed compact />
+          </p>
         </div>
-
-        <div className="glass-panel p-5 rounded-2xl">
-          <div className="flex items-center gap-2 mb-2">
-            <Target size={16} className="text-secondary" />
-            <span className="text-xs text-text-muted uppercase tracking-wider">Win Rate</span>
-          </div>
-          <div className="text-2xl font-bold text-text-main">{stats.winRate.toFixed(1)}%</div>
-          <div className="text-xs text-text-muted">{stats.totalTrades > 0 ? `${Math.round(stats.winRate * stats.totalTrades / 100)} wins` : 'No closed trades'}</div>
+        <div className="rounded-2xl border border-surface-3 bg-surface-1 p-4">
+          <p className="text-xs text-text-muted">Win rate</p>
+          <p className="mt-1 text-lg font-bold tabular-nums">
+            {(expectancy.winRate * 100).toFixed(1)}%
+          </p>
         </div>
-
-        <div className="glass-panel p-5 rounded-2xl">
-          <div className="flex items-center gap-2 mb-2">
-            <TrendingUp size={16} className="text-emerald-400" />
-            <span className="text-xs text-text-muted uppercase tracking-wider">Avg Win</span>
-          </div>
-          <div className="text-2xl font-bold text-emerald-400">₹{stats.avgWin.toLocaleString('en-IN', { maximumFractionDigits: 0 })}</div>
+        <div className="rounded-2xl border border-surface-3 bg-surface-1 p-4">
+          <p className="text-xs text-text-muted">Avg win</p>
+          <p className="mt-1 text-lg font-bold text-success tabular-nums">
+            <AmountText value={expectancy.avgWin} compact />
+          </p>
         </div>
-
-        <div className="glass-panel p-5 rounded-2xl">
-          <div className="flex items-center gap-2 mb-2">
-            <TrendingDown size={16} className="text-red-400" />
-            <span className="text-xs text-text-muted uppercase tracking-wider">Avg Loss</span>
-          </div>
-          <div className="text-2xl font-bold text-red-400">₹{stats.avgLoss.toLocaleString('en-IN', { maximumFractionDigits: 0 })}</div>
+        <div className="rounded-2xl border border-surface-3 bg-surface-1 p-4">
+          <p className="text-xs text-text-muted">Avg loss</p>
+          <p className="mt-1 text-lg font-bold text-error tabular-nums">
+            <AmountText value={expectancy.avgLoss} compact />
+          </p>
+        </div>
+        <div className="rounded-2xl border border-surface-3 bg-surface-1 p-4">
+          <p className="text-xs text-text-muted">Expectancy / trade</p>
+          <p className="mt-1 text-lg font-bold tabular-nums">
+            <AmountText value={expectancy.expectancy} signed compact />
+          </p>
         </div>
       </div>
 
-      {/* Win/Loss Chart */}
-      {pieData.length > 0 && (
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          <div className="glass-panel p-6 rounded-2xl">
-            <h3 className="text-lg font-bold text-text-main mb-4">Win/Loss Distribution</h3>
-            <div className="h-[200px]">
-              <ResponsiveContainer width="100%" height="100%">
-                <PieChart>
-                  <Pie
-                    data={pieData}
-                    cx="50%"
-                    cy="50%"
-                    innerRadius={50}
-                    outerRadius={80}
-                    paddingAngle={5}
-                    dataKey="value"
-                  >
-                    {pieData.map((entry, index) => (
-                      <Cell key={`cell-${index}`} fill={entry.color} />
-                    ))}
-                  </Pie>
-                  <Tooltip
-                    contentStyle={{ backgroundColor: 'var(--surface-1)', border: '1px solid var(--surface-3)', borderRadius: '12px' }}
-                  />
-                  <Legend />
-                </PieChart>
-              </ResponsiveContainer>
-            </div>
-          </div>
-
-          <div className="glass-panel p-6 rounded-2xl">
-            <h3 className="text-lg font-bold text-text-main mb-4">Performance Metrics</h3>
-            <div className="space-y-4">
-              <div className="flex justify-between items-center">
-                <span className="text-text-secondary text-sm">Average Return</span>
-                <span className={`font-bold ${stats.avgReturn >= 0 ? 'text-emerald-400' : 'text-red-400'}`}>
-                  {stats.avgReturn >= 0 ? '+' : ''}{stats.avgReturn.toFixed(2)}%
-                </span>
+      {strategyBreakdown.length > 0 && (
+        <div className="rounded-3xl border border-surface-3 bg-surface-1 p-5">
+          <h2 className="text-sm font-bold flex items-center gap-2">
+            <Award size={15} className="text-primary" /> Win rate by strategy tag
+          </h2>
+          <div className="mt-3 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+            {strategyBreakdown.map((entry) => (
+              <div key={entry.tag} className="rounded-2xl bg-surface-2 px-3 py-2.5 text-xs">
+                <div className="flex items-center justify-between">
+                  <span className="font-semibold text-text-main">{entry.tag}</span>
+                  <span className="text-text-muted">{entry.count} trades</span>
+                </div>
+                <p className="mt-1 text-text-secondary">
+                  Win rate {(entry.winRate * 100).toFixed(0)}% · expectancy{' '}
+                  <AmountText value={entry.expectancy} signed />
+                </p>
               </div>
-              <div className="flex justify-between items-center">
-                <span className="text-text-secondary text-sm">Profit Factor</span>
-                <span className="font-bold text-text-main">
-                  {stats.profitFactor > 0 ? stats.profitFactor.toFixed(2) : '-'}
-                </span>
-              </div>
-              <div className="flex justify-between items-center">
-                <span className="text-text-secondary text-sm">Expectancy per Trade</span>
-                <span className={`font-bold ${(stats.avgWin - stats.avgLoss) >= 0 ? 'text-emerald-400' : 'text-red-400'}`}>
-                  ₹{Math.abs(stats.avgWin - stats.avgLoss).toLocaleString('en-IN', { maximumFractionDigits: 0 })}
-                </span>
-              </div>
-            </div>
+            ))}
           </div>
         </div>
       )}
 
-      {/* Trades Table */}
-      <div className="glass-panel rounded-2xl overflow-hidden">
-        <div className="p-6 border-b border-surface-3 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
-          <h3 className="text-lg font-bold text-text-main">Trade History</h3>
-          <div className="flex gap-3">
-            <div className="flex bg-surface-2 rounded-xl p-1">
-              {(['all', 'open', 'closed'] as const).map(f => (
-                <button
-                  key={f}
-                  onClick={() => setFilter(f)}
-                  className={`px-4 py-2 text-sm font-medium rounded-lg transition-all ${filter === f ? 'bg-primary text-surface-0' : 'text-text-muted hover:text-text-main'}`}
-                >
-                  {f.charAt(0).toUpperCase() + f.slice(1)}
-                </button>
-              ))}
-            </div>
-            <button
-              onClick={() => setShowAddModal(true)}
-              className="px-4 py-2 bg-primary hover:bg-primary/90 text-surface-0 rounded-xl font-bold flex items-center gap-2 transition-all"
-            >
-              <Plus size={16} /> New Trade
-            </button>
-          </div>
-        </div>
-
-        <div className="overflow-x-auto">
-          <table className="w-full">
-            <thead className="bg-surface-2/50">
-              <tr className="text-xs text-text-muted uppercase tracking-wider">
-                <th className="text-left p-4 font-medium">Symbol</th>
-                <th className="text-left p-4 font-medium">Type</th>
-                <th className="text-left p-4 font-medium">Entry</th>
-                <th className="text-left p-4 font-medium">Qty</th>
-                <th className="text-left p-4 font-medium">Exit</th>
-                <th className="text-left p-4 font-medium">P&L</th>
-                <th className="text-left p-4 font-medium">Status</th>
-                <th className="text-left p-4 font-medium">Date</th>
-                <th className="text-right p-4 font-medium">Actions</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-surface-3/50">
-              {filteredTrades.length === 0 ? (
-                <tr>
-                  <td colSpan={9} className="p-8 text-center text-text-muted">
-                    <BookOpen size={32} className="mx-auto mb-3 opacity-30" />
-                    <p>No trades yet. Start paper trading to track your hypothetical performance.</p>
-                  </td>
-                </tr>
-              ) : (
-                filteredTrades.map(trade => {
-                  const pnl = trade.status === 'closed'
-                    ? (trade.position_type === 'long'
-                        ? (trade.exit_price! - trade.entry_price) * trade.quantity
-                        : (trade.entry_price - trade.exit_price!) * trade.quantity)
-                    : 0;
-                  const pnlPercent = trade.status === 'closed'
-                    ? ((trade.exit_price! - trade.entry_price) / trade.entry_price * 100) * (trade.position_type === 'short' ? -1 : 1)
-                    : 0;
-
-                  return (
-                    <tr key={trade.id} className="hover:bg-surface-2/30 transition-colors">
-                      <td className="p-4">
-                        <span className="font-bold text-text-main">{trade.symbol}</span>
-                      </td>
-                      <td className="p-4">
-                        <span className={`px-2 py-1 rounded-md text-xs font-medium ${trade.position_type === 'long' ? 'bg-emerald-500/20 text-emerald-400' : 'bg-red-500/20 text-red-400'}`}>
-                          {trade.position_type.toUpperCase()}
+      {loading ? (
+        <div className="skeleton h-40 rounded-3xl" />
+      ) : trades.length === 0 ? (
+        <EmptyState
+          icon={<TrendingUp size={20} />}
+          title="No paper trades yet"
+          description="Log a long or short idea with realistic fees to build your journal."
+        />
+      ) : (
+        <div className="rounded-3xl border border-surface-3 bg-surface-1 overflow-hidden">
+          <ul className="divide-y divide-surface-3">
+            {trades.map((trade) => (
+              <li key={trade.id} className="px-4 py-3">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="text-sm font-semibold text-text-main flex items-center gap-2">
+                      {trade.symbol}
+                      <span
+                        className={`text-[10px] uppercase rounded-full px-2 py-0.5 ${
+                          trade.positionType === 'short'
+                            ? 'bg-error/10 text-error'
+                            : 'bg-success/10 text-success'
+                        }`}
+                      >
+                        {trade.positionType}
+                      </span>
+                      <span className="text-[10px] uppercase rounded-full bg-surface-2 px-2 py-0.5 text-text-muted">
+                        {trade.status}
+                      </span>
+                      {trade.strategyTag && (
+                        <span className="text-[10px] rounded-full bg-primary/10 px-2 py-0.5 text-primary">
+                          {trade.strategyTag}
                         </span>
-                      </td>
-                      <td className="p-4 text-text-main">₹{trade.entry_price.toLocaleString('en-IN')}</td>
-                      <td className="p-4 text-text-main">{trade.quantity}</td>
-                      <td className="p-4 text-text-main">
-                        {trade.status === 'closed' ? `₹${trade.exit_price?.toLocaleString('en-IN')}` : '-'}
-                      </td>
-                      <td className="p-4">
-                        {trade.status === 'closed' ? (
-                          <span className={`font-bold ${pnl >= 0 ? 'text-emerald-400' : 'text-red-400'}`}>
-                            {pnl >= 0 ? '+' : ''}₹{Math.abs(pnl).toLocaleString('en-IN')}
-                            <span className="text-xs ml-1">({pnlPercent >= 0 ? '+' : ''}{pnlPercent.toFixed(1)}%)</span>
-                          </span>
-                        ) : (
-                          <span className="text-text-muted text-sm">Open</span>
-                        )}
-                      </td>
-                      <td className="p-4">
-                        <span className={`px-2 py-1 rounded-md text-xs font-medium ${trade.status === 'open' ? 'bg-primary/20 text-primary' : trade.status === 'closed' ? 'bg-surface-3 text-text-muted' : 'bg-red-500/20 text-red-400'}`}>
-                          {trade.status}
-                        </span>
-                      </td>
-                      <td className="p-4 text-text-muted text-sm">
-                        {new Date(trade.entry_date).toLocaleDateString()}
-                      </td>
-                      <td className="p-4">
-                        <div className="flex justify-end gap-2">
-                          {trade.status === 'open' && (
-                            <button
-                              onClick={() => {
-                                const exitPrice = prompt(`Enter exit price for ${trade.symbol}:`);
-                                if (exitPrice && !isNaN(parseFloat(exitPrice))) {
-                                  handleCloseTrade(trade, parseFloat(exitPrice));
-                                }
-                              }}
-                              className="p-2 text-emerald-400 hover:bg-emerald-500/20 rounded-lg transition-colors"
-                              title="Close Trade"
-                            >
-                              <Check size={16} />
-                            </button>
-                          )}
-                          <button
-                            onClick={() => handleDeleteTrade(trade.id)}
-                            className="p-2 text-red-400 hover:bg-red-500/20 rounded-lg transition-colors"
-                            title="Delete Trade"
-                          >
-                            <Trash2 size={16} />
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })
-              )}
-            </tbody>
-          </table>
+                      )}
+                    </p>
+                    <p className="mt-0.5 text-[11px] text-text-muted">
+                      {trade.exchange} · qty {trade.quantity} · entry{' '}
+                      <AmountText value={Number(trade.entryPrice)} decimals={2} />
+                      {trade.exitPrice !== null && (
+                        <>
+                          {' '}→ exit <AmountText value={Number(trade.exitPrice)} decimals={2} />
+                        </>
+                      )}
+                      {' '}· fees <AmountText value={Number(trade.fees) || 0} />
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-3">
+                    {trade.status === 'closed' && trade.pnl !== null ? (
+                      <div className="text-right">
+                        <p
+                          className={`text-sm font-bold tabular-nums ${
+                            Number(trade.pnl) >= 0 ? 'text-success' : 'text-error'
+                          }`}
+                        >
+                          <AmountText value={Number(trade.pnl)} signed />
+                        </p>
+                        <p className="text-[11px] text-text-muted">
+                          {Number(trade.pnlPercent) >= 0 ? '+' : ''}
+                          {Number(trade.pnlPercent).toFixed(2)}%
+                        </p>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setCloseTrade(trade);
+                          setClosePrice('');
+                          setCloseDate(todayIST());
+                        }}
+                        className="rounded-xl border border-surface-3 bg-surface-2 px-3 py-1.5 text-xs font-semibold text-primary"
+                      >
+                        Close trade
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      aria-label={`Delete ${trade.symbol} trade`}
+                      onClick={() => deleteTrade(trade)}
+                      className="rounded-lg p-2 text-text-muted hover:text-error"
+                    >
+                      <Trash2 size={15} />
+                    </button>
+                  </div>
+                </div>
+              </li>
+            ))}
+          </ul>
         </div>
-      </div>
+      )}
 
-      {/* Add Trade Modal */}
-      {showAddModal && (
-        <div className="fixed inset-0 bg-surface-0/90 backdrop-blur-md flex items-center justify-center z-50 p-4 animate-fade-in">
-          <div className="glass-panel w-full max-w-md rounded-[2rem] p-8 border border-surface-3 animate-scale-in">
-            <div className="flex justify-between items-center mb-6">
-              <h2 className="text-xl font-bold text-text-main">New Paper Trade</h2>
-              <button onClick={() => setShowAddModal(false)} className="p-2 hover:bg-surface-2 rounded-lg transition-colors">
-                <X size={20} className="text-text-muted" />
-              </button>
+      <Sheet
+        open={formOpen}
+        onClose={() => setFormOpen(false)}
+        title="Log paper trade"
+        size="sm"
+        footer={
+          <button
+            type="button"
+            onClick={submitTrade}
+            disabled={saving}
+            className="w-full rounded-xl bg-primary px-4 py-3 text-sm font-bold text-black disabled:opacity-50"
+          >
+            {saving ? 'Saving…' : 'Save trade'}
+          </button>
+        }
+      >
+        <div className="space-y-3">
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className={labelClass}>Symbol</label>
+              <input
+                type="text"
+                value={form.symbol}
+                onChange={(e) => setForm({ ...form, symbol: e.target.value })}
+                placeholder="RELIANCE"
+                className={inputClass}
+              />
             </div>
-
-            <form onSubmit={handleAddTrade} className="space-y-4">
-              <div>
-                <label className="block text-sm font-medium text-text-secondary mb-2">Symbol</label>
-                <input
-                  type="text"
-                  value={newTrade.symbol}
-                  onChange={(e) => setNewTrade({ ...newTrade, symbol: e.target.value })}
-                  placeholder="RELIANCE, TCS, NIFTY"
-                  className="w-full bg-surface-2 border border-surface-3 rounded-xl px-4 py-3 text-text-main focus:border-primary focus:ring-1 focus:ring-primary outline-none transition-all"
-                  required
-                />
-              </div>
-
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-sm font-medium text-text-secondary mb-2">Entry Price (₹)</label>
-                  <input
-                    type="number"
-                    value={newTrade.entry_price}
-                    onChange={(e) => setNewTrade({ ...newTrade, entry_price: e.target.value })}
-                    placeholder="0.00"
-                    step="0.01"
-                    className="w-full bg-surface-2 border border-surface-3 rounded-xl px-4 py-3 text-text-main focus:border-primary focus:ring-1 focus:ring-primary outline-none transition-all"
-                    required
-                  />
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-text-secondary mb-2">Quantity</label>
-                  <input
-                    type="number"
-                    value={newTrade.quantity}
-                    onChange={(e) => setNewTrade({ ...newTrade, quantity: e.target.value })}
-                    placeholder="100"
-                    className="w-full bg-surface-2 border border-surface-3 rounded-xl px-4 py-3 text-text-main focus:border-primary focus:ring-1 focus:ring-primary outline-none transition-all"
-                    required
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-sm font-medium text-text-secondary mb-2">Stop Loss (₹)</label>
-                  <input
-                    type="number"
-                    value={newTrade.stop_loss}
-                    onChange={(e) => setNewTrade({ ...newTrade, stop_loss: e.target.value })}
-                    placeholder="Optional"
-                    step="0.01"
-                    className="w-full bg-surface-2 border border-surface-3 rounded-xl px-4 py-3 text-text-main focus:border-primary focus:ring-1 focus:ring-primary outline-none transition-all"
-                  />
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-text-secondary mb-2">Target (₹)</label>
-                  <input
-                    type="number"
-                    value={newTrade.target_price}
-                    onChange={(e) => setNewTrade({ ...newTrade, target_price: e.target.value })}
-                    placeholder="Optional"
-                    step="0.01"
-                    className="w-full bg-surface-2 border border-surface-3 rounded-xl px-4 py-3 text-text-main focus:border-primary focus:ring-1 focus:ring-primary outline-none transition-all"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-sm font-medium text-text-secondary mb-2">Position Type</label>
-                <div className="flex gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setNewTrade({ ...newTrade, position_type: 'long' })}
-                    className={`flex-1 py-3 rounded-xl font-medium transition-all ${newTrade.position_type === 'long' ? 'bg-emerald-500 text-white' : 'bg-surface-2 text-text-muted hover:text-text-main'}`}
-                  >
-                    Long
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setNewTrade({ ...newTrade, position_type: 'short' })}
-                    className={`flex-1 py-3 rounded-xl font-medium transition-all ${newTrade.position_type === 'short' ? 'bg-red-500 text-white' : 'bg-surface-2 text-text-muted hover:text-text-main'}`}
-                  >
-                    Short
-                  </button>
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-sm font-medium text-text-secondary mb-2">Notes</label>
-                <textarea
-                  value={newTrade.notes}
-                  onChange={(e) => setNewTrade({ ...newTrade, notes: e.target.value })}
-                  placeholder="Trade rationale, observations..."
-                  rows={2}
-                  className="w-full bg-surface-2 border border-surface-3 rounded-xl px-4 py-3 text-text-main focus:border-primary focus:ring-1 focus:ring-primary outline-none transition-all resize-none"
-                />
-              </div>
-
-              <button
-                type="submit"
-                className="w-full py-4 bg-primary hover:bg-primary/90 text-surface-0 rounded-xl font-bold transition-all shadow-lg shadow-primary/20"
+            <div>
+              <label className={labelClass}>Exchange</label>
+              <select
+                value={form.exchange}
+                onChange={(e) => setForm({ ...form, exchange: e.target.value as any })}
+                className={inputClass}
               >
-                Add Trade
-              </button>
-            </form>
+                <option value="NSE">NSE</option>
+                <option value="BSE">BSE</option>
+                <option value="US">US</option>
+              </select>
+            </div>
+            <div>
+              <label className={labelClass}>Direction</label>
+              <select
+                value={form.direction}
+                onChange={(e) => setForm({ ...form, direction: e.target.value as any })}
+                className={inputClass}
+              >
+                <option value="long">Long</option>
+                <option value="short">Short</option>
+              </select>
+            </div>
+            <div>
+              <label className={labelClass}>Quantity</label>
+              <input
+                type="number"
+                min={1}
+                value={form.quantity}
+                onChange={(e) => setForm({ ...form, quantity: e.target.value })}
+                className={inputClass}
+              />
+            </div>
+            <div>
+              <label className={labelClass}>Entry price</label>
+              <input
+                type="number"
+                step="0.01"
+                value={form.entryPrice}
+                onChange={(e) => setForm({ ...form, entryPrice: e.target.value })}
+                className={inputClass}
+              />
+            </div>
+            <div>
+              <label className={labelClass}>Entry date</label>
+              <input
+                type="date"
+                value={form.entryDate}
+                onChange={(e) => setForm({ ...form, entryDate: e.target.value })}
+                className={inputClass}
+              />
+            </div>
+            <div>
+              <label className={labelClass}>Exit price (optional)</label>
+              <input
+                type="number"
+                step="0.01"
+                value={form.exitPrice}
+                onChange={(e) => setForm({ ...form, exitPrice: e.target.value })}
+                className={inputClass}
+              />
+            </div>
+            <div>
+              <label className={labelClass}>Exit date</label>
+              <input
+                type="date"
+                value={form.exitDate}
+                onChange={(e) => setForm({ ...form, exitDate: e.target.value })}
+                className={inputClass}
+              />
+            </div>
+            <div>
+              <label className={labelClass}>Fees (₹)</label>
+              <input
+                type="number"
+                step="0.01"
+                min={0}
+                value={form.fees}
+                onChange={(e) => setForm({ ...form, fees: e.target.value })}
+                className={inputClass}
+              />
+            </div>
+            <div>
+              <label className={labelClass}>Strategy tag</label>
+              <input
+                type="text"
+                value={form.strategyTag}
+                onChange={(e) => setForm({ ...form, strategyTag: e.target.value })}
+                placeholder="Breakout, Swing…"
+                className={inputClass}
+              />
+            </div>
+          </div>
+          <div>
+            <label className={labelClass}>Notes</label>
+            <input
+              type="text"
+              value={form.notes}
+              onChange={(e) => setForm({ ...form, notes: e.target.value })}
+              className={inputClass}
+            />
           </div>
         </div>
-      )}
+      </Sheet>
+
+      <Sheet
+        open={Boolean(closeTrade)}
+        onClose={() => setCloseTrade(null)}
+        title={closeTrade ? `Close ${closeTrade.symbol}` : 'Close trade'}
+        size="sm"
+        footer={
+          <button
+            type="button"
+            onClick={submitClose}
+            className="w-full rounded-xl bg-primary px-4 py-3 text-sm font-bold text-black"
+          >
+            Close trade
+          </button>
+        }
+      >
+        <div className="space-y-3">
+          <div>
+            <label className={labelClass}>Exit price</label>
+            <input
+              type="number"
+              step="0.01"
+              value={closePrice}
+              onChange={(e) => setClosePrice(e.target.value)}
+              className={inputClass}
+              autoFocus
+            />
+          </div>
+          <div>
+            <label className={labelClass}>Exit date</label>
+            <input
+              type="date"
+              value={closeDate}
+              onChange={(e) => setCloseDate(e.target.value)}
+              className={inputClass}
+            />
+          </div>
+        </div>
+      </Sheet>
     </div>
   );
 };

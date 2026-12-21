@@ -1,132 +1,196 @@
-import React from 'react';
-import { useLocation, useNavigate } from 'react-router-dom';
-import { 
-  ArrowLeft, TrendingUp, ShieldAlert, BarChart3, 
-  Activity, Zap, PieChart, Info, CalendarSync 
-} from 'lucide-react';
-import { MarkdownRenderer } from '../services/markdownRenderer';
+import React, { useMemo } from 'react';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { ArrowLeft, TrendingUp } from 'lucide-react';
+import type { SimulationSummaryState } from './SimulationSandbox';
+import { AmountText } from './ui/AmountText';
+import { EmptyState } from './ui/EmptyState';
 
-interface SummaryState {
-  stock: string;
-  strategy: string;
-  metrics: {
-    finalValue: string;
-    cagr: string;
-    maxDrawdown: string;
-    sharpe: string;
-  };
-  analysis: string;
+function QuantileChart({ state }: { state: SimulationSummaryState }) {
+  const geometry = useMemo(() => {
+    const { p10, p50, p90 } = state;
+    const length = p50.length;
+    if (length < 2) return null;
+    const max = Math.max(...p90, ...p50, 1);
+    const pointsFor = (series: number[]) =>
+      series
+        .map((value, index) => {
+          const x = (index / (length - 1)) * 600;
+          const y = 200 - (value / max) * 185;
+          return `${x.toFixed(1)},${y.toFixed(1)}`;
+        })
+        .join(' ');
+    return {
+      p10: pointsFor(p10),
+      p50: pointsFor(p50),
+      p90: pointsFor(p90),
+      max,
+    };
+  }, [state]);
+
+  if (!geometry) return null;
+
+  return (
+    <svg viewBox="0 0 600 220" className="w-full h-56" preserveAspectRatio="none">
+      <polygon
+        points={`${geometry.p90} ${geometry.p10.split(' ').reverse().join(' ')}`}
+        fill="var(--primary)"
+        opacity="0.12"
+      />
+      <polyline
+        points={geometry.p90}
+        fill="none"
+        stroke="var(--success)"
+        strokeWidth="1.5"
+        strokeDasharray="4 4"
+      />
+      <polyline
+        points={geometry.p50}
+        fill="none"
+        stroke="var(--primary)"
+        strokeWidth="2.5"
+      />
+      <polyline
+        points={geometry.p10}
+        fill="none"
+        stroke="var(--error)"
+        strokeWidth="1.5"
+        strokeDasharray="4 4"
+      />
+    </svg>
+  );
 }
 
 const SimulationSummary: React.FC = () => {
   const location = useLocation();
   const navigate = useNavigate();
-  const state = location.state as SummaryState;
+  const state = location.state as SimulationSummaryState | null;
 
-  if (!state || !state.metrics) {
+  if (!state || !Array.isArray(state.p50)) {
     return (
-      <div className="min-h-[60vh] flex flex-col items-center justify-center p-8 text-center animate-fade-in">
-        <div className="w-20 h-20 bg-surface-2 rounded-3xl flex items-center justify-center mb-6 border border-surface-3 shadow-inner">
-          <Activity size={32} className="text-zinc-500" />
-        </div>
-        <h2 className="text-2xl font-black text-white mb-2">No Simulation Data Found</h2>
-        <p className="text-zinc-400 max-w-md mx-auto mb-8 leading-relaxed">
-          It looks like you arrived here without running a backtest first. Return to the Sandbox to run a simulation.
-        </p>
-        <button 
-          onClick={() => navigate('/invest')}
-          className="px-8 py-4 bg-primary text-white font-black uppercase tracking-widest rounded-xl hover:bg-primary-glow transition-all shadow-xl shadow-primary/20 flex items-center gap-3"
-        >
-          <ArrowLeft size={18} /> Return to Sandbox
-        </button>
-      </div>
+      <EmptyState
+        icon={<TrendingUp size={20} />}
+        title="No simulation to show"
+        description="Run a simulation in the Sandbox to see the summary here."
+        action={
+          <Link to="/invest" className="rounded-xl bg-primary px-4 py-2 text-sm font-bold text-black">
+            Open Sandbox
+          </Link>
+        }
+      />
     );
   }
 
-  const { stock, strategy, metrics, analysis } = state;
-
-  const getStrategyName = (id: string) => {
-    switch (id) {
-      case 'buy_hold': return 'Buy & Hold (Benchmark)';
-      case 'sma_crossover': return 'SMA 50/200 Crossover';
-      case 'rsi_mean_reversion': return 'RSI Mean Reversion';
-      case 'ema_trend_following': return 'EMA Trend Following';
-      default: return id.replace(/_/g, ' ').toUpperCase();
-    }
-  };
+  const currency = state.market === 'us' ? ('USD' as const) : ('INR' as const);
+  const finalP10 = state.p10[state.p10.length - 1] ?? 0;
+  const finalP50 = state.p50[state.p50.length - 1] ?? 0;
+  const finalP90 = state.p90[state.p90.length - 1] ?? 0;
+  const finalReal = state.real[state.real.length - 1] ?? 0;
 
   return (
-    <div className="space-y-8 animate-fade-in pb-20 max-w-5xl mx-auto px-4 sm:px-6">
-      <header className="flex flex-col md:flex-row md:items-center justify-between border-b border-surface-3 pb-6 gap-4 mt-4">
-        <div>
-          <button 
-            onClick={() => navigate('/invest')}
-            className="flex items-center gap-2 text-primary font-bold text-sm mb-4 hover:text-primary-glow transition-colors group"
-          >
-            <ArrowLeft size={16} className="group-hover:-translate-x-1 transition-transform" /> Back to Simulator
-          </button>
-          <h1 className="text-3xl font-black text-white tracking-tighter uppercase italic flex items-center gap-3">
-             <BarChart3 className="text-primary" size={28} /> Strategy Overview
-          </h1>
-          <p className="text-zinc-500 text-xs font-bold uppercase tracking-widest mt-1">
-             Detailed Analysis for {stock}
+    <div className="space-y-5">
+      <div className="flex items-center justify-between gap-3">
+        <button
+          type="button"
+          onClick={() => navigate(-1)}
+          className="flex items-center gap-1.5 text-sm font-medium text-text-secondary hover:text-text-main"
+        >
+          <ArrowLeft size={16} /> Edit simulation
+        </button>
+        {state.ticker && (
+          <span className="text-xs text-text-muted">{state.ticker}</span>
+        )}
+      </div>
+
+      <div className="rounded-3xl border border-surface-3 bg-surface-1 p-5">
+        <p className="text-xs font-medium uppercase tracking-wider text-text-muted">
+          Median projected wealth after {state.years} years
+        </p>
+        <p className="mt-2 text-3xl sm:text-4xl font-black tabular-nums">
+          <AmountText value={finalP50} currency={currency} />
+        </p>
+        <p className="mt-1 text-xs text-text-muted">
+          {state.paths} Monte Carlo paths · seed {state.seed} · invested{' '}
+          <AmountText value={state.invested} currency={currency} compact />
+        </p>
+      </div>
+
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        <div className="rounded-2xl border border-surface-3 bg-surface-1 p-4">
+          <p className="text-xs text-text-muted">CAGR</p>
+          <p className="mt-1 text-xl font-bold tabular-nums text-primary">
+            {state.metrics.cagrPct.toFixed(2)}%
           </p>
         </div>
-        
-        <div className="bg-surface-1 border border-surface-3 p-4 rounded-2xl flex items-center gap-6 shadow-inner">
-            <div>
-              <p className="text-[10px] font-black text-zinc-500 uppercase tracking-widest">Asset</p>
-              <p className="text-lg font-black text-white">{stock}</p>
-            </div>
-            <div className="w-[1px] h-8 bg-surface-3"></div>
-            <div>
-              <p className="text-[10px] font-black text-zinc-500 uppercase tracking-widest">Strategy Applied</p>
-              <p className="text-sm font-black text-primary">{getStrategyName(strategy)}</p>
-            </div>
+        <div className="rounded-2xl border border-surface-3 bg-surface-1 p-4">
+          <p className="text-xs text-text-muted">Annualized Sharpe</p>
+          <p className="mt-1 text-xl font-bold tabular-nums">
+            {state.metrics.annualizedSharpe.toFixed(2)}
+          </p>
         </div>
-      </header>
+        <div className="rounded-2xl border border-surface-3 bg-surface-1 p-4">
+          <p className="text-xs text-text-muted">Max drawdown</p>
+          <p className="mt-1 text-xl font-bold tabular-nums text-error">
+            -{state.metrics.maxDrawdownPct.toFixed(2)}%
+          </p>
+        </div>
+        <div className="rounded-2xl border border-surface-3 bg-surface-1 p-4">
+          <p className="text-xs text-text-muted">Total return</p>
+          <p className="mt-1 text-xl font-bold tabular-nums">
+            {state.metrics.totalReturnPct >= 0 ? '+' : ''}
+            {state.metrics.totalReturnPct.toFixed(1)}%
+          </p>
+        </div>
+      </div>
 
-      {/* METRICS GRID */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-        {[
-          { label: 'Final Capital', val: `₹${metrics.finalValue}`, col: 'text-white', icon: <PieChart size={16} className="text-primary" /> },
-          { label: 'CAGR (Growth)', val: `${metrics.cagr}%`, col: 'text-emerald-400', icon: <TrendingUp size={16} className="text-emerald-400" /> },
-          { label: 'Max Drawdown', val: `-${metrics.maxDrawdown}%`, col: 'text-error', icon: <ShieldAlert size={16} className="text-error" /> },
-          { label: 'Sharpe Ratio', val: metrics.sharpe, col: 'text-amber-400', icon: <Activity size={16} className="text-amber-400" /> },
-        ].map((m, i) => (
-          <div key={i} className="glass-panel p-6 rounded-3xl border-surface-3 flex flex-col justify-between group hover:border-surface-4 transition-colors">
-            <div className="flex justify-between items-start mb-4">
-              <p className="text-[10px] font-black text-zinc-400 uppercase tracking-widest">{m.label}</p>
-              <div className="w-8 h-8 rounded-lg bg-surface-2 flex items-center justify-center border border-surface-3 group-hover:bg-surface-3 transition-colors">
-                {m.icon}
-              </div>
-            </div>
-            <p className={`text-2xl font-black tracking-tighter ${m.col}`}>{m.val}</p>
+      <div className="rounded-3xl border border-surface-3 bg-surface-1 p-5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-sm font-bold">Wealth projection bands</h2>
+          <div className="flex flex-wrap gap-3 text-[11px] text-text-muted">
+            <span className="flex items-center gap-1.5">
+              <span className="h-2 w-2 rounded-full bg-success" /> P90 (
+              <AmountText value={finalP90} currency={currency} compact />)
+            </span>
+            <span className="flex items-center gap-1.5">
+              <span className="h-2 w-2 rounded-full bg-primary" /> Median (
+              <AmountText value={finalP50} currency={currency} compact />)
+            </span>
+            <span className="flex items-center gap-1.5">
+              <span className="h-2 w-2 rounded-full bg-error" /> P10 (
+              <AmountText value={finalP10} currency={currency} compact />)
+            </span>
           </div>
-        ))}
-      </div>
-
-      {/* AI ANALYSIS */}
-      <div className="glass-panel p-8 md:p-10 rounded-[2.5rem] border border-primary/20 bg-gradient-to-br from-surface-1 to-zinc-950/50 relative overflow-hidden shadow-2xl">
-        <div className="absolute top-0 right-0 w-96 h-96 bg-primary/5 rounded-full blur-[100px] pointer-events-none -mr-20 -mt-20" />
-        
-        <h3 className="text-sm font-black text-white uppercase tracking-[0.2em] flex items-center gap-3 mb-8 relative z-10">
-          <Zap size={20} className="text-primary fill-primary/20" /> 
-          AI Wealth Insight
-        </h3>
-        
-        <div className="prose prose-invert prose-emerald max-w-none relative z-10 text-zinc-300 font-medium leading-loose prose-h3:text-white prose-h3:tracking-tight prose-h3:text-xl prose-strong:text-emerald-400 prose-li:marker:text-primary">
-          <MarkdownRenderer content={analysis} />
         </div>
-        
-        <div className="mt-10 pt-6 border-t border-surface-3 flex items-start gap-4 text-xs text-zinc-500 font-medium">
-            <Info size={16} className="shrink-0 mt-0.5" />
-            <p>
-                This analysis is generated by AI based on historical market data and backtest performance. Past performance is not indicative of future results. For informational and educational purposes only.
-            </p>
+        <div className="mt-4">
+          <QuantileChart state={state} />
+        </div>
+        <div className="mt-3 flex flex-wrap gap-4 text-xs text-text-secondary">
+          <span>
+            Real purchasing power (after {state.inflationPct}% inflation):{' '}
+            <span className="font-semibold text-text-main">
+              <AmountText value={finalReal} currency={currency} compact />
+            </span>
+          </span>
+          <span>
+            Monthly SIP assumed:{' '}
+            <AmountText value={state.monthlySip} currency={currency} compact />
+          </span>
         </div>
       </div>
 
+      <div className="flex flex-wrap gap-2">
+        <Link
+          to="/invest"
+          className="rounded-xl bg-primary px-4 py-2.5 text-sm font-bold text-black"
+        >
+          Run another simulation
+        </Link>
+        <Link
+          to="/portfolio"
+          className="rounded-xl border border-surface-3 bg-surface-1 px-4 py-2.5 text-sm font-semibold text-text-main"
+        >
+          View portfolio
+        </Link>
+      </div>
     </div>
   );
 };

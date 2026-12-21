@@ -1,742 +1,508 @@
-import React, { useState, useEffect, useRef } from 'react';
-import { BookOpen, GraduationCap, Brain, ChevronRight, PlayCircle, Award, HelpCircle, TrendingUp, FileText, CheckCircle, XCircle, RefreshCw, Plus, Loader2, X, Globe, BarChart2, DollarSign, Zap, Network } from 'lucide-react';
-import { getFinancialAdvice, generateFullCourse, generateDailyQuiz } from '../services/geminiService';
-import { MarkdownRenderer } from '../services/markdownRenderer';
-import { supabase } from '../services/supabaseClient';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { Award, BookOpen, CheckCircle2, GraduationCap, Sparkles } from 'lucide-react';
+import { api } from '../services/api';
+import { useDialog } from '../context/DialogContext';
 import { useAuth } from '../context/AuthContext';
-import { FinancialTree } from './FinancialTree';
+import { todayIST } from '../lib/format';
+import MarkdownRenderer from '../services/markdownRenderer';
+import { Sheet } from './ui/Sheet';
+import { SkeletonCard } from './ui/Skeleton';
 
-const DEFAULT_COURSES = [
-    {
-        title: 'Financial Basics',
-        description: 'Learn the fundamentals of money, inflation, and compounding.',
-        icon: 'BookOpen',
-        color: 'text-amber-400',
-        bg: 'bg-amber-500/10',
-        lessons: [
-            { title: 'Understanding Inflation', duration: '5 min', content: '# Understanding Inflation\n\nInflation is the rate at which the general level of prices for goods and services is rising. As inflation rises, every rupee you own buys a smaller percentage of a good or service.\n\n### Why it matters\nIf your savings account gives you 4% interest, but inflation is 6%, your money is actually **losing** 2% of its purchasing power every year.\n\n### How to beat it\nYou must invest your money in assets that generate returns higher than the inflation rate, such as Equity (Stocks/Mutual Funds) or Real Estate.' },
-            { title: 'Power of Compounding', duration: '8 min', content: '# The Power of Compounding\n\nCompounding is the process where the value of an investment increases because the earnings on an investment, both capital gains and interest, earn interest as time passes.\n\n### The Magic Formula\n`A = P(1 + r/n)^(nt)`\n\nAlbert Einstein reportedly called compound interest the "eighth wonder of the world". He who understands it, earns it; he who doesn\'t, pays it.\n\n### Example\nIf you invest ₹5,000 every month (SIP) at 12% annual return for 20 years, your total investment of ₹12 Lakhs will grow to approximately **₹50 Lakhs**!' },
-            { title: 'Assets vs Liabilities', duration: '6 min', content: '# Assets vs Liabilities\n\nThe fundamental rule of getting rich is understanding the difference between an asset and a liability.\n\n### Simple Definition\n*   **Asset:** Puts money IN your pocket (e.g., Dividend-paying stocks, Rental property, Bonds).\n*   **Liability:** Takes money OUT of your pocket (e.g., Car loan, Credit card debt, Expensive gadgets).\n\n### The Golden Rule\nRich people acquire assets. The poor and middle class acquire liabilities that they *think* are assets.' }
-        ]
-    },
-    {
-        title: 'Mastering SIP',
-        description: 'The ultimate guide to Systematic Investment Plans and wealth creation.',
-        icon: 'BarChart2',
-        color: 'text-blue-400',
-        bg: 'bg-blue-500/10',
-        lessons: [
-            { title: 'What is a SIP?', duration: '5 min', content: '# What is a SIP?\n\nA Systematic Investment Plan (SIP) is a method of investing a fixed sum of money in a mutual fund scheme at regular intervals—monthly, quarterly, or semi-annually.\n\n### Benefits\n1.  **Disciplined Investing:** Automated savings.\n2.  **No Market Timing:** You don\'t need to guess when the market is low.\n3.  **Rupee Cost Averaging:** You buy more units when prices are low and fewer when they are high.' },
-            { title: 'Lumpsum vs SIP', duration: '7 min', content: '# Lumpsum vs SIP\n\n### Lumpsum\nInvesting a large amount at once. Best when the market has crashed or is significantly undervalued.\n\n### SIP\nInvesting small amounts regularly. Best for long-term wealth creation and managing volatility.\n\n### The Winner?\nFor most salaried individuals, **SIP** is the superior strategy as it matches their income stream and reduces the emotional stress of market crashes.' },
-            { title: 'Magic of Step-up SIP', duration: '10 min', content: '# The Magic of Step-up SIP\n\nA Step-up SIP is increasing your monthly investment by a fixed percentage or amount every year (e.g., increasing by 10% annually as your salary grows).\n\n### Impact\nIf you start a SIP of ₹10,000 for 20 years at 12%, you get **₹99 Lakhs**.\nIf you **Step-up** by just 10% every year, you get **₹1.5 Crores**!\n\nThat\'s the power of incremental growth.' }
-        ]
-    },
-    {
-        title: 'Mutual Fund Secrets',
-        description: 'Everything you need to know about fund types, ratios, and picks.',
-        icon: 'PieChart',
-        color: 'text-purple-400',
-        bg: 'bg-purple-500/10',
-        lessons: [
-            { title: 'Direct vs Regular Plans', duration: '8 min', content: '# Direct vs Regular Mutual Funds\n\n### Regular Plans\nYou invest through a broker/distributor. They get a commission from your investment every year.\n\n### Direct Plans\nYou invest directly with the AMC. No commission is paid to anyone.\n\n### The Cost\nDirect plans usually have a **1% lower** expense ratio. Over 20 years, this "small" 1% can save you **Lakhs of Rupees** in lost returns.' },
-            { title: 'Expense Ratio & Exit Load', duration: '6 min', content: '# Fund Costs Explained\n\n### Expense Ratio\nThe annual fee the mutual fund charges to manage your money. Always look for funds with lower expense ratios (ideally < 1%).\n\n### Exit Load\nA fee charged if you sell your units before a certain period (usually 1 year). This is to discourage short-term trading.' },
-            { title: 'Active vs Passive Funds', duration: '10 min', content: '# Active vs Passive Investing\n\n### Active Funds\nFund managers try to "beat the market" by picking specific stocks. High fees.\n\n### Passive (Index) Funds\nThe fund simply copies an index like Nifty 50. Low fees.\n\n### Which to choose?\nIn developed markets, passive wins. In India, many active funds still beat the index, but Index funds are becoming increasingly popular for their low cost and simplicity.' }
-        ]
-    },
-    {
-        title: 'Risk & Portfolio',
-        description: 'Learn to balance your portfolio and manage market volatility.',
-        icon: 'Shield',
-        color: 'text-red-400',
-        bg: 'bg-red-500/10',
-        lessons: [
-            { title: 'Asset Allocation', duration: '10 min', content: '# Asset Allocation\n\nAsset allocation is the most important decision you will make. It is the process of dividing your investments among different asset categories, such as stocks, bonds, and cash.\n\n### The 100-Age Rule\nA common rule of thumb is: `Equity % = 100 - your age`.\nIf you are 25, you should have 75% in equity. If you are 60, only 40%.\n\n### Why it works\nDifferent assets perform differently in various market conditions. When stocks are down, gold or bonds might be up, protecting your overall wealth.' },
-            { title: 'Emergency Fund', duration: '5 min', content: '# The Emergency Fund\n\nBefore you invest a single rupee in the stock market, you MUST have an emergency fund.\n\n### How much?\nAt least **6 months** of your essential living expenses (Rent, Food, EMI, Insurance).\n\n### Where to keep it?\nIn a highly liquid place like a Savings Ash account or a Liquid Mutual Fund. It is not meant to earn high returns; it is meant to provide **Peace of Mind**.' },
-            { title: 'Rebalancing', duration: '8 min', content: '# Portfolio Rebalancing\n\nOver time, some investments grow faster than others, changing your original asset allocation.\n\n### Example\nYou started with 50% Equity and 50% Debt. After a bull market, your Equity is now 70%.\n\n### The Action\nYou sell some equity and buy debt to bring it back to 50/50. This forces you to **Sell High and Buy Low** automatically!' }
-        ]
-    },
-    {
-        title: 'Market Psychology',
-        description: 'Understand the emotional roller coaster of investing.',
-        icon: 'Zap',
-        color: 'text-purple-400',
-        bg: 'bg-purple-500/10',
-        lessons: [
-            { title: 'Greed vs Fear', duration: '7 min', content: '# Greed vs Fear\n\nThe stock market is driven by two primary emotions.\n\n### Greed\nWhen prices are rising, everyone wants to buy. This pushes prices even higher, creating a bubble. People often buy at the top because of **FOMO** (Fear of Missing Out).\n\n### Fear\nWhen prices fall, panic sets in. People sell their good investments at low prices just to make the pain stop.\n\n### The Pro Tip\n"Be fearful when others are greedy, and greedy when others are fearful." — Warren Buffett' },
-            { title: 'Loss Aversion', duration: '6 min', content: '# Loss Aversion\n\nPsychologically, the pain of losing ₹1,000 is **twice as powerful** as the joy of gaining ₹1,000.\n\n### Why it hurts\nThis bias often makes investors hold onto "losers" (falling stocks) for too long, hoping they will break even, while selling "winners" too early to lock in small gains.' }
-        ]
-    },
-    {
-        title: 'Investing 101',
-        description: 'A beginner guide to stocks, mutual funds, and risk.',
-        icon: 'TrendingUp',
-        color: 'text-green-400',
-        bg: 'bg-green-500/10',
-        lessons: [
-            { title: 'Stocks vs Mutual Funds', duration: '10 min', content: '# Stocks vs Mutual Funds\n\n### Direct Stocks\nBuying shares of a single company (e.g., Reliance, TCS). \n*   **Pros:** High return potential, full control.\n*   **Cons:** High risk, requires deep research and time.\n\n### Mutual Funds\nA pool of money from many investors managed by a professional fund manager.\n*   **Pros:** Built-in diversification, professionally managed, easy to start via SIP.\n*   **Cons:** Management fees (Expense Ratio), less control over specific stock picks.' },
-            { title: 'Risk Management', duration: '7 min', content: '# Risk Management\n\nIn investing, risk and reward are directly correlated. Higher potential returns usually come with higher risk.\n\n### Types of Risk\n1.  **Market Risk:** The entire market goes down.\n2.  **Inflation Risk:** Your returns don\'t beat inflation.\n3.  **Liquidity Risk:** You can\'t sell your asset when you need cash.\n\n### How to manage it\n*   Never invest money you need in the short term (next 1-3 years) into the stock market.\n*   Maintain an Emergency Fund (6 months of living expenses) in a liquid asset like an FD or liquid mutual fund.' },
-            { title: 'Diversification Strategy', duration: '12 min', content: '# Diversification\n\n"Don\'t put all your eggs in one basket."\n\nDiversification is a risk management strategy that mixes a wide variety of investments within a portfolio. A diversified portfolio contains a mix of distinct asset types and investment vehicles in an attempt at limiting exposure to any single asset or risk.\n\n### Asset Allocation in India\nA standard balanced portfolio might look like:\n*   **Equity (High Risk/High Reward):** 60%\n*   **Debt/FD/Bonds (Low Risk/Stable):** 30%\n*   **Gold (Hedge against inflation):** 10%' }
-        ]
-    }
+interface QuizQuestion {
+  question: string;
+  options: string[];
+  correctIndex: number;
+  explanation: string;
+}
+
+interface CuratedTrack {
+  title: string;
+  description: string;
+  category: string;
+  lessons: string[];
+  content: string;
+  quiz: QuizQuestion[];
+}
+
+const TRACKS: CuratedTrack[] = [
+  {
+    title: 'SIP Fundamentals for India',
+    description: 'How systematic investing works, rupee-cost averaging, direct vs regular plans.',
+    category: 'Investing',
+    lessons: [
+      'What a SIP is and why monthly automation beats timing the market',
+      'Direct vs Regular plans: how a 1% TER difference compounds over 20 years',
+      'Choosing equity vs debt funds for short and long goals',
+    ],
+    content:
+      '## SIP Fundamentals\n\nA **SIP (Systematic Investment Plan)** invests a fixed amount at a fixed frequency into a mutual fund.\n\n- It averages your purchase price across market ups and downs.\n- Start with a goal-linked amount you can sustain for 5+ years.\n- Prefer **Direct plans** — same fund, lower expense ratio.\n- Step up your SIP by 10% every year as income grows.',
+    quiz: [
+      {
+        question: 'What does rupee-cost averaging in a SIP mean?',
+        options: [
+          'You buy more units when prices are low and fewer when high',
+          'Your returns are guaranteed',
+          'You must invest a lump sum every year',
+          'SIPs only work in falling markets',
+        ],
+        correctIndex: 0,
+        explanation: 'Fixed monthly amounts buy more units at lower NAVs, averaging purchase cost.',
+      },
+      {
+        question: 'Direct plans are usually cheaper than regular plans because…',
+        options: [
+          'They invest in different stocks',
+          'They skip distributor commissions, lowering the TER',
+          'They are government guaranteed',
+          'They have no market risk',
+        ],
+        correctIndex: 1,
+        explanation: 'Direct plans remove distributor commissions, which compounds into higher terminal wealth.',
+      },
+      {
+        question: 'A 20-year goal is generally best suited for:',
+        options: ['Liquid funds', 'Equity mutual funds', 'Savings account', 'Overnight funds'],
+        correctIndex: 1,
+        explanation: 'Long horizons can ride equity volatility for higher expected compounding.',
+      },
+    ],
+  },
+  {
+    title: 'Term vs Endowment Insurance',
+    description: 'Why mixing insurance and investing usually leaves you under-insured and under-invested.',
+    category: 'Protection',
+    lessons: [
+      'How term insurance gives pure protection at low cost',
+      'Why endowment and ULIP returns often lag inflation',
+      'How much cover a salaried Indian should hold',
+    ],
+    content:
+      '## Term vs Endowment\n\n**Term insurance** pays a large sum on death and costs a fraction of bundled products.\n\n- Rule of thumb: cover of 10–15× annual income.\n- **Endowment/ULIP** plans bundle insurance with low-yield savings.\n- Keep insurance and investing separate: term for protection, SIPs for wealth.\n- Disclose health and smoking history honestly to avoid claim rejection.',
+    quiz: [
+      {
+        question: 'A common rule of thumb for term cover is:',
+        options: ['1× annual income', '10–15× annual income', '100× monthly rent', 'No cover needed if single'],
+        correctIndex: 1,
+        explanation: 'A 10–15× cover helps protect dependants for years of lost income.',
+      },
+      {
+        question: 'Why are endowment plans often inefficient?',
+        options: [
+          'They are illegal in India',
+          'Low returns plus high premiums reduce both cover and wealth',
+          'They only invest in gold',
+          'Term plans have higher commissions',
+        ],
+        correctIndex: 1,
+        explanation: 'Bundled plans typically deliver low net yields and modest cover for the premium.',
+      },
+      {
+        question: 'What must you disclose when buying term insurance?',
+        options: ['Only your PAN', 'Health and smoking history accurately', 'Your UPI PIN', 'Nothing'],
+        correctIndex: 1,
+        explanation: 'Non-disclosure can lead to claim rejection at the worst possible time.',
+      },
+    ],
+  },
+  {
+    title: 'CIBIL 750+: Credit Score Mastery',
+    description: 'Build and maintain a strong credit score for cheaper loans and cards.',
+    category: 'Credit',
+    lessons: [
+      'What goes into your CIBIL score: payments, utilization, age, mix',
+      'Keeping credit card utilization under 30%',
+      'Disputing errors and avoiding a loan-rejection loop',
+    ],
+    content:
+      '## CIBIL 750+\n\nA high credit score lowers your interest rate on home, car and personal loans.\n\n- **Pay on time** — even one 30+ day delay hurts.\n- Keep **credit utilization below 30%** per card and overall.\n- Avoid applying for many loans/cards in a short window.\n- Check your report yearly and dispute wrong entries.',
+    quiz: [
+      {
+        question: 'What is the biggest factor in a CIBIL score?',
+        options: ['Number of bank accounts', 'Repayment history', 'Salary level', 'Stock portfolio'],
+        correctIndex: 1,
+        explanation: 'On-time repayment history carries the highest weight in most credit score models.',
+      },
+      {
+        question: 'Healthy credit card utilization is usually:',
+        options: ['Below 30% of limit', 'Exactly 90%', 'Always maxed out', 'Irrelevant'],
+        correctIndex: 0,
+        explanation: 'Low utilization signals responsible credit use and supports a stronger score.',
+      },
+      {
+        question: 'Which action can damage your score?',
+        options: [
+          'Paying dues before the due date',
+          'Applying to several lenders at once repeatedly',
+          'Checking your own report',
+          'Keeping an old account open',
+        ],
+        correctIndex: 1,
+        explanation: 'Multiple hard enquiries in a short period can signal credit hunger.',
+      },
+    ],
+  },
+  {
+    title: 'Tax FY 2026-27 for Young Earners',
+    description: 'New regime slabs, 87A rebate with capital gains, advance tax and ITR basics.',
+    category: 'Tax',
+    lessons: [
+      'FY 2026-27 new regime slabs and ₹75k standard deduction',
+      'Why equity STCG/LTCG are excluded from the 87A rebate',
+      'Old vs new regime breakeven and choosing deductions',
+    ],
+    content:
+      '## Tax FY 2026-27\n\nThe New Regime has slabs of 0–4L (0%), 4–8L (5%), 8–12L (10%), 12–16L (15%), 16–20L (20%), 20–24L (25%), above 24L (30%).\n\n- Salaried standard deduction: **₹75,000**.\n- **Section 87A rebate up to ₹60,000** wipes out normal tax up to ₹12L taxable income, with marginal relief above it.\n- **Equity STCG (20%) / LTCG (12.5% above ₹1.25L)** are special-rate and not covered by 87A.\n- Surcharge on equity capital gains is capped at **15%**.\n- Advance tax installments: 15 Jun (15%), 15 Sep (45%), 15 Dec (75%), 15 Mar (100%).',
+    quiz: [
+      {
+        question: 'Standard deduction for salaried under the New Regime in FY 2026-27 is:',
+        options: ['₹50,000', '₹75,000', '₹12,50,000', '₹0'],
+        correctIndex: 1,
+        explanation: 'Budget 2025 raised the salaried standard deduction under the New Regime to ₹75,000.',
+      },
+      {
+        question: 'Does the 87A rebate wipe out equity STCG tax?',
+        options: ['Yes, always', 'No — special-rate capital gains are excluded', 'Only for NSE stocks', 'Only above ₹50L'],
+        correctIndex: 1,
+        explanation: '87A applies only to normal slab income; equity STCG/LTCG still get taxed at special rates.',
+      },
+      {
+        question: 'Equity LTCG above the exemption limit in FY 2026-27 is taxed at:',
+        options: ['10%', '12.5%', '20%', '30%'],
+        correctIndex: 1,
+        explanation: 'Post-July 2024 transfer rules tax listed equity LTCG at 12.5% above ₹1.25L.',
+      },
+    ],
+  },
+  {
+    title: 'F&O Risk Reality',
+    description: 'Why most retail derivatives traders lose money — and the guardrails that matter.',
+    category: 'Risk',
+    lessons: [
+      'SEBI study findings: majority of retail F&O traders incur losses',
+      'Brokerage, STT and GST drag on high-frequency trading',
+      'Position sizing and the 1% risk rule',
+    ],
+    content:
+      '## F&O Risk Reality\n\nDerivatives are leveraged products: profits and losses amplify.\n\n- SEBI studies repeatedly find a large majority of individual F&O traders lose money over time.\n- Costs — brokerage, STT, exchange charges, GST and stamp duty — add up quickly.\n- Size positions so one loss stays small (e.g., 1% of capital).\n- Use the **Options Lab** and **Paper Trading Journal** to test ideas before real money.',
+    quiz: [
+      {
+        question: 'What does leverage do in F&O?',
+        options: ['Removes risk', 'Amplifies both gains and losses', 'Guarantees profit', 'Lowers STT to zero'],
+        correctIndex: 1,
+        explanation: 'Leverage magnifies exposure relative to margin, amplifying both outcomes.',
+      },
+      {
+        question: 'A common position-sizing guardrail is:',
+        options: ['Risk 50% per trade', 'Risk roughly 1% of capital per trade', 'All-in on index options', 'Ignore stop losses'],
+        correctIndex: 1,
+        explanation: 'Limiting single-trade risk to about 1% helps survive inevitable losing streaks.',
+      },
+      {
+        question: 'Which is true about F&O transaction costs?',
+        options: ['They are zero', 'STT and brokerage can materially erode frequent trades', 'GST does not apply', 'Only buyers pay charges'],
+        correctIndex: 1,
+        explanation: 'High-frequency F&O traders feel brokerage/STT/GST drag very quickly.',
+      },
+    ],
+  },
 ];
 
-// ── Lesson Reader Subcomponent ──────────────────────────────────────────────────
-const LessonReader: React.FC<{ lesson: any; onClose: () => void }> = ({ lesson, onClose }) => {
-    const scrollRef = useRef<HTMLDivElement>(null);
-    const [progress, setProgress] = useState(0);
-
-    const handleScroll = () => {
-        const el = scrollRef.current;
-        if (!el) return;
-        const { scrollTop, scrollHeight, clientHeight } = el;
-        const total = scrollHeight - clientHeight;
-        setProgress(total > 0 ? Math.min(100, Math.round((scrollTop / total) * 100)) : 100);
-    };
-
-    // Estimate reading time
-    const wordCount = lesson.content ? lesson.content.split(/\s+/).length : 0;
-    const readingMins = Math.max(1, Math.ceil(wordCount / 200));
-
-    return (
-        <div className="fixed inset-0 z-[10000] bg-[#09090b] flex flex-col animate-fade-in overflow-hidden">
-            {/* Reading progress bar */}
-            <div className="absolute top-0 left-0 h-[3px] bg-primary/20 w-full z-10">
-                <div
-                    className="h-full bg-gradient-to-r from-primary to-secondary transition-all duration-150 ease-out shadow-[0_0_8px_rgba(var(--primary),0.6)]"
-                    style={{ width: `${progress}%` }}
-                />
-            </div>
-
-            {/* Top Nav */}
-            <div className="flex items-center justify-between px-6 py-4 border-b border-zinc-800 bg-[#09090b]/95 backdrop-blur-xl shrink-0 mt-[3px]">
-                <button
-                    onClick={onClose}
-                    className="flex items-center gap-2 text-zinc-400 hover:text-white transition-colors group"
-                >
-                    <div className="p-2 rounded-xl bg-zinc-800/80 group-hover:bg-zinc-700 transition-colors">
-                        <X size={18} />
-                    </div>
-                    <span className="text-sm font-semibold hidden sm:inline">Back to Course</span>
-                </button>
-                <div className="text-center">
-                    <h1 className="text-sm font-black text-white truncate max-w-[200px] sm:max-w-md">{lesson.title}</h1>
-                    <div className="flex items-center justify-center gap-2 mt-0.5">
-                        <p className="text-[11px] text-primary font-bold uppercase tracking-widest">{readingMins} min read</p>
-                        <span className="text-zinc-700">·</span>
-                        <p className="text-[11px] text-zinc-500">{progress}% read</p>
-                    </div>
-                </div>
-                <button
-                    onClick={onClose}
-                    className="flex items-center gap-2 px-5 py-2 bg-primary hover:bg-primary/80 text-white text-sm font-bold rounded-xl transition-all shadow-lg shadow-primary/20"
-                >
-                    <CheckCircle size={14} /> Done
-                </button>
-            </div>
-
-            {/* Scrollable Content */}
-            <div ref={scrollRef} onScroll={handleScroll} className="flex-1 overflow-y-auto custom-scrollbar">
-                <div className="max-w-3xl mx-auto px-6 py-12">
-                    {/* Hero section */}
-                    <div className="mb-10 pb-8 border-b border-zinc-800">
-                        <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-primary/10 border border-primary/20 text-primary text-xs font-bold mb-4">
-                            <BookOpen size={12} /> Lesson
-                        </div>
-                        <h1 className="text-3xl md:text-4xl font-black text-white tracking-tight leading-tight mb-3">
-                            {lesson.title}
-                        </h1>
-                        <div className="flex items-center gap-4 text-sm text-zinc-500">
-                            <span>{readingMins} min read</span>
-                            <span>·</span>
-                            <span>{wordCount} words</span>
-                        </div>
-                    </div>
-
-                    {/* Article Body */}
-                    <article className="max-w-none space-y-1">
-                        <MarkdownRenderer content={lesson.content} className="text-[17px] leading-[1.75]" />
-                    </article>
-
-                    {/* End card */}
-                    <div className="mt-16 p-6 rounded-2xl bg-primary/5 border border-primary/20 text-center">
-                        <CheckCircle className="mx-auto text-primary mb-3" size={28} />
-                        <p className="text-white font-bold mb-1">You've finished this lesson!</p>
-                        <p className="text-zinc-400 text-sm mb-4">Head back to the course to track your progress.</p>
-                        <button onClick={onClose} className="px-8 py-3 bg-primary text-white font-black text-sm rounded-xl hover:bg-primary/80 transition-all shadow-lg shadow-primary/20">
-                            Back to Course →
-                        </button>
-                    </div>
-                </div>
-            </div>
-        </div>
-    );
-};
+const QUIZ_KEEP_KEY = 'rupeewise_quiz_keep';
 
 const Academy: React.FC = () => {
-    const { user } = useAuth();
-    const [activeTab, setActiveTab] = useState<'courses' | 'tree'>('courses');
-    const [courseTab, setCourseTab] = useState<'inprogress' | 'completed'>('inprogress');
-    
-    const [aiQuery, setAiQuery] = useState('');
-    const [aiResponse, setAiResponse] = useState('');
-    const [loading, setLoading] = useState(false);
+  const { toast } = useDialog();
+  const { user } = useAuth();
+  const [loading, setLoading] = useState(true);
+  const [progressByTitle, setProgressByTitle] = useState<Record<string, any>>({});
+  const [selectedTrack, setSelectedTrack] = useState<CuratedTrack | null>(null);
+  const [savingTitle, setSavingTitle] = useState<string | null>(null);
 
-    // Course Generator State
-    const [courseTopic, setCourseTopic] = useState('');
-    const [generatingCourse, setGeneratingCourse] = useState(false);
+  const [quizOpen, setQuizOpen] = useState(false);
+  const [quizAnswers, setQuizAnswers] = useState<Record<number, number>>({});
+  const [quizSubmitted, setQuizSubmitted] = useState(false);
 
-    // Reader State
-    const [selectedLesson, setSelectedLesson] = useState<any>(null);
-    const [selectedCourse, setSelectedCourse] = useState<any>(null);
-    const [markingComplete, setMarkingComplete] = useState(false);
+  const load = useCallback(async () => {
+    setLoading(true);
+    try {
+      const res = await api.courses.list();
+      const map: Record<string, any> = {};
+      for (const course of res.courses ?? []) {
+        map[course.title] = course;
+      }
+      setProgressByTitle(map);
+    } catch {
+      // offline — start from local progress
+    } finally {
+      setLoading(false);
+    }
+  }, []);
 
-    // Quiz State
-    const [quizStarted, setQuizStarted] = useState(false);
-    const [quizLoading, setQuizLoading] = useState(false);
-    const [currentQuestion, setCurrentQuestion] = useState(0);
-    const [score, setScore] = useState(0);
-    const [showResults, setShowResults] = useState(false);
-    const [selectedAnswer, setSelectedAnswer] = useState<number | null>(null);
-    const [quizQuestions, setQuizQuestions] = useState<any[]>([]);
+  useEffect(() => {
+    void load();
+  }, [load]);
 
-    const [modules, setModules] = useState<any[]>(DEFAULT_COURSES);
+  const dailyQuiz = useMemo<QuizQuestion[]>(() => {
+    const pool = TRACKS.flatMap((track) => track.quiz);
+    const dayKey = todayIST();
+    const dayNumber = Math.floor(new Date(`${dayKey}T00:00:00Z`).getTime() / 86_400_000);
+    const picks: QuizQuestion[] = [];
+    for (let i = 0; i < 3; i += 1) {
+      picks.push(pool[(dayNumber * 7 + i * 5) % pool.length]);
+    }
+    return picks;
+  }, []);
 
-    // Fetch and Seed Courses
-    useEffect(() => {
-        const fetchCourses = async () => {
-            if (!user) return;
-            try {
-                const { data, error } = await supabase.from('courses').select('*').eq('user_id', user.id).order('created_at', { ascending: false });
-                if (error) throw error;
+  const quizScore = dailyQuiz.filter((q, index) => quizAnswers[index] === q.correctIndex).length;
+  const quizKey = `rupeewise_draft_quiz_${user?.id ?? 'guest'}_${todayIST()}`;
 
-                if (data && data.length > 0) {
-                    // Prepend user specifically generated courses that aren't in the default set
-                    const userGenerated = data.filter(d => !DEFAULT_COURSES.find(dc => dc.title === d.title));
-                    setModules([...userGenerated, ...DEFAULT_COURSES]);
-                } else {
-                    // Seed initial data with user context
-                    const defaultCoursesWithUser = DEFAULT_COURSES.map(c => ({ user_id: user.id, ...c }));
-                    const { data: insertedData, error: insertError } = await supabase.from('courses').insert(defaultCoursesWithUser).select();
-                    if (!insertError && insertedData) {
-                        setModules(insertedData);
-                    }
-                }
-            } catch (err) {
-                console.error("Error fetching/seeding courses:", err);
-            }
-        };
+  const submitQuiz = () => {
+    setQuizSubmitted(true);
+    try {
+      const score = dailyQuiz.filter((q, index) => quizAnswers[index] === q.correctIndex).length;
+      const prev = Number(localStorage.getItem(QUIZ_KEEP_KEY) || 0);
+      localStorage.setItem(
+        quizKey,
+        JSON.stringify({ score, total: dailyQuiz.length, date: todayIST() })
+      );
+      localStorage.setItem(QUIZ_KEEP_KEY, String(prev + score));
+      toast(`Quiz score: ${score}/${dailyQuiz.length}`, score >= 2 ? 'success' : 'info');
+    } catch {
+      // ignore storage errors
+    }
+  };
 
-        fetchCourses();
-    }, [user]);
+  const saveTrackProgress = async (track: CuratedTrack, progress: number, completed: boolean) => {
+    setSavingTitle(track.title);
+    try {
+      const res = await api.courses.upsert({
+        title: track.title,
+        description: track.description,
+        category: track.category,
+        progress,
+        completed: completed || progress >= 100,
+        content: { lessons: track.lessons, content: track.content },
+      });
+      setProgressByTitle((prev) => ({ ...prev, [track.title]: res.course }));
+      toast(
+        completed ? `Completed "${track.title}" 🎉` : `Progress saved for "${track.title}".`,
+        'success'
+      );
+    } catch (err) {
+      toast(err instanceof Error ? err.message : 'Could not save progress.', 'error');
+    } finally {
+      setSavingTitle(null);
+    }
+  };
 
-    // Helper to render dynamic icons
-    const renderIcon = (iconName: string, className: string) => {
-        const icons: any = { BookOpen, TrendingUp, FileText, Globe, BarChart2, DollarSign, Zap };
-        const IconComponent = icons[iconName] || BookOpen;
-        return <IconComponent className={className} size={24} />;
-    };
-
-    const handleAskAI = async (e: React.FormEvent) => {
-        e.preventDefault();
-        if (!aiQuery) return;
-        setLoading(true);
-        try {
-            const prompt = `
-                Act as a friendly and patient financial tutor. 
-                Explain the following concept to a beginner investor in India: "${aiQuery}". 
-                Use analogies, keep it simple (ELI5), and mention any specific Indian context if applicable (like RBI, SEBI, tax rules).
-            `;
-            const history = [{ role: 'user', parts: [{ text: prompt }] }];
-            const response = await getFinancialAdvice(history);
-            setAiResponse(response);
-        } catch (error) {
-            console.error("AI Error:", error);
-            setAiResponse("I'm having trouble connecting to my knowledge base. Please try again.");
-        } finally {
-            setLoading(false);
-        }
-    };
-
-    const handleGenerateCourse = async (eOrTopic?: string | React.FormEvent) => {
-        let targetTopic = courseTopic;
-        
-        if (typeof eOrTopic === 'string') {
-            targetTopic = eOrTopic;
-        } else if (eOrTopic && (eOrTopic as React.FormEvent).preventDefault) {
-            (eOrTopic as React.FormEvent).preventDefault();
-        }
-
-        if (!targetTopic || !user) return;
-
-        setGeneratingCourse(true);
-        setActiveTab('courses'); // switch to courses view to see it generated
-        
-        try {
-            const courseData = await generateFullCourse(targetTopic);
-            if (courseData) {
-                const { data, error } = await supabase.from('courses').insert({
-                    user_id: user.id,
-                    ...courseData
-                }).select();
-
-                if (!error && data) {
-                    setModules(prev => [data[0], ...prev]);
-                    setCourseTopic('');
-                } else {
-                    throw error;
-                }
-            } else {
-                alert("Failed to generate course. Please try a different topic.");
-            }
-        } catch (error) {
-            console.error("Course Gen Error:", error);
-            alert("Error creating course.");
-        } finally {
-            setGeneratingCourse(false);
-        }
-    };
-
-    const handleNodeClick = (topic: string) => {
-        const existing = modules.find(m => m.title === topic);
-        if (existing) {
-            setActiveTab('courses');
-            setSelectedCourse(existing);
-        } else {
-            handleGenerateCourse(topic);
-        }
-    };
-
-    const handleMarkAsComplete = async () => {
-        if (!user) return;
-        setMarkingComplete(true);
-        try {
-            let courseId = selectedCourse?.id;
-
-            // If this is a default/local course with no DB id, upsert it first
-            if (!courseId) {
-                const { data, error } = await supabase
-                    .from('courses')
-                    .upsert({
-                        user_id: user.id,
-                        title: selectedCourse.title,
-                        description: selectedCourse.description,
-                        icon: selectedCourse.icon,
-                        color: selectedCourse.color,
-                        bg: selectedCourse.bg,
-                        lessons: selectedCourse.lessons,
-                        is_completed: true,
-                    }, { onConflict: 'user_id,title' })
-                    .select()
-                    .single();
-
-                if (error) throw error;
-                courseId = data.id;
-                const updatedCourse = { ...selectedCourse, id: courseId, is_completed: true };
-                setModules(prev => prev.map(m => m.title === selectedCourse.title ? updatedCourse : m));
-                setSelectedCourse(updatedCourse);
-            } else {
-                // Existing DB course — just update
-                const { error } = await supabase.from('courses').update({ is_completed: true }).eq('id', courseId);
-                if (error) throw error;
-                setModules(prev => prev.map(m => m.id === courseId ? { ...m, is_completed: true } : m));
-                setSelectedCourse({ ...selectedCourse, is_completed: true });
-            }
-        } catch (e) {
-            console.error("Failed to mark complete:", e);
-        } finally {
-            setMarkingComplete(false);
-        }
-    };
-
-    const handleLessonClick = (lesson: any) => {
-        if (lesson.content) {
-            setSelectedLesson(lesson);
-        } else if (lesson.url) {
-            window.open(lesson.url, '_blank', 'noopener,noreferrer');
-        }
-    };
-
-    const startDailyQuiz = async () => {
-        setQuizLoading(true);
-        try {
-            const questions = await generateDailyQuiz();
-            if (questions && questions.length > 0) {
-                setQuizQuestions(questions);
-                setQuizStarted(true);
-            } else {
-                alert("Could not generate quiz at this time.");
-            }
-        } catch (e) {
-            console.error(e);
-        } finally {
-            setQuizLoading(false);
-        }
-    };
-
-    const handleAnswer = (index: number) => {
-        setSelectedAnswer(index);
-
-        setTimeout(() => {
-            if (index === quizQuestions[currentQuestion].correct) {
-                setScore(s => s + 1);
-            }
-
-            if (currentQuestion < quizQuestions.length - 1) {
-                setCurrentQuestion(c => c + 1);
-                setSelectedAnswer(null);
-            } else {
-                setShowResults(true);
-            }
-        }, 1000);
-    };
-
-    const resetQuiz = () => {
-        setQuizStarted(false);
-        setCurrentQuestion(0);
-        setScore(0);
-        setShowResults(false);
-        setSelectedAnswer(null);
-        setQuizQuestions([]);
-    };
-
-    return (
-        <div className="space-y-8 animate-fade-in pb-20 relative">
-            <header className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-                <div>
-                    <h1 className="text-3xl font-bold text-white flex items-center gap-2">
-                        <GraduationCap className="text-primary" /> RupeeWise Academy
-                    </h1>
-                    <p className="text-zinc-400">Master your money with structured paths and AI tutoring.</p>
-                </div>
-                <div className="flex bg-zinc-900/50 p-1.5 rounded-2xl border border-zinc-800/80 backdrop-blur-xl">
-                    <button
-                        onClick={() => setActiveTab('tree')}
-                        className={`flex items-center gap-2 px-5 py-3 text-[11px] font-black uppercase tracking-wider rounded-xl transition-all duration-300 ${activeTab === 'tree' ? 'bg-primary text-white shadow-xl shadow-primary/20' : 'text-zinc-500 hover:text-white hover:bg-white/5'}`}
-                    >
-                        <Network size={14} /> Curriculum Tree
-                    </button>
-                    <button
-                        onClick={() => setActiveTab('courses')}
-                        className={`flex items-center gap-2 px-5 py-3 text-[11px] font-black uppercase tracking-wider rounded-xl transition-all duration-300 ${activeTab === 'courses' ? 'bg-primary text-white shadow-xl shadow-primary/20' : 'text-zinc-500 hover:text-white hover:bg-white/5'}`}
-                    >
-                        <BookOpen size={14} /> My Courses
-                    </button>
-                </div>
-            </header>
-
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-                {/* Main Content Area */}
-                <div className="lg:col-span-2 space-y-6">
-                    
-                    {/* AI Generator Input - Located outside tabs so it is always visible on top */}
-                    <div className="glass-panel p-4 rounded-xl flex gap-3 items-center border border-primary/30 bg-primary/10 shadow-lg shadow-primary/5">
-                        <Brain className="text-primary" size={24} />
-                        <form onSubmit={handleGenerateCourse as any} className="flex-1 flex gap-2">
-                            <input
-                                type="text"
-                                placeholder="Generate a full course on any topic (e.g. 'Bitcoin', 'Options')"
-                                className="flex-1 bg-transparent border-none outline-none text-white placeholder-zinc-400 text-sm"
-                                value={courseTopic}
-                                onChange={e => setCourseTopic(e.target.value)}
-                            />
-                            <button
-                                type="submit"
-                                disabled={generatingCourse || !courseTopic}
-                                className="bg-primary hover:bg-primary-glow text-white px-5 py-2.5 rounded-lg text-sm font-bold transition-all disabled:opacity-50 flex items-center gap-2 shadow-lg shadow-primary/20"
-                            >
-                                {generatingCourse ? <Loader2 size={16} className="animate-spin" /> : <Plus size={16} />}
-                                Create Course
-                            </button>
-                        </form>
-                    </div>
-
-                    {activeTab === 'tree' ? (
-                        <div className="space-y-4">
-                            <h2 className="text-xl font-bold text-white mb-2">Finance Major Pathway</h2>
-                            <p className="text-sm text-zinc-400 mb-6">Click on any unlocked node to automatically generate a tailored crash course on that topic using AI.</p>
-                            <FinancialTree onNodeClick={handleNodeClick} />
-                        </div>
-                    ) : (
-                        <div className="space-y-6">
-                            <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center mb-6 gap-4">
-                                <h2 className="text-xl font-bold text-white">Course Library</h2>
-                                <div className="flex bg-zinc-900/50 p-1 rounded-xl border border-zinc-800/80">
-                                    <button
-                                        onClick={() => setCourseTab('inprogress')}
-                                        className={`px-4 py-1.5 text-xs font-bold rounded-lg transition-all ${courseTab === 'inprogress' ? 'bg-primary text-white shadow-sm shadow-primary/20' : 'text-zinc-500 hover:text-white hover:bg-white/5'}`}
-                                    >
-                                        In Progress
-                                    </button>
-                                    <button
-                                        onClick={() => setCourseTab('completed')}
-                                        className={`px-4 py-1.5 text-xs font-bold rounded-lg transition-all ${courseTab === 'completed' ? 'bg-primary text-white shadow-sm shadow-primary/20' : 'text-zinc-500 hover:text-white hover:bg-white/5'}`}
-                                    >
-                                        Completed
-                                    </button>
-                                </div>
-                            </div>
-
-                            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                                {modules.filter(m => courseTab === 'completed' ? m.is_completed : !m.is_completed).map((module, idx) => (
-                                    <div 
-                                        key={idx} 
-                                        onClick={() => setSelectedCourse(module)}
-                                        className={`glass-panel p-6 rounded-2xl transition-all group animate-scale-in cursor-pointer ${module.is_completed ? 'opacity-60 grayscale hover:grayscale-0 border-transparent hover:border-zinc-700' : 'hover:border-primary/50'}`}
-                                    >
-                                        <div className={`w-12 h-12 rounded-xl ${module.bg || 'bg-primary/10'} flex items-center justify-center mb-4`}>
-                                            {renderIcon(module.icon, module.color || 'text-primary')}
-                                        </div>
-                                        <div className="flex justify-between items-start">
-                                            <h3 className="text-lg font-bold text-white mb-2 group-hover:text-primary transition-colors">{module.title}</h3>
-                                            {module.is_completed && <CheckCircle size={18} className="text-green-500 opacity-50" />}
-                                        </div>
-                                        {module.description && <p className="text-xs text-zinc-400 mb-4 line-clamp-2">{module.description}</p>}
-                                        <div className="space-y-3 pointer-events-none">
-                                            {module.lessons.map((lesson: any, i: number) => (
-                                                <div
-                                                    key={i}
-                                                    className="flex justify-between items-center text-sm text-zinc-400 opacity-80"
-                                                >
-                                                    <div className="flex items-center gap-2">
-                                                        <PlayCircle size={14} />
-                                                        <span className="line-clamp-1">{lesson.title}</span>
-                                                    </div>
-                                                    <span className="text-xs opacity-60 whitespace-nowrap">{lesson.duration}</span>
-                                                </div>
-                                            ))}
-                                        </div>
-                                        <button
-                                            className="block w-full text-center mt-4 py-2 bg-zinc-800 hover:bg-zinc-700 text-white text-sm font-semibold rounded-lg transition-colors pointer-events-none"
-                                        >
-                                            {module.is_completed ? 'Review Course' : 'Start Learning'}
-                                        </button>
-                                    </div>
-                                ))}
-                                {modules.filter(m => courseTab === 'completed' ? m.is_completed : !m.is_completed).length === 0 && (
-                                    <div className="col-span-full py-12 text-center border-2 border-dashed border-zinc-800 rounded-2xl">
-                                        <BookOpen className="mx-auto text-zinc-600 mb-4" size={32} />
-                                        <h3 className="text-lg font-bold text-zinc-300">No courses found</h3>
-                                        <p className="text-sm text-zinc-500 mt-2">
-                                            {courseTab === 'completed' 
-                                                ? "You haven't completed any courses yet. Keep learning!" 
-                                                : "You have no active courses. Generate one using AI!"}
-                                        </p>
-                                    </div>
-                                )}
-                            </div>
-                        </div>
-                    )}
-                </div>
-
-                {/* Side Panel: AI + Quiz */}
-                <div className="space-y-6">
-                    {/* Interactive Quiz Widget */}
-                    <div className="glass-panel p-6 rounded-3xl relative overflow-hidden min-h-[250px] flex flex-col justify-center">
-                        <div className="absolute top-0 right-0 w-32 h-32 bg-accent/10 rounded-full blur-2xl -mr-10 -mt-10 pointer-events-none"></div>
-
-                        {!quizStarted ? (
-                            <>
-                                <div className="flex items-center gap-2 mb-4">
-                                    <Award className="text-accent" size={20} />
-                                    <h3 className="font-bold text-white">Daily AI Quiz</h3>
-                                </div>
-                                <p className="text-sm text-zinc-300 mb-6">Challenge yourself with 5 dynamic, AI-generated finance questions tailored to the Indian market.</p>
-                                <button
-                                    onClick={startDailyQuiz}
-                                    disabled={quizLoading}
-                                    className="w-full py-3 bg-accent hover:bg-accent/80 text-white font-bold rounded-xl transition-colors shadow-lg shadow-accent/20 flex items-center justify-center gap-2 disabled:opacity-70"
-                                >
-                                    {quizLoading ? <Loader2 className="animate-spin" size={18} /> : 'Start Challenge'}
-                                </button>
-                            </>
-                        ) : showResults ? (
-                            <div className="text-center animate-fade-in">
-                                <Award className="text-yellow-400 mx-auto mb-2" size={48} />
-                                <h3 className="text-xl font-bold text-white mb-2">Quiz Complete!</h3>
-                                <p className="text-zinc-300 mb-4">You scored <span className="text-primary font-bold text-xl">{score}/{quizQuestions.length}</span></p>
-                                <button
-                                    onClick={resetQuiz}
-                                    className="px-6 py-2 bg-zinc-800 hover:bg-zinc-700 text-white rounded-xl transition-colors"
-                                >
-                                    Done
-                                </button>
-                            </div>
-                        ) : (
-                            <div className="animate-fade-in w-full">
-                                <div className="flex justify-between items-center mb-4 text-xs text-zinc-400 font-bold uppercase tracking-widest">
-                                    <span>Q {currentQuestion + 1}/{quizQuestions.length}</span>
-                                    <span>Score: {score}</span>
-                                </div>
-                                <p className="text-white font-medium mb-6 leading-relaxed text-sm">{quizQuestions[currentQuestion].question}</p>
-                                <div className="space-y-3">
-                                    {quizQuestions[currentQuestion].options.map((option: string, idx: number) => (
-                                        <button
-                                            key={idx}
-                                            onClick={() => handleAnswer(idx)}
-                                            disabled={selectedAnswer !== null}
-                                            className={`w-full text-left p-3 rounded-xl text-sm transition-all font-medium border ${selectedAnswer === idx
-                                                ? idx === quizQuestions[currentQuestion].correct
-                                                    ? 'bg-green-500/20 text-green-300 border-green-500/50'
-                                                    : 'bg-red-500/20 text-red-300 border-red-500/50'
-                                                : 'bg-zinc-800/50 hover:bg-zinc-800 text-zinc-300 border-zinc-700/50'
-                                                }`}
-                                        >
-                                            <div className="flex justify-between items-center">
-                                                <span>{option}</span>
-                                                {selectedAnswer === idx && (
-                                                    idx === quizQuestions[currentQuestion].correct
-                                                        ? <CheckCircle size={16} className="text-green-400" />
-                                                        : <XCircle size={16} className="text-red-400" />
-                                                )}
-                                            </div>
-                                        </button>
-                                    ))}
-                                </div>
-                            </div>
-                        )}
-                    </div>
-
-                    {/* AI Tutor */}
-                    <div className="glass-panel p-6 rounded-3xl bg-gradient-to-b from-zinc-900 to-zinc-900/50 border-primary/20">
-                        <div className="flex items-center gap-3 mb-6">
-                            <div className="w-10 h-10 rounded-full bg-primary/20 flex items-center justify-center text-primary border border-primary/30">
-                                <Brain size={20} />
-                            </div>
-                            <div>
-                                <h3 className="font-bold text-white">AI Tutor</h3>
-                                <p className="text-xs text-zinc-400">Ask anything, get simple answers.</p>
-                            </div>
-                        </div>
-
-                        <form onSubmit={handleAskAI} className="mb-6">
-                            <div className="relative">
-                                <input
-                                    type="text"
-                                    value={aiQuery}
-                                    onChange={(e) => setAiQuery(e.target.value)}
-                                    placeholder="e.g. What is a PE ratio?"
-                                    className="w-full bg-zinc-950 border border-zinc-700 rounded-xl px-4 py-3 text-white text-sm focus:border-primary outline-none pr-10"
-                                />
-                                <button
-                                    type="submit"
-                                    disabled={loading || !aiQuery}
-                                    className="absolute right-2 top-2 p-1.5 bg-primary text-white rounded-lg hover:bg-primary-glow disabled:opacity-50 transition-all"
-                                >
-                                    <ChevronRight size={16} />
-                                </button>
-                            </div>
-                        </form>
-
-                        {loading && (
-                            <div className="flex items-center justify-center py-8">
-                                <div className="w-8 h-8 border-2 border-primary border-t-transparent rounded-full animate-spin"></div>
-                            </div>
-                        )}
-
-                        {aiResponse && (
-                            <div className="bg-zinc-800/50 rounded-xl p-4 border border-zinc-700 animate-fade-in max-h-60 overflow-y-auto custom-scrollbar">
-                                <div className="text-sm text-zinc-300 leading-relaxed prose prose-invert prose-sm">
-                                    <MarkdownRenderer content={aiResponse} />
-                                </div>
-                                <button
-                                    onClick={() => { setAiQuery(''); setAiResponse(''); }}
-                                    className="mt-4 text-xs text-primary hover:underline flex items-center gap-1 font-bold"
-                                >
-                                    <RefreshCw size={12} /> Clear Chat
-                                </button>
-                            </div>
-                        )}
-
-                        {!aiResponse && !loading && (
-                            <div className="text-center py-8 text-zinc-500">
-                                <HelpCircle size={32} className="mx-auto mb-2 opacity-20" />
-                                <p className="text-sm">Try asking: "How does SIP work?"</p>
-                            </div>
-                        )}
-                    </div>
-                </div>
-            </div>
-
-            {/* Course Full-Screen Page */}
-            {selectedCourse && !selectedLesson && (
-                <div className="fixed inset-0 z-[9999] bg-[#09090b] flex flex-col animate-fade-in overflow-hidden">
-                    {/* Top Nav */}
-                    <div className="flex items-center justify-between px-6 py-4 border-b border-zinc-800 bg-[#09090b]/95 backdrop-blur-xl shrink-0">
-                        <button
-                            onClick={() => setSelectedCourse(null)}
-                            className="flex items-center gap-2 text-zinc-400 hover:text-white transition-colors group"
-                        >
-                            <div className="p-2 rounded-xl bg-zinc-800/80 group-hover:bg-zinc-700 transition-colors">
-                                <X size={18} />
-                            </div>
-                            <span className="text-sm font-semibold hidden sm:inline">Back to Academy</span>
-                        </button>
-                        <div className="flex items-center gap-3">
-                            <div className={`w-9 h-9 rounded-xl ${selectedCourse.bg || 'bg-primary/10'} flex items-center justify-center`}>
-                                {renderIcon(selectedCourse.icon, selectedCourse.color || 'text-primary')}
-                            </div>
-                            <div>
-                                <h1 className="text-base font-black text-white leading-tight">{selectedCourse.title}</h1>
-                                <p className="text-[11px] text-zinc-500">{selectedCourse.lessons?.length || 0} lessons</p>
-                            </div>
-                        </div>
-                        {selectedCourse.is_completed ? (
-                            <div className="flex items-center gap-2 text-green-400 text-sm font-bold px-4 py-2 bg-green-500/10 rounded-xl border border-green-500/20">
-                                <CheckCircle size={15} /> Completed
-                            </div>
-                        ) : (
-                            <button
-                                onClick={handleMarkAsComplete}
-                                disabled={markingComplete}
-                                className="flex items-center gap-2 px-5 py-2 bg-primary hover:bg-primary/80 text-white text-sm font-bold rounded-xl transition-all shadow-lg shadow-primary/20 disabled:opacity-50"
-                            >
-                                {markingComplete ? <Loader2 size={14} className="animate-spin" /> : <CheckCircle size={14} />}
-                                Mark Complete
-                            </button>
-                        )}
-                    </div>
-
-                    {/* Content */}
-                    <div className="flex-1 overflow-y-auto custom-scrollbar">
-                        <div className="max-w-3xl mx-auto px-6 py-10">
-                            {selectedCourse.description && (
-                                <p className="text-zinc-400 text-base mb-10 leading-relaxed border-l-4 border-primary/50 pl-4">{selectedCourse.description}</p>
-                            )}
-                            <h2 className="text-xs font-black uppercase tracking-[0.2em] text-zinc-500 mb-4">Course Lessons</h2>
-                            <div className="space-y-3">
-                                {selectedCourse.lessons?.map((lesson: any, idx: number) => (
-                                    <div
-                                        key={idx}
-                                        onClick={() => setSelectedLesson(lesson)}
-                                        className="p-5 rounded-2xl border border-zinc-800 bg-zinc-900/40 hover:bg-zinc-800/60 hover:border-primary/40 transition-all cursor-pointer flex justify-between items-center group"
-                                    >
-                                        <div className="flex items-center gap-4">
-                                            <div className="w-10 h-10 rounded-xl bg-zinc-800 text-zinc-400 flex items-center justify-center text-sm font-black group-hover:bg-primary/20 group-hover:text-primary transition-all">
-                                                {idx + 1}
-                                            </div>
-                                            <div>
-                                                <p className="font-semibold text-zinc-200 group-hover:text-white transition-colors">{lesson.title}</p>
-                                                <p className="text-xs text-zinc-500 mt-0.5">{lesson.duration || '5 min'} read</p>
-                                            </div>
-                                        </div>
-                                        <PlayCircle size={22} className="text-zinc-600 group-hover:text-primary transition-colors shrink-0" />
-                                    </div>
-                                ))}
-                            </div>
-                        </div>
-                    </div>
-                </div>
-            )}
-
-            {/* Lesson Full-Screen Page */}
-            {selectedLesson && (
-                <LessonReader
-                    lesson={selectedLesson}
-                    onClose={() => setSelectedLesson(null)}
-                />
-            )}
+  return (
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight">Academy</h1>
+          <p className="text-sm text-text-secondary">
+            India-first money playbooks and a daily 3-question streak quiz.
+          </p>
         </div>
-    );
+        <button
+          type="button"
+          onClick={() => {
+            setQuizOpen(true);
+            setQuizAnswers({});
+            setQuizSubmitted(false);
+          }}
+          className="rounded-xl bg-primary px-3 py-2.5 text-sm font-bold text-black flex items-center gap-2"
+        >
+          <Sparkles size={16} /> Daily quiz (3 Qs)
+        </button>
+      </div>
+
+      {loading ? (
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <SkeletonCard />
+          <SkeletonCard />
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          {TRACKS.map((track) => {
+            const saved = progressByTitle[track.title];
+            const progress = Number(saved?.progress) || 0;
+            const completed = Boolean(saved?.isCompleted || saved?.completed || progress >= 100);
+            return (
+              <div key={track.title} className="rounded-3xl border border-surface-3 bg-surface-1 p-5">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="flex items-start gap-3 min-w-0">
+                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-primary/10 text-primary">
+                      <GraduationCap size={18} />
+                    </span>
+                    <div className="min-w-0">
+                      <p className="text-sm font-bold text-text-main">{track.title}</p>
+                      <p className="text-[11px] text-text-muted">
+                        {track.category} · {track.lessons.length} lessons
+                      </p>
+                    </div>
+                  </div>
+                  {completed && <CheckCircle2 size={18} className="text-success shrink-0" />}
+                </div>
+                <p className="mt-3 text-xs text-text-secondary leading-relaxed">{track.description}</p>
+
+                <div className="mt-3">
+                  <div className="flex items-center justify-between text-[11px] text-text-muted">
+                    <span>{progress.toFixed(0)}% complete</span>
+                    {progress > 0 && <span>{progress >= 100 ? 'Completed' : 'In progress'}</span>}
+                  </div>
+                  <div className="mt-1.5 h-2 rounded-full bg-surface-3 overflow-hidden">
+                    <div
+                      className={`h-full rounded-full ${completed ? 'bg-success' : 'bg-primary'}`}
+                      style={{ width: `${Math.min(100, progress)}%` }}
+                    />
+                  </div>
+                </div>
+
+                <div className="mt-4 flex gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setSelectedTrack(track)}
+                    className="flex-1 rounded-xl bg-primary px-3 py-2 text-xs font-bold text-black"
+                  >
+                    {progress > 0 ? 'Continue track' : 'Start track'}
+                  </button>
+                  {!completed && progress > 0 && (
+                    <button
+                      type="button"
+                      disabled={savingTitle === track.title}
+                      onClick={() => void saveTrackProgress(track, 100, true)}
+                      className="rounded-xl border border-surface-3 bg-surface-2 px-3 py-2 text-xs font-semibold text-success disabled:opacity-50"
+                    >
+                      Mark done
+                    </button>
+                  )}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      <Sheet
+        open={Boolean(selectedTrack)}
+        onClose={() => setSelectedTrack(null)}
+        title={selectedTrack?.title}
+        description={selectedTrack?.description}
+        size="md"
+        footer={
+          selectedTrack && (
+            <div className="flex gap-3">
+              <button
+                type="button"
+                disabled={savingTitle === selectedTrack.title}
+                onClick={() => {
+                  const saved = progressByTitle[selectedTrack.title];
+                  const current = Number(saved?.progress) || 0;
+                  const next = Math.min(100, current + 34);
+                  void saveTrackProgress(selectedTrack, next, next >= 100);
+                }}
+                className="flex-1 rounded-xl border border-surface-3 bg-surface-2 px-4 py-3 text-sm font-semibold disabled:opacity-50"
+              >
+                Save progress
+              </button>
+              <button
+                type="button"
+                disabled={savingTitle === selectedTrack.title}
+                onClick={async () => {
+                  await saveTrackProgress(selectedTrack, 100, true);
+                  setSelectedTrack(null);
+                }}
+                className="flex-1 rounded-xl bg-primary px-4 py-3 text-sm font-bold text-black disabled:opacity-50"
+              >
+                Complete track
+              </button>
+            </div>
+          )
+        }
+      >
+        {selectedTrack && (
+          <div>
+            <h3 className="text-xs font-bold uppercase tracking-wider text-text-muted mb-2">Lessons</h3>
+            <ol className="space-y-2 mb-4">
+              {selectedTrack.lessons.map((lesson, index) => (
+                <li key={index} className="flex items-start gap-2 text-sm text-text-secondary">
+                  <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-surface-2 text-[11px] font-bold text-primary">
+                    {index + 1}
+                  </span>
+                  {lesson}
+                </li>
+              ))}
+            </ol>
+            <MarkdownRenderer content={selectedTrack.content} />
+          </div>
+        )}
+      </Sheet>
+
+      <Sheet
+        open={quizOpen}
+        onClose={() => setQuizOpen(false)}
+        title="Daily 3-question quiz"
+        description="Three fresh questions each day from Indian personal finance."
+        size="md"
+        footer={
+          !quizSubmitted ? (
+            <button
+              type="button"
+              disabled={Object.keys(quizAnswers).length < dailyQuiz.length}
+              onClick={submitQuiz}
+              className="w-full rounded-xl bg-primary px-4 py-3 text-sm font-bold text-black disabled:opacity-50"
+            >
+              Submit answers
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setQuizOpen(false)}
+              className="w-full rounded-xl bg-primary px-4 py-3 text-sm font-bold text-black"
+            >
+              Done · scored {quizScore}/{dailyQuiz.length}
+            </button>
+          )
+        }
+      >
+        <div className="space-y-4">
+          {dailyQuiz.map((question, qIndex) => (
+            <div key={`${question.question}-${qIndex}`} className="rounded-2xl border border-surface-3 bg-surface-2 p-4">
+              <p className="text-sm font-semibold text-text-main">
+                {qIndex + 1}. {question.question}
+              </p>
+              <div className="mt-3 space-y-2">
+                {question.options.map((option, oIndex) => {
+                  const selected = quizAnswers[qIndex] === oIndex;
+                  const correct = question.correctIndex === oIndex;
+                  let stateClass = 'border-surface-3 bg-surface-1 text-text-secondary';
+                  if (selected) stateClass = 'border-primary bg-primary/10 text-text-main';
+                  if (quizSubmitted && correct) stateClass = 'border-success bg-success/10 text-success';
+                  if (quizSubmitted && selected && !correct) stateClass = 'border-error bg-error/10 text-error';
+                  return (
+                    <button
+                      key={option}
+                      type="button"
+                      disabled={quizSubmitted}
+                      onClick={() =>
+                        setQuizAnswers((prev) => ({ ...prev, [qIndex]: oIndex }))
+                      }
+                      className={`w-full rounded-xl border px-3 py-2.5 text-left text-xs font-medium ${stateClass}`}
+                    >
+                      {option}
+                    </button>
+                  );
+                })}
+              </div>
+              {quizSubmitted && (
+                <p className="mt-2 text-[11px] text-text-muted">{question.explanation}</p>
+              )}
+            </div>
+          ))}
+        </div>
+      </Sheet>
+    </div>
+  );
 };
 
 export default Academy;

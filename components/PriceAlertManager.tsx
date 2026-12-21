@@ -1,343 +1,363 @@
-import React, { useState, useEffect, useMemo } from 'react';
-import { Bell, Plus, Trash2, ToggleLeft, ToggleRight, AlertCircle, TrendingUp, TrendingDown, X, Search } from 'lucide-react';
-import { supabase } from '../services/supabaseClient';
-import { useAuth } from '../context/AuthContext';
-import { useNotifications } from '../context/NotificationContext';
-import { finnhub } from '../services/finnhub';
+import React, { useCallback, useEffect, useState } from 'react';
+import { BellRing, Plus, RefreshCw, Trash2 } from 'lucide-react';
+import { api } from '../services/api';
+import { useDialog } from '../context/DialogContext';
+import { AmountText } from './ui/AmountText';
+import { EmptyState } from './ui/EmptyState';
+import { Sheet } from './ui/Sheet';
 
-interface PriceAlert {
-  id: string;
-  symbol: string;
-  condition: 'above' | 'below' | 'percent_change';
-  threshold: number;
-  is_active: boolean;
-  is_triggered: boolean;
-  triggered_at?: string;
-  created_at: string;
-}
+const inputClass =
+  'w-full rounded-xl border border-surface-3 bg-surface-2 px-3 py-2.5 text-sm text-text-main outline-none focus:border-primary';
+const labelClass = 'block text-xs font-medium text-text-muted mb-1.5';
+
+const emptyForm = {
+  symbol: '',
+  exchange: 'NSE' as 'NSE' | 'BSE' | 'US',
+  condition: 'above' as 'above' | 'below',
+  targetPrice: '',
+  notes: '',
+};
 
 const PriceAlertManager: React.FC = () => {
-  const { user } = useAuth();
-  const { addNotification } = useNotifications();
-  const [alerts, setAlerts] = useState<PriceAlert[]>([]);
+  const { toast, confirm: confirmAction } = useDialog();
   const [loading, setLoading] = useState(true);
-  const [showAddModal, setShowAddModal] = useState(false);
-  const [searchQuery, setSearchQuery] = useState('');
-  const [searchResults, setSearchResults] = useState<any[]>([]);
-  const [isSearching, setIsSearching] = useState(false);
+  const [alerts, setAlerts] = useState<any[]>([]);
+  const [summary, setSummary] = useState<any>(null);
 
-  const [newAlert, setNewAlert] = useState({
-    symbol: '',
-    condition: 'above' as 'above' | 'below' | 'percent_change',
-    threshold: ''
-  });
+  const [formOpen, setFormOpen] = useState(false);
+  const [form, setForm] = useState(emptyForm);
+  const [saving, setSaving] = useState(false);
+  const [livePrice, setLivePrice] = useState<number | null>(null);
+  const [fetchingPrice, setFetchingPrice] = useState(false);
 
-  useEffect(() => {
-    if (user) fetchAlerts();
-  }, [user]);
-
-  useEffect(() => {
-    const searchSymbols = async () => {
-      if (searchQuery.length < 2) {
-        setSearchResults([]);
-        return;
-      }
-      setIsSearching(true);
-      const results = await finnhub.searchSymbol(searchQuery);
-      setSearchResults(results.slice(0, 8));
-      setIsSearching(false);
-    };
-
-    const timeoutId = setTimeout(searchSymbols, 400);
-    return () => clearTimeout(timeoutId);
-  }, [searchQuery]);
-
-  const fetchAlerts = async () => {
+  const load = useCallback(async () => {
+    setLoading(true);
     try {
-      const { data, error } = await supabase
-        .from('price_alerts')
-        .select('*')
-        .order('created_at', { ascending: false });
-
-      if (error) throw error;
-      setAlerts(data || []);
-    } catch (error) {
-      console.error("Error fetching alerts:", error);
+      const res = await api.alerts.list();
+      setAlerts(res.alerts ?? []);
+      setSummary(res.summary ?? null);
+    } catch (err) {
+      toast(err instanceof Error ? err.message : 'Could not load alerts.', 'error');
     } finally {
       setLoading(false);
     }
+  }, [toast]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const fetchLivePrice = async () => {
+    if (!form.symbol.trim()) {
+      toast('Enter a symbol first.', 'warning');
+      return;
+    }
+    setFetchingPrice(true);
+    try {
+      const raw = form.symbol.trim().toUpperCase();
+      const symbol =
+        form.exchange === 'US' || raw.includes('.') || raw.startsWith('^')
+          ? raw
+          : `${raw}.${form.exchange === 'BSE' ? 'BO' : 'NS'}`;
+      const res = await api.market.quote(symbol);
+      const price = res.quotes?.[0]?.price ?? null;
+      setLivePrice(price);
+      if (price === null) {
+        toast('Live price unavailable — enter a target manually.', 'warning');
+      }
+    } catch (err) {
+      toast(err instanceof Error ? err.message : 'Could not fetch price.', 'error');
+    } finally {
+      setFetchingPrice(false);
+    }
   };
 
-  const handleAddAlert = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!user || !newAlert.symbol || !newAlert.threshold) return;
-
+  const createAlert = async () => {
+    const price = Number(form.targetPrice);
+    if (!form.symbol.trim() || !Number.isFinite(price) || price <= 0) {
+      toast('Enter a symbol and a valid target price.', 'warning');
+      return;
+    }
+    setSaving(true);
     try {
-      const { error } = await supabase.from('price_alerts').insert({
-        user_id: user.id,
-        symbol: newAlert.symbol.toUpperCase(),
-        condition: newAlert.condition,
-        threshold: parseFloat(newAlert.threshold),
-        is_active: true
+      await api.alerts.create({
+        symbol: form.symbol.trim().toUpperCase(),
+        exchange: form.exchange,
+        condition: form.condition,
+        targetPrice: price,
+        notes: form.notes.trim() || undefined,
       });
-
-      if (error) throw error;
-      addNotification("Alert Created", `Alert set for ${newAlert.symbol}`, "success");
-      setShowAddModal(false);
-      setNewAlert({ symbol: '', condition: 'above', threshold: '' });
-      setSearchQuery('');
-      fetchAlerts();
-    } catch (error) {
-      console.error("Error adding alert:", error);
-      addNotification("Error", "Failed to create alert.", "error");
+      setFormOpen(false);
+      setForm(emptyForm);
+      setLivePrice(null);
+      await load();
+      toast('Price alert created.', 'success');
+    } catch (err) {
+      toast(err instanceof Error ? err.message : 'Could not create alert.', 'error');
+    } finally {
+      setSaving(false);
     }
   };
 
-  const handleToggleAlert = async (alert: PriceAlert) => {
+  const toggleActive = async (alert: any) => {
     try {
-      const { error } = await supabase
-        .from('price_alerts')
-        .update({ is_active: !alert.is_active })
-        .eq('id', alert.id);
-
-      if (error) throw error;
-      fetchAlerts();
-    } catch (error) {
-      console.error("Error toggling alert:", error);
+      const res = await api.alerts.update(alert.id, { isActive: !alert.isActive });
+      setAlerts((prev) => prev.map((a) => (a.id === alert.id ? res.alert : a)));
+    } catch (err) {
+      toast(err instanceof Error ? err.message : 'Could not update alert.', 'error');
     }
   };
 
-  const handleDeleteAlert = async (id: string) => {
-    if (!confirm("Delete this alert?")) return;
-    try {
-      const { error } = await supabase.from('price_alerts').delete().eq('id', id);
-      if (error) throw error;
-      addNotification("Alert Deleted", "Price alert removed.", "info");
-      fetchAlerts();
-    } catch (error) {
-      console.error("Error deleting alert:", error);
-    }
-  };
-
-  const activeAlerts = alerts.filter(a => a.is_active && !a.is_triggered);
-  const triggeredAlerts = alerts.filter(a => a.is_triggered);
-  const inactiveAlerts = alerts.filter(a => !a.is_active && !a.is_triggered);
-
-  const conditionLabels = {
-    'above': 'Goes above',
-    'below': 'Goes below',
-    'percent_change': 'Changes by %'
+  const deleteAlert = async (alert: any) => {
+    const ok = await confirmAction({
+      title: `Delete alert for ${alert.symbol}?`,
+      confirmLabel: 'Delete',
+      destructive: true,
+    });
+    if (!ok) return;
+    await api.alerts.remove(alert.id).catch(() => undefined);
+    setAlerts((prev) => prev.filter((a) => a.id !== alert.id));
   };
 
   return (
-    <div className="space-y-8 animate-fade-in pb-20">
-      <header className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-3xl font-bold text-text-main flex items-center gap-3">
-            <Bell className="text-primary" /> Price Alerts
-          </h1>
-          <p className="text-text-secondary mt-2">Get notified when prices hit your targets.</p>
+          <h1 className="text-2xl font-bold tracking-tight">Price Alerts</h1>
+          <p className="text-sm text-text-secondary">
+            Evaluated server-side every 15 minutes; triggered alerts land in your notifications.
+          </p>
         </div>
-        <button
-          onClick={() => setShowAddModal(true)}
-          className="px-5 py-3 bg-primary hover:bg-primary/90 text-surface-0 rounded-xl font-bold flex items-center gap-2 transition-all shadow-lg shadow-primary/20"
-        >
-          <Plus size={18} /> New Alert
-        </button>
-      </header>
-
-      {/* Stats */}
-      <div className="grid grid-cols-3 gap-4">
-        <div className="glass-panel p-5 rounded-2xl text-center">
-          <div className="text-3xl font-bold text-emerald-400">{activeAlerts.length}</div>
-          <div className="text-sm text-text-muted mt-1">Active</div>
-        </div>
-        <div className="glass-panel p-5 rounded-2xl text-center">
-          <div className="text-3xl font-bold text-amber-400">{triggeredAlerts.length}</div>
-          <div className="text-sm text-text-muted mt-1">Triggered</div>
-        </div>
-        <div className="glass-panel p-5 rounded-2xl text-center">
-          <div className="text-3xl font-bold text-text-muted">{inactiveAlerts.length}</div>
-          <div className="text-sm text-text-muted mt-1">Paused</div>
+        <div className="flex gap-2">
+          <button
+            type="button"
+            onClick={() => void load()}
+            className="rounded-xl border border-surface-3 bg-surface-1 px-3 py-2.5 text-sm font-semibold flex items-center gap-2"
+          >
+            <RefreshCw size={15} /> Refresh
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setForm(emptyForm);
+              setLivePrice(null);
+              setFormOpen(true);
+            }}
+            className="rounded-xl bg-primary px-3 py-2.5 text-sm font-bold text-black flex items-center gap-2"
+          >
+            <Plus size={16} /> New alert
+          </button>
         </div>
       </div>
 
-      {/* Alerts List */}
-      <div className="glass-panel rounded-2xl overflow-hidden">
-        <div className="p-6 border-b border-surface-3">
-          <h3 className="text-lg font-bold text-text-main">All Alerts</h3>
-        </div>
-
-        {loading ? (
-          <div className="p-8 text-center text-text-muted">Loading alerts...</div>
-        ) : alerts.length === 0 ? (
-          <div className="p-12 text-center">
-            <Bell size={48} className="mx-auto mb-4 text-text-muted opacity-30" />
-            <h3 className="text-lg font-bold text-text-main mb-2">No Alerts Yet</h3>
-            <p className="text-text-muted mb-6">Create alerts to get notified when prices change.</p>
-            <button
-              onClick={() => setShowAddModal(true)}
-              className="px-6 py-3 bg-primary hover:bg-primary/90 text-surface-0 rounded-xl font-bold transition-all"
-            >
-              Create Your First Alert
-            </button>
+      {summary && (
+        <div className="grid grid-cols-3 gap-3">
+          <div className="rounded-2xl border border-surface-3 bg-surface-1 p-4">
+            <p className="text-xs text-text-muted">Total</p>
+            <p className="mt-1 text-xl font-bold">{summary.total ?? alerts.length}</p>
           </div>
-        ) : (
-          <div className="divide-y divide-surface-3/50">
-            {alerts.map(alert => (
-              <div key={alert.id} className={`p-5 flex items-center justify-between hover:bg-surface-2/30 transition-colors ${alert.is_triggered ? 'bg-emerald-500/5' : ''}`}>
-                <div className="flex items-center gap-4">
-                  <div className={`w-12 h-12 rounded-xl flex items-center justify-center ${alert.is_triggered ? 'bg-emerald-500/20' : 'bg-surface-2'}`}>
-                    {alert.condition === 'above' ? (
-                      <TrendingUp size={24} className={alert.is_triggered ? 'text-emerald-400' : 'text-primary'} />
-                    ) : alert.condition === 'below' ? (
-                      <TrendingDown size={24} className={alert.is_triggered ? 'text-emerald-400' : 'text-red-400'} />
-                    ) : (
-                      <AlertCircle size={24} className={alert.is_triggered ? 'text-emerald-400' : 'text-amber-400'} />
-                    )}
-                  </div>
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <span className="font-bold text-text-main text-lg">{alert.symbol}</span>
-                      {alert.is_triggered && (
-                        <span className="px-2 py-0.5 bg-emerald-500/20 text-emerald-400 text-xs font-bold rounded-md">
-                          TRIGGERED
-                        </span>
-                      )}
-                    </div>
-                    <p className="text-text-secondary text-sm">
-                      {conditionLabels[alert.condition]} 
-                      <span className="font-bold text-text-main ml-1">
-                        {alert.condition === 'percent_change' ? `${alert.threshold}%` : `₹${alert.threshold.toLocaleString()}`}
-                      </span>
-                    </p>
-                    {alert.triggered_at && (
-                      <p className="text-xs text-emerald-400 mt-1">
-                        Triggered {new Date(alert.triggered_at).toLocaleString()}
-                      </p>
-                    )}
-                  </div>
-                </div>
-
-                <div className="flex items-center gap-3">
-                  <button
-                    onClick={() => handleToggleAlert(alert)}
-                    className={`p-2 rounded-lg transition-colors ${alert.is_active ? 'text-primary hover:bg-primary/10' : 'text-text-muted hover:bg-surface-3'}`}
-                    title={alert.is_active ? 'Pause Alert' : 'Resume Alert'}
-                  >
-                    {alert.is_active ? <ToggleRight size={24} /> : <ToggleLeft size={24} />}
-                  </button>
-                  <button
-                    onClick={() => handleDeleteAlert(alert.id)}
-                    className="p-2 text-red-400 hover:bg-red-500/20 rounded-lg transition-colors"
-                    title="Delete Alert"
-                  >
-                    <Trash2 size={18} />
-                  </button>
-                </div>
-              </div>
-            ))}
+          <div className="rounded-2xl border border-surface-3 bg-surface-1 p-4">
+            <p className="text-xs text-text-muted">Active</p>
+            <p className="mt-1 text-xl font-bold text-primary">{summary.active ?? 0}</p>
           </div>
-        )}
-      </div>
-
-      {/* Add Alert Modal */}
-      {showAddModal && (
-        <div className="fixed inset-0 bg-surface-0/90 backdrop-blur-md flex items-center justify-center z-50 p-4 animate-fade-in">
-          <div className="glass-panel w-full max-w-md rounded-[2rem] p-8 border border-surface-3 animate-scale-in">
-            <div className="flex justify-between items-center mb-6">
-              <h2 className="text-xl font-bold text-text-main">Create Price Alert</h2>
-              <button onClick={() => setShowAddModal(false)} className="p-2 hover:bg-surface-2 rounded-lg transition-colors">
-                <X size={20} className="text-text-muted" />
-              </button>
-            </div>
-
-            <form onSubmit={handleAddAlert} className="space-y-5">
-              <div className="relative">
-                <label className="block text-sm font-medium text-text-secondary mb-2">
-                  Symbol {isSearching && <span className="text-primary animate-pulse">Searching...</span>}
-                </label>
-                <div className="relative">
-                  <Search size={18} className="absolute left-4 top-1/2 -translate-y-1/2 text-text-muted" />
-                  <input
-                    type="text"
-                    value={searchQuery}
-                    onChange={(e) => {
-                      setSearchQuery(e.target.value);
-                      setNewAlert({ ...newAlert, symbol: e.target.value });
-                    }}
-                    placeholder="RELIANCE, TCS, NIFTY"
-                    className="w-full bg-surface-2 border border-surface-3 rounded-xl pl-11 pr-4 py-3 text-text-main focus:border-primary focus:ring-1 focus:ring-primary outline-none transition-all"
-                    required
-                  />
-                </div>
-                {searchResults.length > 0 && (
-                  <div className="absolute top-full left-0 w-full mt-2 bg-surface-1 border border-surface-3 rounded-xl shadow-2xl z-50 overflow-hidden">
-                    {searchResults.map((res: any, idx: number) => (
-                      <div
-                        key={idx}
-                        className="p-3 hover:bg-surface-2 cursor-pointer border-b border-surface-3/50 last:border-none transition-colors"
-                        onClick={() => {
-                          setNewAlert({ ...newAlert, symbol: res.symbol });
-                          setSearchQuery(res.symbol);
-                          setSearchResults([]);
-                        }}
-                      >
-                        <p className="font-bold text-text-main text-sm">{res.symbol}</p>
-                        <p className="text-xs text-text-muted truncate">{res.description}</p>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-
-              <div>
-                <label className="block text-sm font-medium text-text-secondary mb-2">Condition</label>
-                <div className="grid grid-cols-3 gap-2">
-                  {(['above', 'below', 'percent_change'] as const).map(cond => (
-                    <button
-                      key={cond}
-                      type="button"
-                      onClick={() => setNewAlert({ ...newAlert, condition: cond })}
-                      className={`py-3 rounded-xl text-sm font-medium transition-all ${newAlert.condition === cond ? 'bg-primary text-surface-0' : 'bg-surface-2 text-text-muted hover:text-text-main border border-surface-3'}`}
-                    >
-                      {cond === 'above' ? <TrendingUp size={16} className="mx-auto mb-1" /> : cond === 'below' ? <TrendingDown size={16} className="mx-auto mb-1" /> : <AlertCircle size={16} className="mx-auto mb-1" />}
-                      {cond === 'above' ? 'Above' : cond === 'below' ? 'Below' : '% Change'}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-sm font-medium text-text-secondary mb-2">
-                  {newAlert.condition === 'percent_change' ? 'Percentage (%)' : 'Price (₹)'}
-                </label>
-                <input
-                  type="number"
-                  value={newAlert.threshold}
-                  onChange={(e) => setNewAlert({ ...newAlert, threshold: e.target.value })}
-                  placeholder={newAlert.condition === 'percent_change' ? '5' : '2500'}
-                  step={newAlert.condition === 'percent_change' ? '0.5' : '1'}
-                  className="w-full bg-surface-2 border border-surface-3 rounded-xl px-4 py-3 text-text-main focus:border-primary focus:ring-1 focus:ring-primary outline-none transition-all"
-                  required
-                />
-                <p className="text-xs text-text-muted mt-2">
-                  {newAlert.condition === 'percent_change' 
-                    ? 'Alert when price changes by this percentage' 
-                    : `Alert when ${newAlert.symbol || 'stock'} goes ${newAlert.condition} this price`}
-                </p>
-              </div>
-
-              <button
-                type="submit"
-                className="w-full py-4 bg-primary hover:bg-primary/90 text-surface-0 rounded-xl font-bold transition-all shadow-lg shadow-primary/20"
-              >
-                Create Alert
-              </button>
-            </form>
+          <div className="rounded-2xl border border-surface-3 bg-surface-1 p-4">
+            <p className="text-xs text-text-muted">Triggered</p>
+            <p className="mt-1 text-xl font-bold text-success">{summary.triggered ?? 0}</p>
           </div>
         </div>
       )}
+
+      {loading ? (
+        <div className="skeleton h-40 rounded-3xl" />
+      ) : alerts.length === 0 ? (
+        <EmptyState
+          icon={<BellRing size={20} />}
+          title="No price alerts yet"
+          description="Create an alert from here or directly from any watchlist row."
+        />
+      ) : (
+        <div className="rounded-3xl border border-surface-3 bg-surface-1 overflow-hidden">
+          <ul className="divide-y divide-surface-3">
+            {alerts.map((alert) => (
+              <li key={alert.id} className="px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="text-sm font-semibold flex items-center gap-2">
+                    {alert.symbol}
+                    <span className="text-[10px] uppercase rounded-full bg-surface-2 px-2 py-0.5 text-text-muted">
+                      {alert.exchange}
+                    </span>
+                    {alert.isTriggered && (
+                      <span className="text-[10px] font-bold uppercase rounded-full bg-success/10 px-2 py-0.5 text-success">
+                        Triggered
+                      </span>
+                    )}
+                    {!alert.isActive && (
+                      <span className="text-[10px] uppercase rounded-full bg-surface-2 px-2 py-0.5 text-text-muted">
+                        Paused
+                      </span>
+                    )}
+                  </p>
+                  <p className="mt-0.5 text-xs text-text-muted">
+                    {alert.condition === 'above' ? 'Goes above' : 'Falls below'}{' '}
+                    <span className="font-semibold text-text-main">
+                      <AmountText value={Number(alert.targetPrice)} decimals={2} />
+                    </span>
+                    {alert.lastCheckedPrice !== null && alert.lastCheckedPrice !== undefined && (
+                      <>
+                        {' '}· last checked{' '}
+                        <AmountText value={Number(alert.lastCheckedPrice)} decimals={2} />
+                      </>
+                    )}
+                    {alert.notes ? ` · ${alert.notes}` : ''}
+                  </p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => toggleActive(alert)}
+                    className="rounded-xl border border-surface-3 bg-surface-2 px-3 py-1.5 text-xs font-semibold"
+                  >
+                    {alert.isActive ? 'Pause' : 'Resume'}
+                  </button>
+                  <button
+                    type="button"
+                    aria-label={`Delete alert for ${alert.symbol}`}
+                    onClick={() => deleteAlert(alert)}
+                    className="rounded-lg p-2 text-text-muted hover:text-error"
+                  >
+                    <Trash2 size={15} />
+                  </button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      <Sheet
+        open={formOpen}
+        onClose={() => setFormOpen(false)}
+        title="Create price alert"
+        size="sm"
+        footer={
+          <button
+            type="button"
+            onClick={createAlert}
+            disabled={saving}
+            className="w-full rounded-xl bg-primary px-4 py-3 text-sm font-bold text-black disabled:opacity-50"
+          >
+            {saving ? 'Saving…' : 'Create alert'}
+          </button>
+        }
+      >
+        <div className="space-y-3">
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className={labelClass}>Symbol</label>
+              <input
+                type="text"
+                value={form.symbol}
+                onChange={(e) => {
+                  setForm({ ...form, symbol: e.target.value });
+                  setLivePrice(null);
+                }}
+                placeholder="RELIANCE"
+                className={inputClass}
+              />
+            </div>
+            <div>
+              <label className={labelClass}>Exchange</label>
+              <select
+                value={form.exchange}
+                onChange={(e) => setForm({ ...form, exchange: e.target.value as any })}
+                className={inputClass}
+              >
+                <option value="NSE">NSE</option>
+                <option value="BSE">BSE</option>
+                <option value="US">US</option>
+              </select>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => void fetchLivePrice()}
+            disabled={fetchingPrice}
+            className="w-full rounded-xl border border-surface-3 bg-surface-2 px-3 py-2 text-xs font-semibold text-text-main disabled:opacity-50"
+          >
+            {fetchingPrice
+              ? 'Fetching…'
+              : livePrice !== null
+                ? `Live price: ₹${livePrice.toFixed(2)}`
+                : 'Fetch current price'}
+          </button>
+
+          {livePrice !== null && (
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() =>
+                  setForm({
+                    ...form,
+                    condition: 'above',
+                    targetPrice: String(Math.round(livePrice * 1.05 * 100) / 100),
+                  })
+                }
+                className="rounded-full border border-surface-3 bg-surface-2 px-3 py-1 text-[11px] font-medium"
+              >
+                +5% above
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  setForm({
+                    ...form,
+                    condition: 'below',
+                    targetPrice: String(Math.round(livePrice * 0.95 * 100) / 100),
+                  })
+                }
+                className="rounded-full border border-surface-3 bg-surface-2 px-3 py-1 text-[11px] font-medium"
+              >
+                -5% below
+              </button>
+            </div>
+          )}
+
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className={labelClass}>Condition</label>
+              <select
+                value={form.condition}
+                onChange={(e) => setForm({ ...form, condition: e.target.value as any })}
+                className={inputClass}
+              >
+                <option value="above">Goes above</option>
+                <option value="below">Falls below</option>
+              </select>
+            </div>
+            <div>
+              <label className={labelClass}>Target price (₹)</label>
+              <input
+                type="number"
+                step="0.01"
+                value={form.targetPrice}
+                onChange={(e) => setForm({ ...form, targetPrice: e.target.value })}
+                className={inputClass}
+              />
+            </div>
+          </div>
+
+          <div>
+            <label className={labelClass}>Notes (optional)</label>
+            <input
+              type="text"
+              value={form.notes}
+              onChange={(e) => setForm({ ...form, notes: e.target.value })}
+              className={inputClass}
+            />
+          </div>
+        </div>
+      </Sheet>
     </div>
   );
 };
