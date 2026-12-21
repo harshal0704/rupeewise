@@ -76,9 +76,10 @@ export default withHandler(async (req, _res) => {
   if (method === 'POST') {
     const input = await parseBody(req, chatInputSchema);
     const sessionId = input.sessionId ?? crypto.randomUUID();
+    const role = input.role ?? 'user';
     const rows = (await sql`
       insert into public.chat_messages (user_id, session_id, role, text)
-      values (${userId}, ${sessionId}::uuid, 'user', ${input.message})
+      values (${userId}, ${sessionId}::uuid, ${role}, ${input.message})
       returning *
     `) as Row[];
     const message = mapChatMessageRow(rows[0]);

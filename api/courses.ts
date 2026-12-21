@@ -77,8 +77,8 @@ export default withHandler(async (req, _res) => {
         ? input.completed || progress >= 100
         : Boolean(existing?.is_completed) || progress >= 100;
     const lessons =
-      input.content !== undefined && Array.isArray((input as any).lessons)
-        ? (input as any).lessons
+      Array.isArray(input.lessons)
+        ? input.lessons
         : parseJsonArray(existing?.lessons);
     const content =
       input.content !== undefined
@@ -99,6 +99,7 @@ export default withHandler(async (req, _res) => {
       on conflict (user_id, title) do update set
         description = coalesce(excluded.description, public.courses.description),
         category = coalesce(excluded.category, public.courses.category),
+        lessons = excluded.lessons,
         content = coalesce(excluded.content, public.courses.content),
         progress = excluded.progress,
         is_completed = excluded.is_completed,

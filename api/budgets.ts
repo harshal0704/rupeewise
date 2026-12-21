@@ -101,10 +101,12 @@ export default withHandler(async (req, _res) => {
     return { budget: mapBudgetRow(rows[0]) };
   }
 
-  // DELETE by ?id= or ?category=
-  await readOptionalJsonObject(req);
-  const rawId = getQueryParam(req, 'id');
-  if (rawId) {
+  // DELETE by ?id= or ?category= (or JSON body)
+  const rawBody = await readOptionalJsonObject(req);
+  const rawId =
+    getQueryParam(req, 'id') ??
+    (typeof rawBody.id === 'string' ? rawBody.id : undefined);
+  if (rawId && z.string().uuid().safeParse(rawId).success) {
     const deleted = (await sql`
       delete from public.budgets
       where id = ${rawId} and user_id = ${userId}
@@ -113,20 +115,10 @@ export default withHandler(async (req, _res) => {
     if (!deleted[0]) throw new HttpError(404, 'Budget not found', 'NOT_FOUND');
     return { deleted: true, id: rawId };
   }
-  const rawBody = await readOptionalJsonObject(req);
-  const idFromBody = rawBody.id;
-  if (typeof idFromBody === 'string' && z.string().uuid().safeParse(idFromBody).success) {
-    const deleted = (await sql`
-      delete from public.budgets
-      where id = ${idFromBody} and user_id = ${userId}
-      returning id
-    `) as Row[];
-    if (!deleted[0]) throw new HttpError(404, 'Budget not found', 'NOT_FOUND');
-    return { deleted: true, id: idFromBody };
-  }
   const category =
     getQueryParam(req, 'category') ??
-    (typeof rawBody.category === 'string' ? rawBody.category : undefined);
+    (typeof rawBody.category === 'string' ? rawBody.category : undefined) ??
+    (rawId && rawId.trim() ? rawId : undefined);
   if (!category?.trim()) {
     throw new HttpError(400, 'Budget id or category is required', 'VALIDATION_ERROR');
   }

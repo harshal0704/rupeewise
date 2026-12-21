@@ -200,7 +200,7 @@ describe('GET /api/cron/check-alerts', () => {
       ])
     );
     expect(notificationInsert?.params).not.toContain('user-b');
-    expect(notificationInsert?.params.some((p) => typeof p === 'string' && p.startsWith('/stocks/'))).toBe(true);
+    expect(notificationInsert?.params.some((p) => typeof p === 'string' && p.startsWith('/stock/'))).toBe(true);
 
     const dormantUpdate = H.calls.find(
       (c) => /update public\.price_alerts/i.test(c.text) && !/is_triggered/i.test(c.text)

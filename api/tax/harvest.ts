@@ -51,7 +51,7 @@ export default withHandler(async (req, _res) => {
   const sql = getDb();
   const now = new Date();
 
-  const fyRaw = getQueryParam(req, 'fy')?.trim();
+  const fyRaw = (getQueryParam(req, 'fy') ?? getQueryParam(req, 'financialYear'))?.trim();
   const financialYear = fyRaw || currentFinancialYearIST(now);
   if (!(SUPPORTED_FYS as readonly string[]).includes(financialYear)) {
     throw validationError(

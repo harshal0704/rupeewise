@@ -4,7 +4,7 @@ import { getDb } from '../_lib/db';
 import { fetchNews, getMutualFund, getQuotes } from '../_lib/marketProviders';
 import { enforceAiRateLimit, generateAiText, parseAiJson, requireAiConfig } from '../_lib/ai';
 import { requireMethod, withHandler } from '../_lib/http';
-import { asNumber, toIsoDate } from '../_lib/rest';
+import { asNumber, toIsoDate, yahooSymbol } from '../_lib/rest';
 
 type Row = Record<string, any>;
 
@@ -32,7 +32,12 @@ export default withHandler(async (req, res) => {
     sql`select id, merchant, amount, category, type, frequency, next_due_date, kind from public.recurring_transactions where user_id = ${userId} and is_active = true order by next_due_date asc` as Promise<Row[]>,
   ]);
 
-  const stockSymbols = [...new Set(holdings.filter((h) => h.type !== 'mutual_fund').map((h) => String(h.symbol)).filter(Boolean))];
+  const stockSymbols = [...new Set(
+    holdings
+      .filter((h) => h.type !== 'mutual_fund')
+      .map((h) => yahooSymbol(String(h.symbol), h.exchange ? String(h.exchange) : null))
+      .filter(Boolean)
+  )];
   let stockQuotes: Awaited<ReturnType<typeof getQuotes>> = [];
   try {
     stockQuotes = stockSymbols.length ? await getQuotes(stockSymbols, {}) : [];

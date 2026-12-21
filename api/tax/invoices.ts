@@ -62,7 +62,7 @@ export default withHandler(async (req, _res) => {
         user_id, file_url, blob_key, file_name, file_type, vendor_name,
         invoice_number, invoice_date, due_date, subtotal, tax_amount,
         total_amount, currency, gst_number, line_items, category,
-        expense_type, status, anomaly_flag, anomaly_reason
+        expense_type, status, journal_entry, anomaly_flag, anomaly_reason
       )
       values (
         ${userId}, ${input.fileUrl ?? null}, ${input.blobKey ?? null},
@@ -73,7 +73,8 @@ export default withHandler(async (req, _res) => {
         ${input.currency ?? 'INR'}, ${input.gstNumber ?? null},
         ${JSON.stringify(input.lineItems ?? [])}::jsonb,
         ${input.category ?? null}, ${input.expenseType ?? 'Personal'},
-        ${input.status ?? 'Draft'}, ${Boolean(input.anomalyFlag)},
+        ${input.status ?? 'Draft'}, ${input.journalEntry ?? null},
+        ${Boolean(input.anomalyFlag)},
         ${input.anomalyReason ?? null}
       )
       returning *
@@ -129,6 +130,10 @@ export default withHandler(async (req, _res) => {
       category: input.category !== undefined ? input.category : existing.category ?? null,
       expense_type: input.expenseType ?? existing.expense_type ?? 'Personal',
       status: input.status ?? existing.status ?? 'Draft',
+      journal_entry:
+        input.journalEntry !== undefined
+          ? input.journalEntry
+          : existing.journal_entry ?? null,
       anomaly_flag:
         input.anomalyFlag !== undefined
           ? input.anomalyFlag
@@ -158,6 +163,7 @@ export default withHandler(async (req, _res) => {
           category = ${merged.category},
           expense_type = ${merged.expense_type},
           status = ${merged.status},
+          journal_entry = ${merged.journal_entry},
           anomaly_flag = ${merged.anomaly_flag},
           anomaly_reason = ${merged.anomaly_reason},
           updated_at = now()

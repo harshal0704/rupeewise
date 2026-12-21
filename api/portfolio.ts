@@ -89,7 +89,7 @@ export default withHandler(async (req, _res) => {
       ),
     ]);
 
-    const quoteBySymbol = new Map(quotes.map((q) => [q.symbol, q]));
+    const quoteBySymbol = new Map<string, any>(quotes.map((q: any) => [q.symbol, q] as [string, any]));
     let isStale = false;
     const asOfCandidates: string[] = [];
     const cashflows: Array<{ amount: number; date: Date }> = [];

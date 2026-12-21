@@ -67,11 +67,15 @@ export default withHandler(async (req, res) => {
   const { userId } = await requireAuth(req);
   const body = await parseBody(req, aiParseDocumentInputSchema);
 
-  if (!body.text?.trim() && !body.imageBase64?.trim() && !body.imageUrl?.trim()) {
-    throw new HttpError(400, 'Text or an image is required', 'VALIDATION_ERROR');
+  if (!body.text?.trim() && !body.imageBase64?.trim()) {
+    throw new HttpError(
+      400,
+      'Text or base64 image data is required (remote imageUrl fetching is not supported)',
+      'VALIDATION_ERROR'
+    );
   }
 
-  const config = requireAiConfig(req, { vision: Boolean(body.imageBase64 || body.imageUrl) });
+  const config = requireAiConfig(req, { vision: Boolean(body.imageBase64) });
   await enforceAiRateLimit(res, {
     userId,
     endpoint: 'ai-parse-document',

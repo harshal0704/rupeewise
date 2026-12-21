@@ -1,7 +1,7 @@
 import { getDb } from '../_lib/db';
 import { getMutualFund, getQuotes } from '../_lib/marketProviders';
 import { getHeader, HttpError, requireMethod, withHandler } from '../_lib/http';
-import { asNumber } from '../_lib/rest';
+import { asNumber, yahooSymbol } from '../_lib/rest';
 
 type Row = Record<string, any>;
 
@@ -49,7 +49,7 @@ export default withHandler(async (req, res) => {
 
       const stockHoldings = holdings.filter((h) => String(h.type).toLowerCase() !== 'mutual_fund');
       const mfHoldings = holdings.filter((h) => String(h.type).toLowerCase() === 'mutual_fund');
-      const stockSymbols = [...new Set(stockHoldings.map((h) => String(h.symbol)).filter(Boolean))];
+      const stockSymbols = [...new Set(stockHoldings.map((h) => yahooSymbol(String(h.symbol), h.exchange ? String(h.exchange) : null)).filter(Boolean))];
 
       let quotes: Awaited<ReturnType<typeof getQuotes>> = [];
       try {
@@ -67,7 +67,9 @@ export default withHandler(async (req, res) => {
       for (const holding of stockHoldings) {
         const quantity = asNumber(holding.quantity);
         const avgPrice = asNumber(holding.avg_price);
-        const quote = quoteBySymbol.get(String(holding.symbol));
+        const rawSymbol = String(holding.symbol);
+        const normalized = yahooSymbol(rawSymbol, holding.exchange ? String(holding.exchange) : null);
+        const quote = quoteBySymbol.get(normalized) ?? quoteBySymbol.get(rawSymbol);
         const livePrice = typeof quote?.price === 'number' ? quote.price : null;
         if (livePrice === null) {
           overallStale = true;
@@ -98,8 +100,9 @@ export default withHandler(async (req, res) => {
       }
 
       const netWorth = totalValue + cash - liabilities;
-      const dayChangePercent = totalValue > 0
-        ? Math.round((dayChange / (totalValue - dayChange)) * 100 * 100) / 100
+      const previousValue = totalValue - dayChange;
+      const dayChangePercent = previousValue > 0
+        ? Math.round((dayChange / previousValue) * 100 * 100) / 100
         : 0;
       const now = new Date();
       const date = now.toISOString().slice(0, 10);

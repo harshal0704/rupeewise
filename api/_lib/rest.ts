@@ -249,6 +249,17 @@ export async function resolveIdFromRequest(
   return requireUuid(raw, field);
 }
 
+/** Normalize a holding symbol to Yahoo Finance format (.NS / .BO for un-suffixed NSE/BSE symbols). */
+export function yahooSymbol(symbol: string, exchange?: string | null): string {
+  const raw = symbol.trim().toUpperCase();
+  if (!raw) return raw;
+  if (raw.startsWith('^') || raw.includes('.')) return raw;
+  const ex = exchange?.trim().toUpperCase();
+  if (ex === 'BSE') return `${raw}.BO`;
+  if (ex === 'NSE') return `${raw}.NS`;
+  return raw;
+}
+
 /** Extract `[id]` dynamic route segment after a path prefix (Vercel path routing). */
 export function pathParam(req: ApiRequest, prefix: string): string | undefined {
   const url = (req as unknown as { url?: string }).url;

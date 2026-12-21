@@ -134,7 +134,7 @@ export default withHandler(async (req, _res) => {
   const financialYear = asString(profile.default_fy) ?? '2026-27';
 
   const taxRows = (await sql`
-    select income, deductions
+    select income, deductions, regime_override
     from public.tax_records
     where user_id = ${userId}
       and financial_year = ${financialYear}
@@ -276,7 +276,7 @@ export default withHandler(async (req, _res) => {
   );
   const [quotes, funds] = await Promise.all([quotePromise, fundPromise]);
 
-  const quoteBySymbol = new Map(quotes.map((q) => [q.symbol, q]));
+  const quoteBySymbol = new Map<string, any>(quotes.map((q: any) => [q.symbol, q] as [string, any]));
   const concentrationInput: ConcentrationHolding[] = [];
   let portfolioValue = 0;
   let portfolioInvested = 0;
@@ -353,9 +353,7 @@ export default withHandler(async (req, _res) => {
 
   const taxRecord = taxRows[0];
   const taxOptimized = Boolean(
-    taxRecord &&
-      hasPositiveValue(parseJsonObject(taxRecord.deductions)) &&
-      !(taxRecord.regime_override === null && false)
+    taxRecord && hasPositiveValue(parseJsonObject(taxRecord.deductions))
   );
 
   const healthScore = computeHealthScore({

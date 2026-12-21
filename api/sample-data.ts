@@ -403,9 +403,9 @@ export default withHandler(async (req, res) => {
         ${JSON.stringify({
           section80C: 150000,
           section80D: 25000,
-          nps80CCD1B: 50000,
+          nps80CCD: 50000,
           hra: 0,
-          homeLoanInterest: 200000,
+          homeLoanInterest24B: 200000,
         })}::jsonb,
         null,
         true

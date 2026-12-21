@@ -85,7 +85,12 @@ export default withHandler(async (req, res) => {
     let shouldTrigger = false;
     if (condition === 'above') shouldTrigger = price > threshold;
     else if (condition === 'below') shouldTrigger = price < threshold;
-    else if (condition === 'percent_change') {
+    else if (condition === 'crosses') {
+      const prev = typeof alert.last_checked_price === 'number' || (alert.last_checked_price !== null && alert.last_checked_price !== undefined)
+        ? asNumber(alert.last_checked_price)
+        : null;
+      shouldTrigger = prev !== null && ((prev < threshold && price >= threshold) || (prev > threshold && price <= threshold));
+    } else if (condition === 'percent_change') {
       shouldTrigger = percentChange !== null && Math.abs(percentChange) >= threshold;
     }
 
@@ -112,7 +117,7 @@ export default withHandler(async (req, res) => {
           ${title},
           ${message},
           ${'price_alert'},
-          ${`/stocks/${encodeURIComponent(String(alert.symbol))}`}
+          ${`/stock/${encodeURIComponent(String(alert.symbol))}`}
         )
       `;
       triggered += 1;

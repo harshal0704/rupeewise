@@ -37,6 +37,7 @@ export const invoicePatchSchema = z.object({
   category: z.string().max(60).optional(),
   expenseType: z.enum(['Business', 'Personal', 'Mixed']).optional(),
   status: z.enum(['Draft', 'Approved', 'Rejected', 'Booked']).optional(),
+  journalEntry: z.string().max(1000).optional(),
   anomalyFlag: z.boolean().optional(),
   anomalyReason: z.string().max(500).optional(),
 });

@@ -136,7 +136,7 @@ export const priceAlertInputSchema = z.object({
   symbol: z.string().trim().min(1).max(40),
   exchange: z.enum(['NSE', 'BSE', 'US', 'AMFI']).default('NSE'),
   targetPrice: positiveNumber,
-  condition: z.enum(['above', 'below']).default('above'),
+  condition: z.enum(['above', 'below', 'crosses', 'percent_change']).default('above'),
   notes: z.string().max(300).optional(),
 });
 export const priceAlertPatchSchema = priceAlertInputSchema.partial().extend({
@@ -205,6 +205,7 @@ export const courseInputSchema = z.object({
   title: z.string().trim().min(1).max(200),
   description: z.string().max(1200).optional(),
   category: z.string().trim().max(60).optional(),
+  lessons: z.array(z.unknown()).optional(),
   progress: z.coerce.number().min(0).max(100).optional(),
   completed: z.boolean().optional(),
   content: z.unknown().optional(),
@@ -212,6 +213,7 @@ export const courseInputSchema = z.object({
 export const chatInputSchema = z.object({
   message: z.string().trim().min(1).max(4000),
   sessionId: z.string().uuid().nullish(),
+  role: z.enum(['user', 'assistant']).optional(),
   context: z.record(z.string(), z.unknown()).optional(),
 });
 export const notificationPatchSchema = z.object({
@@ -256,6 +258,7 @@ export const invoiceInputSchema = z.object({
   category: z.string().max(60).optional(),
   expenseType: z.enum(['Business', 'Personal', 'Mixed']).default('Personal'),
   status: z.enum(['Draft', 'Approved', 'Rejected', 'Booked']).default('Draft'),
+  journalEntry: z.string().max(1000).optional(),
   anomalyFlag: z.boolean().optional(),
   anomalyReason: z.string().max(500).optional(),
 });
