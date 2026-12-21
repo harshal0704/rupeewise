@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { resetPublicRateLimitsForTests } from '@/api/_lib/rateLimit';
 import { fetchNews, type CacheAdapter } from '@/api/_lib/marketProviders';
-import newsHandler from '@/api/news';
+import newsHandler from '@/api/_routes/news';
 
 const NOW = new Date('2026-12-21T06:00:00.000Z');
 

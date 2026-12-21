@@ -18,8 +18,8 @@ vi.mock('@/api/_lib/marketProviders', () => ({
   getMutualFund: (...args: any[]) => H.getMutualFund(...args),
 }));
 
-import checkAlertsHandler from '@/api/cron/check-alerts';
-import snapshotPortfolioHandler from '@/api/cron/snapshot-portfolio';
+import checkAlertsHandler from '@/api/_routes/cron/check-alerts';
+import snapshotPortfolioHandler from '@/api/_routes/cron/snapshot-portfolio';
 
 const CRON_SECRET = 'cron-secret-test-123';
 const savedCronSecret = process.env.CRON_SECRET;

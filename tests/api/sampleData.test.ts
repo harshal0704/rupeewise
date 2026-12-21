@@ -26,7 +26,7 @@ vi.mock('@/api/_lib/rateLimit', () => ({
   })),
 }));
 
-import sampleDataHandler from '@/api/sample-data';
+import sampleDataHandler from '@/api/_routes/sample-data';
 
 const AUTH_HEADERS = { authorization: 'Bearer test-token' };
 

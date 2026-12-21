@@ -8,13 +8,13 @@ import {
   normalizeSymbol,
   type CacheAdapter,
 } from '@/api/_lib/marketProviders';
-import quoteHandler from '@/api/market/quote';
-import indicesHandler from '@/api/market/indices';
-import historyHandler from '@/api/market/history';
-import actionsHandler from '@/api/market/actions';
-import searchHandler from '@/api/market/search';
-import mfSearchHandler from '@/api/mf/search';
-import mfDetailHandler from '@/api/mf/[code]';
+import quoteHandler from '@/api/_routes/market/quote';
+import indicesHandler from '@/api/_routes/market/indices';
+import historyHandler from '@/api/_routes/market/history';
+import actionsHandler from '@/api/_routes/market/actions';
+import searchHandler from '@/api/_routes/market/search';
+import mfSearchHandler from '@/api/_routes/mf/search';
+import mfDetailHandler from '@/api/_routes/mf/[code]';
 
 const OPEN_TIME = new Date('2026-12-21T06:00:00.000Z'); // Mon 11:30 IST
 const QUOTE_TS_SEC = Math.floor(new Date('2026-12-21T05:59:30.000Z').getTime() / 1000);

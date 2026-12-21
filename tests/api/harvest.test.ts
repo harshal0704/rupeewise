@@ -30,7 +30,7 @@ vi.mock('@/api/_lib/marketProviders', () => ({
   getMutualFund: H.getMutualFund,
 }));
 
-import harvestHandler from '@/api/tax/harvest';
+import harvestHandler from '@/api/_routes/tax/harvest';
 
 const AUTH_HEADERS = { authorization: 'Bearer test-token' };
 

@@ -52,12 +52,12 @@ vi.mock('@vercel/blob/client', () => ({
   generateClientTokenFromReadWriteToken: (...args: any[]) => H.signBlobToken(...args),
 }));
 
-import chatHandler from '@/api/ai/chat';
-import briefHandler from '@/api/ai/brief';
-import categorizeHandler from '@/api/ai/categorize';
-import parseDocumentHandler from '@/api/ai/parse-document';
-import screenerHandler from '@/api/ai/screener';
-import uploadSignHandler from '@/api/uploads/sign';
+import chatHandler from '@/api/_routes/ai/chat';
+import briefHandler from '@/api/_routes/ai/brief';
+import categorizeHandler from '@/api/_routes/ai/categorize';
+import parseDocumentHandler from '@/api/_routes/ai/parse-document';
+import screenerHandler from '@/api/_routes/ai/screener';
+import uploadSignHandler from '@/api/_routes/uploads/sign';
 
 const AUTH_HEADERS = { authorization: 'Bearer test-token' };
 const ENV_KEYS = [

@@ -225,7 +225,7 @@ describe('GET /api/health', () => {
     const prev = process.env.DATABASE_URL;
     delete process.env.DATABASE_URL;
     try {
-      const { default: health } = await import('@/api/health');
+      const { default: health } = await import('@/api/_routes/health');
       const res = createRes();
       await (health as any)({ method: 'GET', headers: {} }, res);
       expect(res.statusCode).toBe(503);
@@ -237,7 +237,7 @@ describe('GET /api/health', () => {
   });
 
   it('rejects non-GET methods with 405', async () => {
-    const { default: health } = await import('@/api/health');
+    const { default: health } = await import('@/api/_routes/health');
     const res = createRes();
     await (health as any)({ method: 'POST', headers: {} }, res);
     expect(res.statusCode).toBe(405);

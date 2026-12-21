@@ -27,7 +27,7 @@ vi.mock('@/api/_lib/db', () => ({
   getDb: () => H.sql,
 }));
 
-import accountHandler from '@/api/account/index';
+import accountHandler from '@/api/_routes/account/index';
 
 const AUTH_HEADERS = { authorization: 'Bearer test-token' };
 
