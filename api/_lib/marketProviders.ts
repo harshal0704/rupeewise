@@ -72,7 +72,7 @@ const YAHOO_SEARCH_URL = 'https://query1.finance.yahoo.com/v1/finance/search';
 const AMFI_SEARCH_BASE = 'https://api.mfapi.in/mf/search';
 const AMFI_DETAIL_BASE = 'https://api.mfapi.in/mf/';
 const MAX_UPSTREAM_CHARS = 2_000_000;
-const USER_AGENT = 'Mozilla/5.0 (compatible; RupeeWise/2.0; +https://rupeewise.app)';
+const USER_AGENT = 'Mozilla/5.0 (compatible; RupeeWise/2.0; +https://rupeewise.harshal.pro)';
 const DEFAULT_TIMEOUT_MS = 8_000;
 
 export const INDEX_SYMBOLS = [

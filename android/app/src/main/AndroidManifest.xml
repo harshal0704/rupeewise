@@ -27,8 +27,8 @@
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="https" android:host="rupeewise.app" android:pathPrefix="/auth" />
-                <data android:scheme="https" android:host="rupeewise.app" android:pathPrefix="/stock" />
+                <data android:scheme="https" android:host="rupeewise.harshal.pro" android:pathPrefix="/auth" />
+                <data android:scheme="https" android:host="rupeewise.harshal.pro" android:pathPrefix="/stock" />
             </intent-filter>
 
         </activity>
