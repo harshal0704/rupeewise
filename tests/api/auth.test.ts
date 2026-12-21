@@ -115,6 +115,23 @@ describe('verifyAuth', () => {
     expect(user?.userId).toBe(USER_ID);
   });
 
+  it('accepts NEON_AUTH_URL origin when NEON_AUTH_URL includes a path suffix', async () => {
+    const prevUrl = process.env.NEON_AUTH_URL;
+    const prevIssuer = process.env.NEON_AUTH_ISSUER;
+    process.env.NEON_AUTH_URL = 'https://auth.example.test/neondb/auth';
+    delete process.env.NEON_AUTH_ISSUER;
+    try {
+      const originToken = await signToken({}, { issuer: 'https://auth.example.test' });
+      const user = await verifyAuth(fetchReq(originToken), { jwks: localJwks });
+      expect(user?.userId).toBe(USER_ID);
+    } finally {
+      if (prevUrl === undefined) delete process.env.NEON_AUTH_URL;
+      else process.env.NEON_AUTH_URL = prevUrl;
+      if (prevIssuer === undefined) delete process.env.NEON_AUTH_ISSUER;
+      else process.env.NEON_AUTH_ISSUER = prevIssuer;
+    }
+  });
+
   it('rejects tokens whose sub is not a UUID', async () => {
     const badSub = await signToken({ sub: 'not-a-uuid' });
     expect(await verifyAuth(fetchReq(badSub), options())).toBeNull();

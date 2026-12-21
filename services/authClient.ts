@@ -112,15 +112,82 @@ export async function getSessionSnapshot(): Promise<AuthSessionSnapshot> {
   }
 }
 
-export async function getAccessToken(): Promise<string | null> {
+let cachedJwt: { token: string; expMs: number } | null = null;
+let inflightJwtFetch: Promise<string | null> | null = null;
+
+function looksLikeJwt(token: unknown): token is string {
+  return typeof token === 'string' && token.split('.').length === 3 && token.startsWith('eyJ');
+}
+
+function decodeJwtExpMs(jwt: string): number {
+  try {
+    const payloadPart = jwt.split('.')[1];
+    const normalized = payloadPart.replace(/-/g, '+').replace(/_/g, '/');
+    const padded = normalized.padEnd(normalized.length + ((4 - (normalized.length % 4)) % 4), '=');
+    const decoded = JSON.parse(atob(padded)) as { exp?: unknown };
+    if (typeof decoded.exp === 'number') return decoded.exp * 1000;
+  } catch {
+    // ignore malformed token
+  }
+  return Date.now() + 5 * 60 * 1000;
+}
+
+export function clearCachedJwt(): void {
+  cachedJwt = null;
+}
+
+async function fetchFreshJwtFromTokenEndpoint(): Promise<string | null> {
+  if (inflightJwtFetch) return inflightJwtFetch;
+  inflightJwtFetch = (async () => {
+    try {
+      const response = await fetch(`${NEON_AUTH_URL}/token`, {
+        method: 'GET',
+        credentials: 'include',
+        headers: { Accept: 'application/json' },
+      });
+      const headerJwt = response.headers.get('set-auth-jwt');
+      if (looksLikeJwt(headerJwt)) {
+        cachedJwt = { token: headerJwt, expMs: decodeJwtExpMs(headerJwt) };
+        return headerJwt;
+      }
+      if (!response.ok) return null;
+      const body = (await response.json()) as { token?: unknown };
+      if (looksLikeJwt(body?.token)) {
+        cachedJwt = { token: body.token, expMs: decodeJwtExpMs(body.token) };
+        return body.token;
+      }
+      return null;
+    } catch {
+      return null;
+    } finally {
+      inflightJwtFetch = null;
+    }
+  })();
+  return inflightJwtFetch;
+}
+
+export async function getAccessToken(forceRefresh = false): Promise<string | null> {
   if (!isAuthConfigured) return null;
+  if (forceRefresh) {
+    cachedJwt = null;
+    return fetchFreshJwtFromTokenEndpoint();
+  }
+  if (cachedJwt && cachedJwt.expMs - Date.now() > 30_000) {
+    return cachedJwt.token;
+  }
   try {
     const result: any = await (authClient as any).getSession();
-    const token = result?.data?.session?.token;
-    return typeof token === 'string' ? token : null;
+    const candidate = result?.data?.session?.token;
+    if (looksLikeJwt(candidate)) {
+      cachedJwt = { token: candidate, expMs: decodeJwtExpMs(candidate) };
+      return candidate;
+    }
   } catch {
-    return null;
+    // Fall through to /token endpoint.
   }
+  // Better Auth sometimes returns an opaque session token instead of an EdDSA JWT;
+  // /api/auth/token always mints a fresh verifiable EdDSA JWT from the session cookie.
+  return fetchFreshJwtFromTokenEndpoint();
 }
 
 export async function signInWithPassword(email: string, password: string): Promise<void> {
@@ -251,6 +318,7 @@ export async function resetPasswordWithOtp(
 }
 
 export async function signOutEverywhere(): Promise<void> {
+  clearCachedJwt();
   try {
     await (authClient as any).signOut();
   } catch {

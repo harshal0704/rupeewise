@@ -1,6 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import {
   authClient,
+  clearCachedJwt,
   clearDraftKeys,
   getSessionSnapshot,
   isAuthConfigured,
@@ -66,7 +67,8 @@ interface AuthContextType {
   loginWithOtp: (email: string, code: string) => Promise<void>;
   loginWithGoogle: (callbackURL?: string) => Promise<void>;
   logout: () => Promise<void>;
-  refreshProfile: () => Promise<void>;
+  refreshProfile: () => Promise<AuthProfile | null>;
+  setProfileData: (next: AuthProfile | null) => void;
   refreshSession: () => Promise<void>;
 }
 
@@ -95,6 +97,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [preferences, setPreferencesState] = useState<UserPreferences>({});
   const [profileLoading, setProfileLoading] = useState(false);
   const [profileLoadedFor, setProfileLoadedFor] = useState<string | null>(null);
+  const [sessionRevoked, setSessionRevoked] = useState(false);
   const prefWriteSeqRef = useRef(0);
   const preferencesRef = useRef<UserPreferences>({});
   useEffect(() => {
@@ -111,12 +114,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       }
     : null;
 
-  const user = hookUser ?? snapshot.user;
+  const user = sessionRevoked ? null : hookUser ?? snapshot.user;
   const sessionPending = Boolean(sessionState?.isPending);
 
   // Fallback/manual session fetch so we still hydrate if the hook is unavailable.
   const refreshSession = useCallback(async () => {
     const next = await getSessionSnapshot();
+    if (next.user) setSessionRevoked(false);
     setSnapshot(next);
     if (typeof sessionState?.refetch === 'function') {
       try {
@@ -144,9 +148,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     };
   }, []);
 
-  // Reset in-memory auth state on 401 from authenticated API requests without wiping drafts.
+  // Reset in-memory auth state on 401 from authenticated API requests without wiping drafts
+  // and without looping when Better Auth's useSession() hook still holds a stale user object.
   useEffect(() => {
     return onUnauthorized(() => {
+      clearCachedJwt();
+      setSessionRevoked(true);
       setSnapshot({ user: null, token: null });
       setProfile(null);
       setProfileLoadedFor(null);
@@ -165,12 +172,16 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   }, [refreshSession]);
 
-  const fetchProfile = useCallback(async (userId: string) => {
+  const fetchProfile = useCallback(async (userId: string): Promise<AuthProfile | null> => {
     try {
       const res = await api.profile.get();
-      setProfile(normalizeProfile(res.profile));
+      const normalized = normalizeProfile(res.profile);
+      setProfile(normalized);
+      return normalized;
     } catch {
-      setProfile(null);
+      // Keep any existing profile on transient errors so already-onboarded users
+      // are never bounced back into /onboarding.
+      return null;
     } finally {
       setProfileLoadedFor(userId);
     }
@@ -204,6 +215,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const login = useCallback(
     async (email: string, password: string) => {
+      clearCachedJwt();
+      setSessionRevoked(false);
       await signInWithPassword(email, password);
       await refreshSession();
     },
@@ -212,6 +225,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const signup = useCallback(
     async (name: string, email: string, password: string) => {
+      clearCachedJwt();
+      setSessionRevoked(false);
       const result = await signUpWithPassword({ name, email, password });
       if (!result.needsVerification) {
         await refreshSession();
@@ -223,6 +238,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const loginWithOtp = useCallback(
     async (email: string, code: string) => {
+      clearCachedJwt();
+      setSessionRevoked(false);
       await signInWithEmailOtp(email, code);
       await refreshSession();
     },
@@ -247,9 +264,19 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   }, [sessionState]);
 
-  const refreshProfile = useCallback(async () => {
-    if (user?.id) await fetchProfile(user.id);
+  const refreshProfile = useCallback(async (): Promise<AuthProfile | null> => {
+    if (!user?.id) return null;
+    return fetchProfile(user.id);
   }, [user?.id, fetchProfile]);
+
+  const setProfileData = useCallback(
+    (next: AuthProfile | null) => {
+      const normalized = normalizeProfile(next);
+      setProfile(normalized);
+      if (user?.id) setProfileLoadedFor(user.id);
+    },
+    [user?.id]
+  );
 
   const persistPreferences = useCallback(async (patch: Partial<UserPreferences>) => {
     const seq = ++prefWriteSeqRef.current;
@@ -314,6 +341,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       loginWithGoogle,
       logout,
       refreshProfile,
+      setProfileData,
       refreshSession,
     }),
     [
@@ -331,6 +359,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       loginWithGoogle,
       logout,
       refreshProfile,
+      setProfileData,
       refreshSession,
     ]
   );

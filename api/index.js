@@ -280,18 +280,31 @@ function resolveJwks(options) {
   }
   return cached;
 }
-function resolveIssuer(options) {
-  const issuer = options?.issuer ?? process.env.NEON_AUTH_ISSUER ?? process.env.NEON_AUTH_URL;
-  if (!issuer || !issuer.trim()) {
+function resolveAllowedIssuers(options) {
+  if (options?.issuer) {
+    return /* @__PURE__ */ new Set([normalizeIssuer(options.issuer)]);
+  }
+  const allowed = /* @__PURE__ */ new Set();
+  const envIssuer = process.env.NEON_AUTH_ISSUER?.trim();
+  const envUrl = process.env.NEON_AUTH_URL?.trim();
+  if (envIssuer) allowed.add(normalizeIssuer(envIssuer));
+  if (envUrl) {
+    allowed.add(normalizeIssuer(envUrl));
+    try {
+      allowed.add(normalizeIssuer(new URL(envUrl).origin));
+    } catch {
+    }
+  }
+  if (allowed.size === 0) {
     throw new HttpError(500, "Authentication is not configured", "AUTH_NOT_CONFIGURED");
   }
-  return normalizeIssuer(issuer);
+  return allowed;
 }
 async function verifyAuth(req, options) {
   const token = extractBearerToken(req);
   if (!token) return null;
   const key = resolveJwks(options);
-  const expectedIssuer = resolveIssuer(options);
+  const allowedIssuers = resolveAllowedIssuers(options);
   try {
     const { payload } = await jwtVerify(token, key, {
       algorithms: ["EdDSA"],
@@ -299,7 +312,7 @@ async function verifyAuth(req, options) {
     });
     if (typeof payload.exp !== "number") return null;
     if (typeof payload.iss !== "string") return null;
-    if (normalizeIssuer(payload.iss) !== expectedIssuer) return null;
+    if (!allowedIssuers.has(normalizeIssuer(payload.iss))) return null;
     if (typeof payload.sub !== "string" || !UUID_RE.test(payload.sub)) return null;
     const email = typeof payload.email === "string" && payload.email ? payload.email : void 0;
     return email ? { userId: payload.sub, email } : { userId: payload.sub };

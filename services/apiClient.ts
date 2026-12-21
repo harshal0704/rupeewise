@@ -65,22 +65,34 @@ export async function apiFetch<T = unknown>(
     if (token) requestHeaders.Authorization = `Bearer ${token}`;
   }
 
-  let response: Response;
-  try {
-    response = await fetch(buildApiUrl(path, query), {
-      method,
-      headers: requestHeaders,
-      body: body === undefined ? undefined : JSON.stringify(body),
-      signal,
-      credentials: 'omit',
-    });
-  } catch (error) {
-    if (error instanceof DOMException && error.name === 'AbortError') throw error;
-    throw new ApiError(
-      'Network error — check your connection and try again.',
-      0,
-      'NETWORK_ERROR'
-    );
+  const performFetch = async (hdrs: Record<string, string>) => {
+    try {
+      return await fetch(buildApiUrl(path, query), {
+        method,
+        headers: hdrs,
+        body: body === undefined ? undefined : JSON.stringify(body),
+        signal,
+        credentials: 'omit',
+      });
+    } catch (error) {
+      if (error instanceof DOMException && error.name === 'AbortError') throw error;
+      throw new ApiError(
+        'Network error — check your connection and try again.',
+        0,
+        'NETWORK_ERROR'
+      );
+    }
+  };
+
+  let response = await performFetch(requestHeaders);
+
+  // Retry once on 401 with a freshly minted EdDSA JWT from /api/auth/token before giving up.
+  if (response.status === 401 && auth) {
+    const refreshedToken = await getAccessToken(true);
+    if (refreshedToken && refreshedToken !== requestHeaders.Authorization?.replace(/^Bearer\s+/i, '')) {
+      requestHeaders.Authorization = `Bearer ${refreshedToken}`;
+      response = await performFetch(requestHeaders);
+    }
   }
 
   const text = await response.text();

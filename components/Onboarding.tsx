@@ -66,7 +66,7 @@ const INCOME_TYPES: Array<{ id: IncomeType; label: string; hint: string }> = [
 const STEPS = ['Identity', 'Monthly Money', 'Goals & Risk', 'Tax & Theme', 'Ready'];
 
 const Onboarding: React.FC = () => {
-  const { user, profile, preferences, refreshProfile, setPreferences } = useAuth();
+  const { user, profile, preferences, setProfileData, setPreferences } = useAuth();
   const { themes, setThemeAndMode } = useTheme();
   const { toast } = useDialog();
   const navigate = useNavigate();
@@ -104,6 +104,12 @@ const Onboarding: React.FC = () => {
     }
     return defaults;
   });
+
+  useEffect(() => {
+    if (profile?.onboardingCompleted && !saving) {
+      navigate('/', { replace: true });
+    }
+  }, [profile?.onboardingCompleted, saving, navigate]);
 
   useEffect(() => {
     try {
@@ -196,7 +202,7 @@ const Onboarding: React.FC = () => {
     setSaving(true);
     setError('');
     try {
-      await api.profile.update({
+      const saved = await api.profile.update({
         fullName: draft.fullName.trim(),
         jobTitle: draft.jobTitle.trim() || null,
         dream: draft.dream.trim() || null,
@@ -237,7 +243,12 @@ const Onboarding: React.FC = () => {
       }
 
       setPreferences({ theme: draft.theme, displayMode: draft.displayMode });
-      await refreshProfile();
+      // Commit returned profile optimistically so ProtectedRoute sees onboardingCompleted: true
+      // immediately and never bounces back to /onboarding.
+      setProfileData({
+        ...(saved.profile ?? {}),
+        onboardingCompleted: true,
+      });
       try {
         localStorage.removeItem(draftKey);
       } catch {
