@@ -1,0 +1,14 @@
+{
+  "applinks": {
+    "apps": [],
+    "details": [
+      {
+        "appID": "REPLACE_TEAM_ID.app.rupeewise.mobile",
+        "paths": ["/auth/*", "/reset-password", "/stock/*", "/*"]
+      }
+    ]
+  },
+  "webcredentials": {
+    "apps": ["REPLACE_TEAM_ID.app.rupeewise.mobile"]
+  }
+}

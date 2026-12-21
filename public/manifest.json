@@ -1,29 +1,61 @@
 {
-    "name": "RupeeWise",
-    "short_name": "RupeeWise",
-    "description": "Premium Financial Intelligence for India",
-    "start_url": "/",
-    "display": "standalone",
-    "background_color": "#050607",
-    "theme_color": "#D4AF37",
-    "icons": [
-        {
-            "src": "/logo.png",
-            "sizes": "192x192",
-            "type": "image/png",
-            "purpose": "any"
-        },
-        {
-            "src": "/logo.png",
-            "sizes": "512x512",
-            "type": "image/png",
-            "purpose": "maskable"
-        }
-    ],
-    "orientation": "portrait",
-    "scope": "/",
-    "categories": [
-        "finance",
-        "productivity"
-    ]
+  "name": "RupeeWise",
+  "short_name": "RupeeWise",
+  "description": "AI financial intelligence, wealth cockpit, tax planner and trading simulator for India.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#08090a",
+  "theme_color": "#08090a",
+  "icons": [
+    {
+      "src": "/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-192-maskable.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "/icons/icon-512-maskable.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Add Expense",
+      "short_name": "+ Expense",
+      "description": "Quick-add an expense from an SMS or natural language",
+      "url": "/expenses?quick=1",
+      "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "Markets",
+      "short_name": "Markets",
+      "description": "Live NSE/BSE quotes and mutual funds",
+      "url": "/stocks",
+      "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "AI Coach",
+      "short_name": "Coach",
+      "description": "Ask the AI money coach",
+      "url": "/coach",
+      "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    }
+  ],
+  "orientation": "portrait",
+  "scope": "/",
+  "categories": ["finance", "productivity"]
 }
