@@ -32,6 +32,7 @@ import { AmountText } from './ui/AmountText';
 import { Sheet } from './ui/Sheet';
 import { EmptyState } from './ui/EmptyState';
 import { SkeletonCard } from './ui/Skeleton';
+import { PageHeader } from './ui/PageHeader';
 import FinancialTree from './FinancialTree';
 
 type TabId = 'goals' | 'loans' | 'fire' | 'ctc' | 'tree';
@@ -324,12 +325,11 @@ const GoalPlanner: React.FC = () => {
 
   return (
     <div className="space-y-5">
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight">Goals & Planning</h1>
-        <p className="text-sm text-text-secondary">
-          Pots, loan prepayment, FIRE corpus and salary take-home — all deterministic maths.
-        </p>
-      </div>
+      <PageHeader
+        icon={Target}
+        title="Goals & Planning"
+        subtitle="Pots, loan prepayment, FIRE corpus and salary take-home — all deterministic maths."
+      />
 
       <div className="flex gap-1.5 overflow-x-auto rounded-2xl border border-surface-3 bg-surface-1 p-1.5">
         {TABS.map((item) => (

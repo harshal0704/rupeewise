@@ -22,6 +22,7 @@ import { computeDirectVsRegularDrag, computeStepUpSip } from '../lib/wealthTools
 import { AmountText } from './ui/AmountText';
 import { FreshnessBadge } from './ui/FreshnessBadge';
 import { MarketStatusPill } from './ui/MarketStatusPill';
+import { PageHeader } from './ui/PageHeader';
 import { EmptyState } from './ui/EmptyState';
 
 type TabId = 'overview' | 'funds' | 'compare' | 'screener';
@@ -284,15 +285,12 @@ const MarketHub: React.FC = () => {
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight">Invest Hub</h1>
-          <p className="text-sm text-text-secondary">
-            Live NSE/BSE quotes, AMFI mutual funds, Indian news and calculators.
-          </p>
-        </div>
-        <MarketStatusPill />
-      </div>
+      <PageHeader
+        icon={LineChart}
+        title="Invest Hub"
+        subtitle="Live NSE/BSE quotes, AMFI mutual funds, Indian news and calculators."
+        actions={<MarketStatusPill />}
+      />
 
       <div className="flex gap-1.5 overflow-x-auto rounded-2xl border border-surface-3 bg-surface-1 p-1.5">
         {TABS.map((item) => (

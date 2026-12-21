@@ -267,32 +267,41 @@ const Onboarding: React.FC = () => {
     'w-full rounded-2xl border border-surface-3 bg-surface-2 px-4 py-3 text-text-main placeholder:text-text-dim outline-none focus:border-primary';
 
   return (
-    <div className="min-h-screen bg-surface-0 text-text-main px-4 py-6 sm:py-10">
-      <div className="mx-auto w-full max-w-xl">
-        <div className="flex items-center justify-between mb-6">
+    <div className="relative min-h-screen overflow-hidden bg-surface-0 px-4 py-6 text-text-main sm:py-10">
+      <div className="pointer-events-none absolute -left-40 -top-40 h-[480px] w-[480px] rounded-full bg-primary/10 blur-[120px]" />
+      <div className="pointer-events-none absolute -bottom-40 -right-40 h-[420px] w-[420px] rounded-full bg-accent/10 blur-[120px]" />
+      <div className="relative mx-auto w-full max-w-xl">
+        <div className="mb-6 flex items-center justify-between">
           <div className="flex items-center gap-2.5">
-            <img src="/logo.png" alt="RupeeWise" className="w-9 h-9 object-contain" />
-            <span className="font-bold tracking-tight">
-              Rupee<span className="text-primary">Wise</span>
+            <img
+              src="/logo.png"
+              alt="RupeeWise"
+              className="h-10 w-10 object-contain drop-shadow-[0_0_12px_var(--primary-glow)]"
+            />
+            <span className="text-lg font-black tracking-tight">
+              Rupee<span className="gradient-text">Wise</span>
             </span>
           </div>
-          <span className="text-xs font-medium text-text-muted">
+          <span className="rounded-full border border-surface-3 bg-surface-1/60 px-3 py-1 text-xs font-semibold text-text-muted">
             Step {step + 1} of {STEPS.length}
           </span>
         </div>
 
-        <div className="flex gap-1.5 mb-6" aria-hidden>
+        <div className="mb-6 flex gap-1.5" aria-hidden>
           {STEPS.map((label, index) => (
             <div
               key={label}
-              className={`h-1.5 flex-1 rounded-full transition-colors ${
-                index <= step ? 'bg-primary' : 'bg-surface-3'
+              className={`h-1.5 flex-1 rounded-full transition-all duration-500 ${
+                index <= step
+                  ? 'bg-gradient-to-r from-primary to-accent shadow-[0_0_10px_var(--primary-glow)]'
+                  : 'bg-surface-3'
               }`}
             />
           ))}
         </div>
 
-        <div className="rounded-3xl border border-surface-3 bg-surface-1 p-5 sm:p-7">
+        <div className="glass-panel relative overflow-hidden rounded-3xl border-surface-3 p-5 shadow-2xl sm:p-7">
+          <div className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-primary/40 to-transparent" />
           {step === 0 && (
             <section className="space-y-4 animate-fade-in">
               <div>
@@ -785,7 +794,7 @@ const Onboarding: React.FC = () => {
               <button
                 type="button"
                 onClick={next}
-                className="rounded-2xl bg-primary px-5 py-3 text-sm font-bold text-primary-foreground flex items-center gap-2"
+                className="flex items-center gap-2 rounded-2xl bg-gradient-to-r from-primary to-accent px-5 py-3 text-sm font-bold text-primary-foreground shadow-lg shadow-primary/20 transition-all hover:-translate-y-0.5"
               >
                 Continue
                 <ArrowRight size={16} />
@@ -795,7 +804,7 @@ const Onboarding: React.FC = () => {
                 type="button"
                 onClick={complete}
                 disabled={saving}
-                className="rounded-2xl bg-primary px-5 py-3 text-sm font-bold text-primary-foreground flex items-center gap-2 disabled:opacity-50"
+                className="flex items-center gap-2 rounded-2xl bg-gradient-to-r from-primary to-accent px-5 py-3 text-sm font-bold text-primary-foreground shadow-lg shadow-primary/20 transition-all hover:-translate-y-0.5 disabled:translate-y-0 disabled:opacity-50"
               >
                 {saving ? (
                   <span className="h-4 w-4 animate-spin rounded-full border-2 border-primary-foreground/30 border-t-primary-foreground" />

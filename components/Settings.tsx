@@ -12,6 +12,7 @@ import {
   LogOut,
   Plus,
   Save,
+  Settings as SettingsIcon,
   ShieldAlert,
   Sparkles,
   Trash2,
@@ -23,6 +24,7 @@ import { api } from '../services/api';
 import { aiClient } from '../services/aiClient';
 import { clearDraftKeys } from '../services/authClient';
 import { AmountText } from './ui/AmountText';
+import { PageHeader } from './ui/PageHeader';
 
 const inputClass =
   'w-full rounded-xl border border-surface-3 bg-surface-2 px-3 py-2.5 text-sm text-text-main outline-none focus:border-primary';
@@ -310,12 +312,11 @@ const Settings: React.FC = () => {
 
   return (
     <div className="space-y-5">
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight">Settings</h1>
-        <p className="text-sm text-text-secondary">
-          Signed in as {displayName} · {user?.email}
-        </p>
-      </div>
+      <PageHeader
+        icon={SettingsIcon}
+        title="Settings"
+        subtitle={`Signed in as ${displayName} · ${user?.email ?? ''}`}
+      />
 
       {/* Profile */}
       <section className="rounded-3xl border border-surface-3 bg-surface-1 p-5">

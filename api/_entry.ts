@@ -43,6 +43,8 @@ import aiBrief from './_routes/ai/brief';
 import aiCategorize from './_routes/ai/categorize';
 import aiParseDocument from './_routes/ai/parse-document';
 import aiScreener from './_routes/ai/screener';
+import aiCourse from './_routes/ai/course';
+import aiQuiz from './_routes/ai/quiz';
 import uploadsSign from './_routes/uploads/sign';
 import uploadsAvatar from './_routes/uploads/avatar';
 import cronCheckAlerts from './_routes/cron/check-alerts';
@@ -91,6 +93,8 @@ const ROUTES: Record<string, Handler> = {
   '/api/ai/categorize': aiCategorize,
   '/api/ai/parse-document': aiParseDocument,
   '/api/ai/screener': aiScreener,
+  '/api/ai/course': aiCourse,
+  '/api/ai/quiz': aiQuiz,
   '/api/uploads/sign': uploadsSign,
   '/api/uploads/avatar': uploadsAvatar,
   '/api/cron/check-alerts': cronCheckAlerts,

@@ -9,6 +9,7 @@ import { useAuth } from '../context/AuthContext';
 import { mapExtractedItrData } from '../lib/mappers';
 import { AmountText } from './ui/AmountText';
 import { Sheet } from './ui/Sheet';
+import { PageHeader } from './ui/PageHeader';
 
 interface ChatMessage {
   id: string;
@@ -249,30 +250,29 @@ const AICoach: React.FC = () => {
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight">AI Coach</h1>
-          <p className="text-sm text-text-secondary">
-            Context-aware guidance powered by server-side AI. Math and prices stay deterministic.
-          </p>
-        </div>
-        <div className="flex gap-2">
-          <button
-            type="button"
-            onClick={() => setHistoryOpen(true)}
-            className="rounded-xl border border-surface-3 bg-surface-1 px-3 py-2.5 text-sm font-semibold flex items-center gap-2"
-          >
-            <History size={15} /> Threads ({sessions.length})
-          </button>
-          <button
-            type="button"
-            onClick={startNewChat}
-            className="rounded-xl bg-primary px-3 py-2.5 text-sm font-bold text-primary-foreground flex items-center gap-2"
-          >
-            <Plus size={16} /> New chat
-          </button>
-        </div>
-      </div>
+      <PageHeader
+        icon={Bot}
+        title="AI Coach"
+        subtitle="Context-aware guidance powered by server-side AI. Math and prices stay deterministic."
+        actions={
+          <>
+            <button
+              type="button"
+              onClick={() => setHistoryOpen(true)}
+              className="rounded-xl border border-surface-3 bg-surface-1 px-3 py-2.5 text-sm font-semibold flex items-center gap-2"
+            >
+              <History size={15} /> Threads ({sessions.length})
+            </button>
+            <button
+              type="button"
+              onClick={startNewChat}
+              className="rounded-xl bg-primary px-3 py-2.5 text-sm font-bold text-primary-foreground flex items-center gap-2"
+            >
+              <Plus size={16} /> New chat
+            </button>
+          </>
+        }
+      />
 
       {canonicalItr && (
         <div className="rounded-2xl border border-surface-3 bg-surface-1 px-4 py-3 text-xs text-text-secondary">

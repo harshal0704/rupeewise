@@ -1,5 +1,20 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { CheckCircle2, Circle, Flame, Plus, Sparkles, Trophy } from 'lucide-react';
+import {
+  Award,
+  BarChart2,
+  BookOpen,
+  CheckCircle2,
+  Circle,
+  DollarSign,
+  Flame,
+  Plus,
+  Rocket,
+  Shield,
+  Sparkles,
+  TrendingUp,
+  Trophy,
+  Zap,
+} from 'lucide-react';
 import { api } from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import { useDialog } from '../context/DialogContext';
@@ -23,7 +38,7 @@ const CHALLENGE_PRESETS = [
   { slug: 'tax-saver', title: 'Tax saver', targetValue: 150000, description: 'Invest ₹1.5L under 80C.' },
 ];
 
-const FinancialTree: React.FC = () => {
+const WealthTree: React.FC = () => {
   const { profile, user } = useAuth();
   const { toast } = useDialog();
   const [loading, setLoading] = useState(true);
@@ -370,6 +385,126 @@ const FinancialTree: React.FC = () => {
       </div>
     </div>
   );
+};
+
+/* ════════════════════════════════════════════════
+   CURRICULUM PATHWAY — used by Academy
+   ════════════════════════════════════════════════ */
+const CURRICULUM_NODES = [
+  { id: 'basics', title: 'Financial Basics', desc: 'Money, Inflation', icon: BookOpen, pos: { x: 50, y: 50 } },
+  { id: 'investing', title: 'Investing 101', desc: 'Stocks, MFs, Risk', icon: TrendingUp, pos: { x: 25, y: 25 } },
+  { id: 'sip', title: 'Mastering SIP', desc: 'Systematic Saving', icon: BarChart2, pos: { x: 75, y: 25 } },
+  { id: 'funds', title: 'Mutual Fund Secrets', desc: 'Direct & Index', icon: DollarSign, pos: { x: 25, y: 75 } },
+  { id: 'portfolio', title: 'Risk & Portfolio', desc: 'Asset Allocation', icon: Shield, pos: { x: 75, y: 75 } },
+  { id: 'psychology', title: 'Market Psychology', desc: 'Greed & Fear', icon: Zap, pos: { x: 50, y: 15 } },
+] as const;
+
+const CURRICULUM_PATHS = [
+  'M 350 300 Q 175 300 175 150',
+  'M 350 300 Q 525 300 525 150',
+  'M 350 300 Q 175 300 175 450',
+  'M 350 300 Q 525 300 525 450',
+  'M 350 300 L 350 90',
+];
+
+export const CurriculumTree: React.FC<{
+  onNodeClick: (topic: string) => void;
+  completedTopics?: string[];
+}> = ({ onNodeClick, completedTopics = [] }) => (
+  <div className="glass-panel relative overflow-hidden rounded-3xl border border-surface-3 bg-surface-0/40">
+    <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_50%_50%,var(--primary-soft),transparent_60%)]" />
+
+    <div className="custom-scrollbar overflow-x-auto">
+      <div className="relative h-[600px] min-w-[700px] w-full">
+        <svg
+          className="pointer-events-none absolute inset-0 h-full w-full"
+          viewBox="0 0 700 600"
+          preserveAspectRatio="none"
+          aria-hidden
+        >
+          <defs>
+            <linearGradient id="activeGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stopColor="var(--primary)" stopOpacity="0.8" />
+              <stop offset="100%" stopColor="var(--secondary)" stopOpacity="0.8" />
+            </linearGradient>
+          </defs>
+          <g className="animate-fade-in">
+            {CURRICULUM_PATHS.map((d) => (
+              <path
+                key={d}
+                d={d}
+                fill="none"
+                stroke="url(#activeGrad)"
+                strokeWidth="2.5"
+                strokeDasharray="6 6"
+                strokeLinecap="round"
+                vectorEffect="non-scaling-stroke"
+                className="animate-dash"
+              />
+            ))}
+          </g>
+        </svg>
+
+        {CURRICULUM_NODES.map((node, index) => {
+          const Icon = node.icon;
+          const isCompleted = completedTopics.includes(node.title);
+          return (
+            <div
+              key={node.id}
+              className="absolute z-10 -translate-x-1/2 -translate-y-1/2"
+              style={{ left: `${node.pos.x}%`, top: `${node.pos.y}%` }}
+            >
+              <button
+                type="button"
+                onClick={() => onNodeClick(node.title)}
+                style={{ animationDelay: `${index * 80}ms` }}
+                className={`animate-scale-in group relative flex w-[150px] cursor-pointer flex-col items-center gap-2 rounded-3xl border p-4 text-center backdrop-blur-md transition-all duration-300 hover:-translate-y-2 ${
+                  isCompleted
+                    ? 'border-primary/50 bg-primary/20 shadow-[0_0_30px_var(--primary-glow)] hover:bg-primary/30'
+                    : 'border-secondary/40 bg-surface-1/80 shadow-xl hover:border-secondary'
+                }`}
+              >
+                <div
+                  className={`rounded-2xl p-4 transition-all duration-300 ${
+                    isCompleted
+                      ? 'bg-primary text-primary-foreground shadow-lg'
+                      : 'bg-secondary/15 text-secondary group-hover:bg-secondary group-hover:text-primary-foreground group-hover:shadow-lg'
+                  }`}
+                >
+                  <Icon size={24} />
+                </div>
+                <div className="max-w-[120px]">
+                  <h4 className="text-sm font-bold tracking-wide text-text-main">{node.title}</h4>
+                  <p className="mt-1 text-[10px] uppercase leading-tight tracking-widest text-text-muted transition-colors group-hover:text-text-secondary">
+                    {node.desc}
+                  </p>
+                </div>
+                {isCompleted && (
+                  <div className="absolute -right-3 -top-3 rounded-full border-2 border-surface-0 bg-success p-1.5 text-primary-foreground shadow-lg">
+                    <Award size={14} strokeWidth={3} />
+                  </div>
+                )}
+              </button>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+
+    <div className="pointer-events-none absolute right-10 top-10 opacity-5">
+      <Rocket size={150} className="text-primary" />
+    </div>
+  </div>
+);
+
+const FinancialTree: React.FC<{
+  onNodeClick?: (topic: string) => void;
+  completedTopics?: string[];
+}> = ({ onNodeClick, completedTopics }) => {
+  if (onNodeClick) {
+    return <CurriculumTree onNodeClick={onNodeClick} completedTopics={completedTopics} />;
+  }
+  return <WealthTree />;
 };
 
 export default FinancialTree;

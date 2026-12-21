@@ -38,34 +38,45 @@ export default withHandler(async (req, res) => {
       .map((h) => yahooSymbol(String(h.symbol), h.exchange ? String(h.exchange) : null))
       .filter(Boolean)
   )];
-  let stockQuotes: Awaited<ReturnType<typeof getQuotes>> = [];
-  try {
-    stockQuotes = stockSymbols.length ? await getQuotes(stockSymbols, {}) : [];
-  } catch {
-    stockQuotes = [];
-  }
-
   const mfSymbols = [...new Set(holdings
     .filter((h) => h.type === 'mutual_fund')
     .map((h) => String(h.scheme_code ?? h.symbol))
     .filter((v) => v && v !== 'null'))];
-  const fundMovers: any[] = [];
-  for (const code of mfSymbols) {
-    try {
-      const fund = await getMutualFund(code, {});
-      fundMovers.push({
-        symbol: code,
-        name: fund.schemeName,
-        price: fund.nav,
-        isStale: fund.isStale,
-        status: fund.status,
-        asOf: fund.navDate,
-        currency: 'INR',
-      });
-    } catch {
-      fundMovers.push({ symbol: code, price: null, isStale: true, status: 'unavailable', asOf: null, currency: 'INR' });
-    }
-  }
+
+  const stockQuotesPromise: Promise<Awaited<ReturnType<typeof getQuotes>>> = stockSymbols.length
+    ? getQuotes(stockSymbols, {}).catch(() => [])
+    : Promise.resolve([]);
+  const fundMoversPromise: Promise<any[]> = Promise.all(
+    mfSymbols.map(async (code) => {
+      try {
+        const fund = await getMutualFund(code, {});
+        return {
+          symbol: code,
+          name: fund.schemeName,
+          price: fund.nav,
+          isStale: fund.isStale,
+          status: fund.status,
+          asOf: fund.navDate,
+          currency: 'INR',
+        };
+      } catch {
+        return { symbol: code, price: null, isStale: true, status: 'unavailable', asOf: null, currency: 'INR' };
+      }
+    })
+  );
+  const newsPromise = fetchNews({}).catch(() => ({
+    items: [],
+    sources: [],
+    fetchedAt: new Date().toISOString(),
+    status: 'unavailable',
+    isStale: true,
+  }));
+
+  const [stockQuotes, fundMovers, newsResponse] = await Promise.all([
+    stockQuotesPromise,
+    fundMoversPromise,
+    newsPromise,
+  ]);
 
   const movers = stockQuotes.map((q) => ({
     symbol: q.symbol,
@@ -108,12 +119,6 @@ export default withHandler(async (req, res) => {
     .sort((a, b) => a.daysUntil - b.daysUntil)
     .slice(0, 10);
 
-  let newsResponse;
-  try {
-    newsResponse = await fetchNews({});
-  } catch {
-    newsResponse = { items: [], sources: [], fetchedAt: new Date().toISOString(), status: 'unavailable', isStale: true };
-  }
   const news = (newsResponse.items ?? [])
     .filter((item) => /^https:\/\//i.test(String(item.link)))
     .slice(0, 3)

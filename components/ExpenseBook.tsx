@@ -27,6 +27,7 @@ import {
   parseQuickExpense,
   type ParsedImportRow,
 } from '../lib/expenseParser';
+import { PageHeader } from './ui/PageHeader';
 import { AmountText } from './ui/AmountText';
 import { Sheet } from './ui/Sheet';
 import { EmptyState } from './ui/EmptyState';
@@ -507,30 +508,29 @@ const ExpenseBook: React.FC = () => {
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight">Money Hub</h1>
-          <p className="text-sm text-text-secondary">
-            Transactions, budgets, recurring commitments and statement import.
-          </p>
-        </div>
-        <div className="flex gap-2">
-          <button
-            type="button"
-            onClick={() => setQuickOpen(true)}
-            className="rounded-xl border border-surface-3 bg-surface-1 px-3 py-2.5 text-sm font-semibold text-text-main flex items-center gap-2"
-          >
-            <Wand2 size={15} className="text-primary" /> Quick add
-          </button>
-          <button
-            type="button"
-            onClick={openAdd}
-            className="rounded-xl bg-primary px-3 py-2.5 text-sm font-bold text-primary-foreground flex items-center gap-2"
-          >
-            <Plus size={16} /> Add
-          </button>
-        </div>
-      </div>
+      <PageHeader
+        icon={Wallet}
+        title="Money Hub"
+        subtitle="Transactions, budgets, recurring commitments and statement import."
+        actions={
+          <>
+            <button
+              type="button"
+              onClick={() => setQuickOpen(true)}
+              className="rounded-xl border border-surface-3 bg-surface-1 px-3 py-2.5 text-sm font-semibold text-text-main flex items-center gap-2"
+            >
+              <Wand2 size={15} className="text-primary" /> Quick add
+            </button>
+            <button
+              type="button"
+              onClick={openAdd}
+              className="rounded-xl bg-primary px-3 py-2.5 text-sm font-bold text-primary-foreground flex items-center gap-2"
+            >
+              <Plus size={16} /> Add
+            </button>
+          </>
+        }
+      />
 
       {/* Segmented tabs */}
       <div className="flex gap-1.5 overflow-x-auto rounded-2xl border border-surface-3 bg-surface-1 p-1.5">

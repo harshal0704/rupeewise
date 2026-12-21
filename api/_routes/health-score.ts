@@ -78,57 +78,61 @@ export default withHandler(async (req, _res) => {
   const today = toIsoDate(now) ?? month.ymd;
   const in30Days = addDays(today, 30);
 
-  const profileRows = (await sql`
-    select primary_goal, income_type, monthly_income, default_fy, is_sample_seeded
-    from public.profiles
-    where id = ${userId}
-    limit 1
-  `) as Row[];
-
-  const accountRows = (await sql`
-    select account_type, balance
-    from public.bank_accounts
-    where user_id = ${userId}
-  `) as Row[];
-
-  const loanRows = (await sql`
-    select loan_type, outstanding, emi
-    from public.loans
-    where user_id = ${userId}
-  `) as Row[];
-
-  const txRows = (await sql`
-    select date, amount, category, type
-    from public.transactions
-    where user_id = ${userId}
-      and date >= ${since90}::date
-      and date <= ${today}::date
-    order by date asc
-    limit 5000
-  `) as Row[];
-
-  const budgetRows = (await sql`
-    select category, monthly_limit
-    from public.budgets
-    where user_id = ${userId}
-  `) as Row[];
-
-  const recurringRows = (await sql`
-    select amount, type, kind, next_due_date
-    from public.recurring_transactions
-    where user_id = ${userId}
-      and is_active = true
-      and type = 'debit'
-      and next_due_date >= ${today}::date
-      and next_due_date <= ${in30Days}::date
-  `) as Row[];
-
-  const holdingRows = (await sql`
-    select symbol, name, type, exchange, scheme_code, quantity, avg_price, sector, target_allocation_pct
-    from public.portfolio_holdings
-    where user_id = ${userId}
-    order by created_at asc
-  `) as Row[];
+  const [
+    profileRows,
+    accountRows,
+    loanRows,
+    txRows,
+    budgetRows,
+    recurringRows,
+    holdingRows,
+  ] = await Promise.all([
+    sql`
+      select primary_goal, income_type, monthly_income, default_fy, is_sample_seeded
+      from public.profiles
+      where id = ${userId}
+      limit 1
+    `,
+    sql`
+      select account_type, balance
+      from public.bank_accounts
+      where user_id = ${userId}
+    `,
+    sql`
+      select loan_type, outstanding, emi
+      from public.loans
+      where user_id = ${userId}
+    `,
+    sql`
+      select date, amount, category, type
+      from public.transactions
+      where user_id = ${userId}
+        and date >= ${since90}::date
+        and date <= ${today}::date
+      order by date asc
+      limit 5000
+    `,
+    sql`
+      select category, monthly_limit
+      from public.budgets
+      where user_id = ${userId}
+    `,
+    sql`
+      select amount, type, kind, next_due_date
+      from public.recurring_transactions
+      where user_id = ${userId}
+        and is_active = true
+        and type = 'debit'
+        and next_due_date >= ${today}::date
+        and next_due_date <= ${in30Days}::date
+    `,
+    sql`
+      select symbol, name, type, exchange, scheme_code, quantity, avg_price, sector, target_allocation_pct
+      from public.portfolio_holdings
+      where user_id = ${userId}
+      order by created_at asc
+    `,
+  ]) as [Row[], Row[], Row[], Row[], Row[], Row[], Row[]];
 
   const profile = profileRows[0] ?? {};
   const financialYear = asString(profile.default_fy) ?? '2026-27';

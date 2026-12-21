@@ -1211,52 +1211,65 @@ var bootstrap_default = withHandler(async (req, _res) => {
   const auth = await requireAuth(req);
   const userId = auth.userId;
   const sql = getDb();
-  const profileRows = await sql`
-    select * from public.profiles where id = ${userId} limit 1
-  `;
-  const prefRows = await sql`
-    select * from public.user_preferences where user_id = ${userId} limit 1
-  `;
-  const unreadRows = await sql`
-    select count(*)::int as count from public.notifications
-    where user_id = ${userId} and is_read = false
-  `;
-  const txRows = await sql`
-    select * from public.transactions
-    where user_id = ${userId}
-    order by date desc, created_at desc
-    limit 5
-  `;
-  const accountRows = await sql`
-    select * from public.bank_accounts
-    where user_id = ${userId}
-    order by created_at asc
-  `;
-  const loanRows = await sql`
-    select * from public.loans
-    where user_id = ${userId}
-    order by created_at asc
-  `;
-  const goalRows = await sql`
-    select * from public.goals
-    where user_id = ${userId}
-    order by created_at asc
-  `;
-  const snapshotRows = await sql`
-    select * from public.portfolio_snapshots
-    where user_id = ${userId}
-    order by snapshot_date desc
-    limit 1
-  `;
-  const investedRows = await sql`
-    select coalesce(sum(quantity * avg_price), 0)::numeric as invested
-    from public.portfolio_holdings
-    where user_id = ${userId}
-  `;
-  const holdingsCountRows = await sql`
-    select count(*)::int as count from public.portfolio_holdings
-    where user_id = ${userId}
-  `;
+  const [
+    profileRows,
+    prefRows,
+    unreadRows,
+    txRows,
+    accountRows,
+    loanRows,
+    goalRows,
+    snapshotRows,
+    investedRows,
+    holdingsCountRows
+  ] = await Promise.all([
+    sql`
+      select * from public.profiles where id = ${userId} limit 1
+    `,
+    sql`
+      select * from public.user_preferences where user_id = ${userId} limit 1
+    `,
+    sql`
+      select count(*)::int as count from public.notifications
+      where user_id = ${userId} and is_read = false
+    `,
+    sql`
+      select * from public.transactions
+      where user_id = ${userId}
+      order by date desc, created_at desc
+      limit 5
+    `,
+    sql`
+      select * from public.bank_accounts
+      where user_id = ${userId}
+      order by created_at asc
+    `,
+    sql`
+      select * from public.loans
+      where user_id = ${userId}
+      order by created_at asc
+    `,
+    sql`
+      select * from public.goals
+      where user_id = ${userId}
+      order by created_at asc
+    `,
+    sql`
+      select * from public.portfolio_snapshots
+      where user_id = ${userId}
+      order by snapshot_date desc
+      limit 1
+    `,
+    sql`
+      select coalesce(sum(quantity * avg_price), 0)::numeric as invested
+      from public.portfolio_holdings
+      where user_id = ${userId}
+    `,
+    sql`
+      select count(*)::int as count from public.portfolio_holdings
+      where user_id = ${userId}
+    `
+  ]);
   const profile = mapProfileView(
     profileRows[0] ?? {
       id: userId,
@@ -1490,6 +1503,9 @@ var courseInputSchema = z.object({
   title: z.string().trim().min(1).max(200),
   description: z.string().max(1200).optional(),
   category: z.string().trim().max(60).optional(),
+  icon: z.string().trim().max(60).optional(),
+  color: z.string().trim().max(80).optional(),
+  bg: z.string().trim().max(80).optional(),
   lessons: z.array(z.unknown()).optional(),
   progress: z.coerce.number().min(0).max(100).optional(),
   completed: z.boolean().optional(),
@@ -1574,6 +1590,14 @@ var aiParseDocumentInputSchema = z.object({
 });
 var aiScreenerInputSchema = z.object({
   query: z.string().trim().min(2).max(500)
+});
+var aiCourseInputSchema = z.object({
+  topic: z.string().trim().min(2).max(120),
+  level: z.enum(["beginner", "intermediate", "advanced"]).optional().default("beginner")
+});
+var aiQuizInputSchema = z.object({
+  topic: z.string().trim().min(2).max(120).optional(),
+  count: z.coerce.number().int().min(3).max(8).optional().default(5)
 });
 var uploadSignInputSchema = z.object({
   filename: z.string().trim().min(1).max(200),
@@ -2868,7 +2892,8 @@ var transactions_default = withHandler(async (req, res) => {
     }
     const search = searchRaw ? escapeLike(searchRaw.toLowerCase()) : null;
     const offset = (page - 1) * limit;
-    const countRows = await sql`
+    const [countRows, rows] = await Promise.all([
+      sql`
       select count(*)::int as count
       from public.transactions
       where user_id = ${userId}
@@ -2882,9 +2907,8 @@ var transactions_default = withHandler(async (req, res) => {
           or lower(category) like '%' || ${search} || '%' escape '\\'
           or lower(coalesce(notes, '')) like '%' || ${search} || '%' escape '\\'
         )
-    `;
-    const total = asNumber(countRows[0]?.count);
-    const rows = await sql`
+    `,
+      sql`
       select * from public.transactions
       where user_id = ${userId}
         and (${type}::text is null or type = ${type})
@@ -2899,7 +2923,9 @@ var transactions_default = withHandler(async (req, res) => {
         )
       order by date desc, created_at desc
       limit ${limit} offset ${offset}
-    `;
+    `
+    ]);
+    const total = asNumber(countRows[0]?.count);
     const transactions = mapRows(rows);
     return {
       transactions,
@@ -4851,51 +4877,61 @@ var health_score_default = withHandler(async (req, _res) => {
   const since90 = istDaysAgo(90, now);
   const today = toIsoDate(now) ?? month.ymd;
   const in30Days = addDays2(today, 30);
-  const profileRows = await sql`
-    select primary_goal, income_type, monthly_income, default_fy, is_sample_seeded
-    from public.profiles
-    where id = ${userId}
-    limit 1
-  `;
-  const accountRows = await sql`
-    select account_type, balance
-    from public.bank_accounts
-    where user_id = ${userId}
-  `;
-  const loanRows = await sql`
-    select loan_type, outstanding, emi
-    from public.loans
-    where user_id = ${userId}
-  `;
-  const txRows = await sql`
-    select date, amount, category, type
-    from public.transactions
-    where user_id = ${userId}
-      and date >= ${since90}::date
-      and date <= ${today}::date
-    order by date asc
-    limit 5000
-  `;
-  const budgetRows = await sql`
-    select category, monthly_limit
-    from public.budgets
-    where user_id = ${userId}
-  `;
-  const recurringRows = await sql`
-    select amount, type, kind, next_due_date
-    from public.recurring_transactions
-    where user_id = ${userId}
-      and is_active = true
-      and type = 'debit'
-      and next_due_date >= ${today}::date
-      and next_due_date <= ${in30Days}::date
-  `;
-  const holdingRows = await sql`
-    select symbol, name, type, exchange, scheme_code, quantity, avg_price, sector, target_allocation_pct
-    from public.portfolio_holdings
-    where user_id = ${userId}
-    order by created_at asc
-  `;
+  const [
+    profileRows,
+    accountRows,
+    loanRows,
+    txRows,
+    budgetRows,
+    recurringRows,
+    holdingRows
+  ] = await Promise.all([
+    sql`
+      select primary_goal, income_type, monthly_income, default_fy, is_sample_seeded
+      from public.profiles
+      where id = ${userId}
+      limit 1
+    `,
+    sql`
+      select account_type, balance
+      from public.bank_accounts
+      where user_id = ${userId}
+    `,
+    sql`
+      select loan_type, outstanding, emi
+      from public.loans
+      where user_id = ${userId}
+    `,
+    sql`
+      select date, amount, category, type
+      from public.transactions
+      where user_id = ${userId}
+        and date >= ${since90}::date
+        and date <= ${today}::date
+      order by date asc
+      limit 5000
+    `,
+    sql`
+      select category, monthly_limit
+      from public.budgets
+      where user_id = ${userId}
+    `,
+    sql`
+      select amount, type, kind, next_due_date
+      from public.recurring_transactions
+      where user_id = ${userId}
+        and is_active = true
+        and type = 'debit'
+        and next_due_date >= ${today}::date
+        and next_due_date <= ${in30Days}::date
+    `,
+    sql`
+      select symbol, name, type, exchange, scheme_code, quantity, avg_price, sector, target_allocation_pct
+      from public.portfolio_holdings
+      where user_id = ${userId}
+      order by created_at asc
+    `
+  ]);
   const profile = profileRows[0] ?? {};
   const financialYear = asString(profile.default_fy) ?? "2026-27";
   const taxRows = await sql`
@@ -6464,18 +6500,22 @@ var courses_default = withHandler(async (req, _res) => {
     const content = input2.content !== void 0 ? input2.content : existing?.content ?? null;
     const rows = await sql`
       insert into public.courses (
-        user_id, title, description, category, lessons, content,
+        user_id, title, description, category, icon, color, bg, lessons, content,
         progress, is_completed
       )
       values (
         ${userId}, ${input2.title}, ${input2.description ?? null},
-        ${input2.category ?? null}, ${JSON.stringify(lessons)}::jsonb,
+        ${input2.category ?? null}, ${input2.icon ?? null}, ${input2.color ?? null},
+        ${input2.bg ?? null}, ${JSON.stringify(lessons)}::jsonb,
         ${content === null || content === void 0 ? null : JSON.stringify(content)}::jsonb,
         ${progress}, ${isCompleted}
       )
       on conflict (user_id, title) do update set
         description = coalesce(excluded.description, public.courses.description),
         category = coalesce(excluded.category, public.courses.category),
+        icon = coalesce(excluded.icon, public.courses.icon),
+        color = coalesce(excluded.color, public.courses.color),
+        bg = coalesce(excluded.bg, public.courses.bg),
         lessons = excluded.lessons,
         content = coalesce(excluded.content, public.courses.content),
         progress = excluded.progress,
@@ -7456,30 +7496,38 @@ var brief_default = withHandler(async (req, res) => {
   const stockSymbols = [...new Set(
     holdings.filter((h) => h.type !== "mutual_fund").map((h) => yahooSymbol(String(h.symbol), h.exchange ? String(h.exchange) : null)).filter(Boolean)
   )];
-  let stockQuotes = [];
-  try {
-    stockQuotes = stockSymbols.length ? await getQuotes(stockSymbols, {}) : [];
-  } catch {
-    stockQuotes = [];
-  }
   const mfSymbols = [...new Set(holdings.filter((h) => h.type === "mutual_fund").map((h) => String(h.scheme_code ?? h.symbol)).filter((v) => v && v !== "null"))];
-  const fundMovers = [];
-  for (const code of mfSymbols) {
-    try {
-      const fund = await getMutualFund(code, {});
-      fundMovers.push({
-        symbol: code,
-        name: fund.schemeName,
-        price: fund.nav,
-        isStale: fund.isStale,
-        status: fund.status,
-        asOf: fund.navDate,
-        currency: "INR"
-      });
-    } catch {
-      fundMovers.push({ symbol: code, price: null, isStale: true, status: "unavailable", asOf: null, currency: "INR" });
-    }
-  }
+  const stockQuotesPromise = stockSymbols.length ? getQuotes(stockSymbols, {}).catch(() => []) : Promise.resolve([]);
+  const fundMoversPromise = Promise.all(
+    mfSymbols.map(async (code) => {
+      try {
+        const fund = await getMutualFund(code, {});
+        return {
+          symbol: code,
+          name: fund.schemeName,
+          price: fund.nav,
+          isStale: fund.isStale,
+          status: fund.status,
+          asOf: fund.navDate,
+          currency: "INR"
+        };
+      } catch {
+        return { symbol: code, price: null, isStale: true, status: "unavailable", asOf: null, currency: "INR" };
+      }
+    })
+  );
+  const newsPromise = fetchNews({}).catch(() => ({
+    items: [],
+    sources: [],
+    fetchedAt: (/* @__PURE__ */ new Date()).toISOString(),
+    status: "unavailable",
+    isStale: true
+  }));
+  const [stockQuotes, fundMovers, newsResponse] = await Promise.all([
+    stockQuotesPromise,
+    fundMoversPromise,
+    newsPromise
+  ]);
   const movers = stockQuotes.map((q) => ({
     symbol: q.symbol,
     name: q.name,
@@ -7514,12 +7562,6 @@ var brief_default = withHandler(async (req, res) => {
       daysUntil
     };
   }).filter((item) => item.daysUntil >= 0 && item.daysUntil <= 14).sort((a, b) => a.daysUntil - b.daysUntil).slice(0, 10);
-  let newsResponse;
-  try {
-    newsResponse = await fetchNews({});
-  } catch {
-    newsResponse = { items: [], sources: [], fetchedAt: (/* @__PURE__ */ new Date()).toISOString(), status: "unavailable", isStale: true };
-  }
   const news = (newsResponse.items ?? []).filter((item) => /^https:\/\//i.test(String(item.link))).slice(0, 3).map((item) => ({
     id: item.id,
     title: item.title,
@@ -7876,6 +7918,326 @@ var screener_default = withHandler(async (req, res) => {
   };
 });
 
+// api/_routes/ai/course.ts
+import { z as z24 } from "zod";
+var lessonSchema = z24.object({
+  title: z24.string().trim().min(1).max(200),
+  duration: z24.string().trim().min(1).max(40).default("5 min"),
+  content: z24.string().trim().min(40).max(2e4)
+});
+var courseSchema = z24.object({
+  title: z24.string().trim().min(1).max(200),
+  description: z24.string().trim().min(1).max(600),
+  icon: z24.string().trim().max(40).optional().default("BookOpen"),
+  color: z24.string().trim().max(60).optional().default("text-primary"),
+  bg: z24.string().trim().max(60).optional().default("bg-primary/10"),
+  category: z24.string().trim().max(60).optional().default("AI Course"),
+  lessons: z24.array(lessonSchema).min(3).max(6)
+});
+function fallbackCourse(topic, level) {
+  const cleanTopic = topic.trim();
+  return {
+    title: `${cleanTopic} \u2014 Quick Crash Course`,
+    description: `A ${level}-friendly starter course on ${cleanTopic}, grounded in Indian personal-finance context.`,
+    icon: "BookOpen",
+    color: "text-primary",
+    bg: "bg-primary/10",
+    category: "AI Course",
+    lessons: [
+      {
+        title: `${cleanTopic}: the big picture`,
+        duration: "5 min",
+        content: `# ${cleanTopic}: The Big Picture
+
+This starter lesson gives you a clear mental model for **${cleanTopic}** before you commit real money.
+
+## Why it matters
+Every financial decision in India sits inside a household budget, tax rules, and your own risk capacity. Understanding ${cleanTopic} helps you separate genuine opportunities from noise.
+
+## Core ideas
+- Define the goal first: protection, income, or long-term growth.
+- Match the time horizon to the asset \u2014 short-term money belongs in liquid options.
+- Account for costs, taxes, and inflation before comparing returns.
+
+## Quick check
+Write down one question you still have about ${cleanTopic}; the next lesson turns it into a checklist.`
+      },
+      {
+        title: `How ${cleanTopic} works in practice`,
+        duration: "6 min",
+        content: `# How ${cleanTopic} Works in Practice
+
+Use this practical workflow whenever you evaluate ${cleanTopic}.
+
+1. **Clarify the goal and horizon.** Money needed within 3 years should not depend on volatile markets.
+2. **Check the basics.** Read the product document, fees, lock-in, exit load, and who regulates it (RBI, SEBI, IRDAI).
+3. **Size the commitment.** Start with an amount you can sustain through a market drawdown.
+4. **Automate and review.** Set a calendar review every quarter instead of checking daily.
+
+## Indian context
+- Use UPI/NEFT only through verified apps and never share OTPs or PINs.
+- Keep nominations updated on every account, policy, and demat holding.
+- Compare post-tax returns across instruments, not just headline rates.
+
+> Rule of thumb: if a promise sounds guaranteed and unusually high, verify the regulator and the fine print first.`
+      },
+      {
+        title: `Risks, rules and next steps`,
+        duration: "5 min",
+        content: `# Risks, Rules & Next Steps
+
+## Common mistakes
+- Chasing recent performance or social-media tips without understanding the product.
+- Investing emergency savings in volatile assets.
+- Ignoring taxes, exit loads, and insurance bundling.
+
+## Guardrails
+- Keep an emergency fund of 6 months of essential expenses.
+- Diversify across assets and avoid concentration in a single stock or scheme.
+- Record every decision and review it with a calm head.
+
+## Your next step
+Open the AI Tutor on the right and ask a specific question about ${cleanTopic}. Then explore the related lessons in the Academy library.`
+      }
+    ]
+  };
+}
+var course_default = withHandler(async (req, res) => {
+  requireMethod(req, "POST");
+  const { userId } = await requireAuth(req);
+  const body = await parseBody(req, aiCourseInputSchema);
+  let config = null;
+  try {
+    config = requireAiConfig(req);
+  } catch (err) {
+    if (err instanceof HttpError && err.code === "AI_NOT_CONFIGURED") config = null;
+    else throw err;
+  }
+  await enforceAiRateLimit(res, {
+    userId,
+    endpoint: "ai-course",
+    limit: 10,
+    windowSeconds: 3600,
+    provider: config?.provider,
+    model: config?.model
+  });
+  const fallback = fallbackCourse(body.topic, body.level);
+  if (!config) {
+    return {
+      aiGenerated: false,
+      provider: "rules",
+      model: null,
+      badge: "Starter course (AI not configured)",
+      course: fallback,
+      disclaimer: AI_DISCLAIMER
+    };
+  }
+  try {
+    const prompt = `Create a comprehensive, short financial course about: "${body.topic}" for a ${body.level} Indian investor. Return strict JSON with: title, description (one sentence), icon (a Lucide icon name like BookOpen, TrendingUp, Shield, BarChart2, DollarSign, Globe, Zap, FileText), color (Tailwind text class), bg (Tailwind bg class), category, and lessons \u2014 an array of exactly 3 lessons, each with title, duration (e.g. "5 min"), and content (a detailed Markdown string with examples, pros/cons, Indian context where relevant, and a summary). Use only accurate general education; never promise returns or invent live prices.`;
+    const generated = await generateAiText(config, {
+      system: "You are RupeeWise Academy, an India-first personal-finance educator. Return valid JSON only. Never give guaranteed returns or personalised investment advice.",
+      messages: [{ role: "user", content: prompt }],
+      json: true
+    });
+    const parsed = parseAiJson(generated.text, courseSchema);
+    return {
+      aiGenerated: true,
+      provider: generated.provider,
+      model: generated.model,
+      usage: generated.usage,
+      badge: "AI-generated course",
+      course: {
+        ...parsed,
+        category: parsed.category || "AI Course"
+      },
+      disclaimer: AI_DISCLAIMER
+    };
+  } catch (err) {
+    if (err instanceof HttpError && (err.code === "AI_INVALID_RESPONSE" || err.code === "AI_PROVIDER_ERROR")) {
+      return {
+        aiGenerated: false,
+        provider: "rules",
+        model: null,
+        badge: "Starter course (AI fallback)",
+        course: fallback,
+        disclaimer: AI_DISCLAIMER
+      };
+    }
+    throw err;
+  }
+});
+
+// api/_routes/ai/quiz.ts
+import { z as z25 } from "zod";
+var questionSchema = z25.object({
+  question: z25.string().trim().min(5).max(400),
+  options: z25.array(z25.string().trim().min(1).max(200)).length(4),
+  correct: z25.number().int().min(0).max(3),
+  explanation: z25.string().trim().max(800).optional().default("")
+});
+var quizSchema = z25.object({
+  questions: z25.array(questionSchema).min(3).max(8)
+});
+var FALLBACK_POOL = [
+  {
+    question: "What does rupee-cost averaging in a SIP mean?",
+    options: [
+      "You buy more units when prices are low and fewer when high",
+      "Your returns are guaranteed",
+      "You must invest a lump sum every year",
+      "SIPs only work in falling markets"
+    ],
+    correct: 0,
+    explanation: "Fixed monthly amounts buy more units at lower NAVs, averaging your purchase cost."
+  },
+  {
+    question: "Which body regulates mutual funds in India?",
+    options: ["RBI", "SEBI", "IRDAI", "NPCI"],
+    correct: 1,
+    explanation: "SEBI regulates mutual funds, while RBI regulates banks and IRDAI regulates insurers."
+  },
+  {
+    question: "Under the New Regime for FY 2026-27, the salaried standard deduction is:",
+    options: ["\u20B950,000", "\u20B975,000", "\u20B91,00,000", "\u20B90"],
+    correct: 1,
+    explanation: "The salaried standard deduction under the New Regime is \u20B975,000."
+  },
+  {
+    question: "Healthy credit card utilisation is usually:",
+    options: ["Below 30% of the limit", "Exactly 90%", "Always maxed out", "Irrelevant to CIBIL"],
+    correct: 0,
+    explanation: "Keeping utilisation below 30% signals responsible credit use."
+  },
+  {
+    question: "Equity LTCG above the exemption limit in FY 2026-27 is taxed at:",
+    options: ["10%", "12.5%", "20%", "30%"],
+    correct: 1,
+    explanation: "Listed equity LTCG above \u20B91.25 lakh is taxed at 12.5%."
+  },
+  {
+    question: "A common rule of thumb for term insurance cover is:",
+    options: ["1\xD7 annual income", "10\u201315\xD7 annual income", "100\xD7 monthly rent", "No cover needed if single"],
+    correct: 1,
+    explanation: "A 10\u201315\xD7 cover helps protect dependants for years of lost income."
+  },
+  {
+    question: "What does the Section 87A rebate apply to?",
+    options: [
+      "All income including special-rate capital gains",
+      "Normal slab income up to the eligible taxable limit",
+      "Only business income",
+      "Only rental income"
+    ],
+    correct: 1,
+    explanation: "87A reduces tax on normal slab income; special-rate equity gains are excluded."
+  },
+  {
+    question: "In F&O trading, leverage primarily:",
+    options: ["Removes risk", "Amplifies both gains and losses", "Guarantees profit", "Lowers STT to zero"],
+    correct: 1,
+    explanation: "Leverage magnifies exposure relative to margin, amplifying both outcomes."
+  },
+  {
+    question: "Direct plans of mutual funds are usually cheaper because:",
+    options: [
+      "They invest in different stocks",
+      "They skip distributor commissions, lowering the TER",
+      "They are government guaranteed",
+      "They have no market risk"
+    ],
+    correct: 1,
+    explanation: "Direct plans remove distributor commissions, which compounds into higher terminal wealth."
+  },
+  {
+    question: "An emergency fund should ideally cover:",
+    options: ["1 week of expenses", "6 months of essential expenses", "10 years of expenses", "Only rent"],
+    correct: 1,
+    explanation: "About 6 months of essential spending in a liquid, low-risk place provides a safety net."
+  }
+];
+function dailyFallback(count, topic) {
+  const dayNumber = Math.floor(Date.now() / 864e5);
+  const pool = FALLBACK_POOL;
+  const picks = [];
+  for (let i = 0; i < count; i += 1) {
+    picks.push(pool[(dayNumber * 3 + i * 3) % pool.length]);
+  }
+  if (topic) {
+    return picks.map(
+      (item, index) => index === 0 ? {
+        ...item,
+        explanation: `${item.explanation} (Daily set${topic ? ` \xB7 ${topic}` : ""})`
+      } : item
+    );
+  }
+  return picks;
+}
+var quiz_default = withHandler(async (req, res) => {
+  requireMethod(req, "POST");
+  const { userId } = await requireAuth(req);
+  const body = await parseBody(req, aiQuizInputSchema);
+  let config = null;
+  try {
+    config = requireAiConfig(req);
+  } catch (err) {
+    if (err instanceof HttpError && err.code === "AI_NOT_CONFIGURED") config = null;
+    else throw err;
+  }
+  await enforceAiRateLimit(res, {
+    userId,
+    endpoint: "ai-quiz",
+    limit: 15,
+    windowSeconds: 3600,
+    provider: config?.provider,
+    model: config?.model
+  });
+  const fallbackQuestions = dailyFallback(body.count, body.topic);
+  if (!config) {
+    return {
+      aiGenerated: false,
+      provider: "rules",
+      model: null,
+      badge: "Daily quiz (curated pool)",
+      questions: fallbackQuestions,
+      date: (/* @__PURE__ */ new Date()).toISOString().slice(0, 10),
+      disclaimer: AI_DISCLAIMER
+    };
+  }
+  try {
+    const topicLine = body.topic ? ` Focus on the topic: ${body.topic}.` : "";
+    const prompt = `Generate a ${body.count}-question multiple-choice quiz about personal finance, investing, or economics for an Indian audience (RBI, SEBI, NIFTY, Sensex, mutual funds, income tax regimes, UPI, etc.).${topicLine} Return strict JSON {"questions":[{"question":"...","options":["A","B","C","D"],"correct":0,"explanation":"..."}]} where correct is the zero-based index of the right option. Make questions challenging but accessible and factually accurate.`;
+    const result = await generateAiText(config, {
+      system: "You are RupeeWise Academy, an India-first financial-literacy quiz writer. Return valid JSON only. Never include ambiguous or outdated facts.",
+      messages: [{ role: "user", content: prompt }],
+      json: true
+    });
+    const parsed = parseAiJson(result.text, quizSchema);
+    return {
+      aiGenerated: true,
+      provider: result.provider,
+      model: result.model,
+      usage: result.usage,
+      badge: "AI-generated quiz",
+      questions: parsed.questions,
+      date: (/* @__PURE__ */ new Date()).toISOString().slice(0, 10),
+      disclaimer: AI_DISCLAIMER
+    };
+  } catch (err) {
+    if (err instanceof HttpError && (err.code === "AI_INVALID_RESPONSE" || err.code === "AI_PROVIDER_ERROR")) {
+      return {
+        aiGenerated: false,
+        provider: "rules",
+        model: null,
+        badge: "Daily quiz (curated pool)",
+        questions: fallbackQuestions,
+        date: (/* @__PURE__ */ new Date()).toISOString().slice(0, 10),
+        disclaimer: AI_DISCLAIMER
+      };
+    }
+    throw err;
+  }
+});
+
 // api/_routes/uploads/sign.ts
 import { createHash, randomUUID as randomUUID2 } from "node:crypto";
 import { generateClientTokenFromReadWriteToken } from "@vercel/blob/client";
@@ -7975,12 +8337,12 @@ var sign_default = withHandler(async (req, res) => {
 // api/_routes/uploads/avatar.ts
 import { createHash as createHash2, randomUUID as randomUUID3 } from "node:crypto";
 import { put } from "@vercel/blob";
-import { z as z24 } from "zod";
+import { z as z26 } from "zod";
 var MAX_AVATAR_BYTES = 2 * 1024 * 1024;
 var ALLOWED_MIME = /* @__PURE__ */ new Set(["image/jpeg", "image/png", "image/webp"]);
-var avatarUploadSchema = z24.object({
-  dataUrl: z24.string().min(32).max(32e5),
-  filename: z24.string().trim().min(1).max(180).optional()
+var avatarUploadSchema = z26.object({
+  dataUrl: z26.string().min(32).max(32e5),
+  filename: z26.string().trim().min(1).max(180).optional()
 });
 function sanitizeFilename2(name) {
   const base = name.split(/[\\/]/).pop()?.trim() || "avatar";
@@ -8363,6 +8725,8 @@ var ROUTES = {
   "/api/ai/categorize": categorize_default,
   "/api/ai/parse-document": parse_document_default,
   "/api/ai/screener": screener_default,
+  "/api/ai/course": course_default,
+  "/api/ai/quiz": quiz_default,
   "/api/uploads/sign": sign_default,
   "/api/uploads/avatar": avatar_default,
   "/api/cron/check-alerts": check_alerts_default,

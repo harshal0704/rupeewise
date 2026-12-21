@@ -62,6 +62,18 @@ function GuardLoading() {
   return <FullScreenLoader label="Preparing your cockpit…" />;
 }
 
+function PageLoader() {
+  return (
+    <div className="flex min-h-[50vh] items-center justify-center p-8">
+      <div className="h-8 w-8 animate-spin rounded-full border-2 border-surface-3 border-t-primary" />
+    </div>
+  );
+}
+
+function withSuspense(node: React.ReactNode, fallback: React.ReactNode = <FullScreenLoader />) {
+  return <Suspense fallback={fallback}>{node}</Suspense>;
+}
+
 function useGuardInput() {
   const { user, profile, loading } = useAuth();
   return {
@@ -135,80 +147,81 @@ const NativeBridge = () => {
 
 const AppRoutes = () => {
   return (
-    <Suspense fallback={<FullScreenLoader />}>
-      <Routes>
-        {/* Public */}
-        <Route
-          path="/welcome"
-          element={
-            <PublicRoute>
-              <LandingPage />
-            </PublicRoute>
-          }
-        />
-        <Route path="/login" element={<Login />} />
-        <Route path="/auth/callback" element={<AuthCallback />} />
-        <Route path="/reset-password" element={<ResetPassword />} />
-        <Route
-          path="/privacy"
-          element={
-            <PublicRoute>
-              <PrivacyStrategy />
-            </PublicRoute>
-          }
-        />
-        <Route
-          path="/terms"
-          element={
-            <PublicRoute>
-              <TermsOfUse />
-            </PublicRoute>
-          }
-        />
-        <Route
-          path="/risk"
-          element={
-            <PublicRoute>
-              <RiskDisclosure />
-            </PublicRoute>
-          }
-        />
+    <Routes>
+      {/* Public */}
+      <Route
+        path="/welcome"
+        element={withSuspense(
+          <PublicRoute>
+            <LandingPage />
+          </PublicRoute>
+        )}
+      />
+      <Route path="/login" element={withSuspense(<Login />)} />
+      <Route path="/auth/callback" element={withSuspense(<AuthCallback />)} />
+      <Route path="/reset-password" element={withSuspense(<ResetPassword />)} />
+      <Route
+        path="/privacy"
+        element={withSuspense(
+          <PublicRoute>
+            <PrivacyStrategy />
+          </PublicRoute>,
+          <PageLoader />
+        )}
+      />
+      <Route
+        path="/terms"
+        element={withSuspense(
+          <PublicRoute>
+            <TermsOfUse />
+          </PublicRoute>,
+          <PageLoader />
+        )}
+      />
+      <Route
+        path="/risk"
+        element={withSuspense(
+          <PublicRoute>
+            <RiskDisclosure />
+          </PublicRoute>,
+          <PageLoader />
+        )}
+      />
 
-        {/* Auth only, no onboarding required */}
-        <Route
-          path="/onboarding"
-          element={
-            <AuthRequired>
-              <Onboarding />
-            </AuthRequired>
-          }
-        />
+      {/* Auth only, no onboarding required */}
+      <Route
+        path="/onboarding"
+        element={withSuspense(
+          <AuthRequired>
+            <Onboarding />
+          </AuthRequired>
+        )}
+      />
 
-        {/* Protected app shell */}
-        <Route element={<ProtectedRoute />}>
-          <Route element={<Layout />}>
-            <Route path="/" element={<Dashboard />} />
-            <Route path="/expenses" element={<ExpenseBook />} />
-            <Route path="/invest" element={<SimulationSandbox />} />
-            <Route path="/simulation-summary" element={<SimulationSummary />} />
-            <Route path="/stocks" element={<MarketHub />} />
-            <Route path="/learn" element={<Academy />} />
-            <Route path="/goals" element={<GoalPlanner />} />
-            <Route path="/watchlist" element={<Watchlist />} />
-            <Route path="/stock/:symbol" element={<StockDetails />} />
-            <Route path="/portfolio" element={<Portfolio />} />
-            <Route path="/paper-trading" element={<PaperTradingJournal />} />
-            <Route path="/options" element={<OptionsSimulator />} />
-            <Route path="/alerts" element={<PriceAlertManager />} />
-            <Route path="/tax" element={<TaxSimplifier />} />
-            <Route path="/coach" element={<AICoach />} />
-            <Route path="/settings" element={<Settings />} />
-          </Route>
+      {/* Protected app shell */}
+      <Route element={<ProtectedRoute />}>
+        <Route element={withSuspense(<Layout />)}>
+          <Route path="/" element={<Dashboard />} />
+          <Route path="/expenses" element={<ExpenseBook />} />
+          <Route path="/invest" element={<SimulationSandbox />} />
+          <Route path="/simulation-summary" element={<SimulationSummary />} />
+          <Route path="/stocks" element={<MarketHub />} />
+          <Route path="/learn" element={<Academy />} />
+          <Route path="/goals" element={<GoalPlanner />} />
+          <Route path="/watchlist" element={<Watchlist />} />
+          <Route path="/stock/:symbol" element={<StockDetails />} />
+          <Route path="/portfolio" element={<Portfolio />} />
+          <Route path="/paper-trading" element={<PaperTradingJournal />} />
+          <Route path="/options" element={<OptionsSimulator />} />
+          <Route path="/alerts" element={<PriceAlertManager />} />
+          <Route path="/tax" element={<TaxSimplifier />} />
+          <Route path="/coach" element={<AICoach />} />
+          <Route path="/settings" element={<Settings />} />
         </Route>
+      </Route>
 
-        <Route path="*" element={<Navigate to="/welcome" replace />} />
-      </Routes>
-    </Suspense>
+      <Route path="*" element={<Navigate to="/welcome" replace />} />
+    </Routes>
   );
 };
 

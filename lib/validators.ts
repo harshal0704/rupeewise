@@ -205,6 +205,9 @@ export const courseInputSchema = z.object({
   title: z.string().trim().min(1).max(200),
   description: z.string().max(1200).optional(),
   category: z.string().trim().max(60).optional(),
+  icon: z.string().trim().max(60).optional(),
+  color: z.string().trim().max(80).optional(),
+  bg: z.string().trim().max(80).optional(),
   lessons: z.array(z.unknown()).optional(),
   progress: z.coerce.number().min(0).max(100).optional(),
   completed: z.boolean().optional(),
@@ -299,6 +302,14 @@ export const aiParseDocumentInputSchema = z.object({
 });
 export const aiScreenerInputSchema = z.object({
   query: z.string().trim().min(2).max(500),
+});
+export const aiCourseInputSchema = z.object({
+  topic: z.string().trim().min(2).max(120),
+  level: z.enum(['beginner', 'intermediate', 'advanced']).optional().default('beginner'),
+});
+export const aiQuizInputSchema = z.object({
+  topic: z.string().trim().min(2).max(120).optional(),
+  count: z.coerce.number().int().min(3).max(8).optional().default(5),
 });
 export const uploadSignInputSchema = z.object({
   filename: z.string().trim().min(1).max(200),

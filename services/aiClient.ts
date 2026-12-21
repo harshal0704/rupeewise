@@ -82,6 +82,50 @@ export interface AiScreenerResponse {
   }>;
 }
 
+export interface AiCourseLesson {
+  title: string;
+  duration?: string;
+  content: string;
+}
+
+export interface AiCourseData {
+  title: string;
+  description: string;
+  icon?: string;
+  color?: string;
+  bg?: string;
+  category?: string;
+  lessons: AiCourseLesson[];
+  progress?: number;
+  isCompleted?: boolean;
+}
+
+export interface AiCourseResponse {
+  aiGenerated: boolean;
+  provider: string | null;
+  model: string | null;
+  badge: string;
+  course: AiCourseData;
+  disclaimer?: string;
+}
+
+export interface AiQuizQuestion {
+  question: string;
+  options: string[];
+  correct: number;
+  explanation?: string;
+}
+
+export interface AiQuizResponse {
+  aiGenerated: boolean;
+  provider: string | null;
+  model: string | null;
+  badge: string;
+  questions: AiQuizQuestion[];
+  date?: string;
+  disclaimer?: string;
+}
+
 export interface UploadSignature {
   provider: 'vercel-blob' | 'cloudinary';
   uploadMethod: 'put' | 'post';
@@ -139,6 +183,37 @@ export const aiClient = {
     return apiClient.post<AiScreenerResponse>(
       '/api/ai/screener',
       { query },
+      { headers: withByokHeaders(byokKey) }
+    );
+  },
+  generateCourse(topic: string, level: 'beginner' | 'intermediate' | 'advanced' = 'beginner', byokKey?: string | null) {
+    return apiClient.post<AiCourseResponse>(
+      '/api/ai/course',
+      { topic, level },
+      { headers: withByokHeaders(byokKey) }
+    );
+  },
+  generateQuiz(topic?: string, count = 5, byokKey?: string | null) {
+    return apiClient.post<AiQuizResponse>(
+      '/api/ai/quiz',
+      { topic, count },
+      { headers: withByokHeaders(byokKey) }
+    );
+  },
+  tutor(question: string, byokKey?: string | null) {
+    return apiClient.post<AiChatResponse>(
+      '/api/ai/chat',
+      {
+        messages: [
+          {
+            role: 'user',
+            content:
+              `Act as a friendly and patient financial tutor for a beginner investor in India. ` +
+              `Explain the following concept using simple analogies (ELI5), include Indian context where relevant ` +
+              `(RBI, SEBI, tax rules, UPI, mutual funds), and end with a one-line takeaway: "${question}".`,
+          },
+        ],
+      },
       { headers: withByokHeaders(byokKey) }
     );
   },

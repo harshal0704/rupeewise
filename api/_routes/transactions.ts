@@ -91,7 +91,8 @@ export default withHandler(async (req, res) => {
     const search = searchRaw ? escapeLike(searchRaw.toLowerCase()) : null;
     const offset = (page - 1) * limit;
 
-    const countRows = (await sql`
+    const [countRows, rows] = await Promise.all([
+      sql`
       select count(*)::int as count
       from public.transactions
       where user_id = ${userId}
@@ -105,10 +106,8 @@ export default withHandler(async (req, res) => {
           or lower(category) like '%' || ${search} || '%' escape '\\'
           or lower(coalesce(notes, '')) like '%' || ${search} || '%' escape '\\'
         )
-    `) as Array<{ count?: number | string }>;
-    const total = asNumber(countRows[0]?.count);
-
-    const rows = (await sql`
+    `,
+      sql`
       select * from public.transactions
       where user_id = ${userId}
         and (${type}::text is null or type = ${type})
@@ -123,7 +122,9 @@ export default withHandler(async (req, res) => {
         )
       order by date desc, created_at desc
       limit ${limit} offset ${offset}
-    `) as TransactionRow[];
+    `,
+    ]) as [Array<{ count?: number | string }>, TransactionRow[]];
+    const total = asNumber(countRows[0]?.count);
     const transactions = mapRows(rows);
     return {
       transactions,

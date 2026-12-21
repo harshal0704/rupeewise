@@ -53,6 +53,8 @@ vi.mock('@vercel/blob/client', () => ({
 }));
 
 import chatHandler from '@/api/_routes/ai/chat';
+import courseHandler from '@/api/_routes/ai/course';
+import quizHandler from '@/api/_routes/ai/quiz';
 import briefHandler from '@/api/_routes/ai/brief';
 import categorizeHandler from '@/api/_routes/ai/categorize';
 import parseDocumentHandler from '@/api/_routes/ai/parse-document';
@@ -300,6 +302,191 @@ describe('POST /api/ai/chat', () => {
     expect(res.statusCode).toBe(503);
     expect(res.json.code).toBe('AI_NOT_CONFIGURED');
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
+
+describe('POST /api/ai/course', () => {
+  const aiCourse = {
+    title: 'Options Trading Basics',
+    description: 'A beginner-friendly look at how Indian index options work.',
+    icon: 'TrendingUp',
+    color: 'text-blue-400',
+    bg: 'bg-blue-500/10',
+    category: 'Investing',
+    lessons: [
+      {
+        title: 'Calls and puts',
+        duration: '5 min',
+        content: '# Calls and Puts\n\nA call gives the buyer the right to buy an index at a set strike price before expiry.',
+      },
+      {
+        title: 'Understanding premiums',
+        duration: '6 min',
+        content: '# Understanding Premiums\n\nOption premiums are made up of intrinsic value and time value, which decays as expiry approaches.',
+      },
+      {
+        title: 'Risk management',
+        duration: '5 min',
+        content: '# Risk Management\n\nNever write naked options without understanding margin calls, and size positions so one loss cannot wipe your capital.',
+      },
+    ],
+  };
+
+  it('returns a curated starter course when AI is not configured', async () => {
+    const fetchMock = stubFetch(groqResponse('unused'));
+    const res = createRes();
+
+    await courseHandler(request('POST', { topic: 'Options', level: 'beginner' }), res);
+
+    expect(res.statusCode).toBe(200);
+    expect(res.json).toMatchObject({
+      aiGenerated: false,
+      provider: 'rules',
+      course: { category: 'AI Course' },
+    });
+    expect(res.json.course.title).toContain('Options');
+    expect(res.json.course.lessons).toHaveLength(3);
+    expect(res.json.course.lessons[0].content.length).toBeGreaterThan(100);
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(H.rateCalls[0]).toMatchObject({
+      endpoint: 'ai-course',
+      limit: 10,
+      windowSeconds: 3600,
+    });
+  });
+
+  it('returns a validated AI-generated course with lessons', async () => {
+    process.env.GROQ_API_KEY = 'gsk_server_secret_test';
+    const fetchMock = stubFetch(groqResponse(aiCourse));
+    const res = createRes();
+
+    await courseHandler(request('POST', { topic: 'Options trading', level: 'beginner' }), res);
+
+    expect(res.statusCode).toBe(200);
+    expect(res.json).toMatchObject({
+      aiGenerated: true,
+      provider: 'groq',
+      model: 'llama-3.3-70b-versatile',
+      badge: 'AI-generated course',
+    });
+    expect(res.json.course.title).toBe('Options Trading Basics');
+    expect(res.json.course.lessons).toHaveLength(3);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const [, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    const payload = JSON.parse(String(init.body));
+    expect(payload.response_format).toEqual({ type: 'json_object' });
+    expect(payload.messages.at(-1).content).toContain('Options trading');
+  });
+
+  it('falls back to the starter course when the model returns invalid course JSON', async () => {
+    process.env.GROQ_API_KEY = 'gsk_server_secret_test';
+    stubFetch(groqResponse({ title: 'Broken', lessons: [] }));
+    const res = createRes();
+
+    await courseHandler(request('POST', { topic: 'Budgeting' }), res);
+
+    expect(res.statusCode).toBe(200);
+    expect(res.json.aiGenerated).toBe(false);
+    expect(res.json.provider).toBe('rules');
+    expect(res.json.course.title).toContain('Budgeting');
+  });
+
+  it('rejects an invalid topic with 400', async () => {
+    const res = createRes();
+    await courseHandler(request('POST', { topic: 'x' }), res);
+    expect(res.statusCode).toBe(400);
+    expect(res.json.code).toBe('VALIDATION_ERROR');
+  });
+});
+
+describe('POST /api/ai/quiz', () => {
+  const aiQuiz = {
+    questions: [
+      {
+        question: 'Which regulator licenses mutual funds in India?',
+        options: ['RBI', 'SEBI', 'IRDAI', 'NPCI'],
+        correct: 1,
+        explanation: 'SEBI regulates mutual funds in India.',
+      },
+      {
+        question: 'What does a SIP help you avoid?',
+        options: ['Taxes', 'Market timing', 'Inflation', 'Exit loads'],
+        correct: 1,
+        explanation: 'SIPs invest on a fixed schedule, removing the need to time the market.',
+      },
+      {
+        question: 'What is the main purpose of an emergency fund?',
+        options: [
+          'To maximise returns',
+          'To cover unexpected essential expenses',
+          'To trade options',
+          'To replace term insurance',
+        ],
+        correct: 1,
+        explanation: 'An emergency fund protects you from unexpected expenses and debt.',
+      },
+    ],
+  };
+
+  it('returns a unique curated daily quiz when AI is not configured', async () => {
+    const fetchMock = stubFetch(groqResponse('unused'));
+    const res = createRes();
+
+    await quizHandler(request('POST', { count: 5 }), res);
+
+    expect(res.statusCode).toBe(200);
+    expect(res.json.aiGenerated).toBe(false);
+    expect(res.json.provider).toBe('rules');
+    expect(res.json.questions).toHaveLength(5);
+    const texts = res.json.questions.map((q: any) => q.question);
+    expect(new Set(texts).size).toBe(5);
+    for (const question of res.json.questions) {
+      expect(question.options).toHaveLength(4);
+      expect(question.correct).toBeGreaterThanOrEqual(0);
+      expect(question.correct).toBeLessThan(4);
+    }
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(H.rateCalls[0]).toMatchObject({
+      endpoint: 'ai-quiz',
+      limit: 15,
+      windowSeconds: 3600,
+    });
+  });
+
+  it('returns a validated AI-generated quiz', async () => {
+    process.env.GROQ_API_KEY = 'gsk_server_secret_test';
+    const fetchMock = stubFetch(groqResponse(aiQuiz));
+    const res = createRes();
+
+    await quizHandler(request('POST', { topic: 'Mutual funds', count: 3 }), res);
+
+    expect(res.statusCode).toBe(200);
+    expect(res.json).toMatchObject({
+      aiGenerated: true,
+      provider: 'groq',
+      badge: 'AI-generated quiz',
+    });
+    expect(res.json.questions).toHaveLength(3);
+    expect(res.json.questions[0]).toMatchObject({
+      correct: 1,
+      explanation: 'SEBI regulates mutual funds in India.',
+    });
+    const [, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    const payload = JSON.parse(String(init.body));
+    expect(payload.response_format).toEqual({ type: 'json_object' });
+    expect(payload.messages.at(-1).content).toContain('Mutual funds');
+  });
+
+  it('falls back to the curated pool when the model returns invalid quiz JSON', async () => {
+    process.env.GROQ_API_KEY = 'gsk_server_secret_test';
+    stubFetch(groqResponse({ questions: 'nope' }));
+    const res = createRes();
+
+    await quizHandler(request('POST', { count: 4 }), res);
+
+    expect(res.statusCode).toBe(200);
+    expect(res.json.aiGenerated).toBe(false);
+    expect(res.json.questions).toHaveLength(4);
   });
 });
 

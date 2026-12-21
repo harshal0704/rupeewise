@@ -52,16 +52,16 @@
   --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
 
   /* Default Fallback Theme (in case ThemeProvider hasn't mounted) */
-  --surface-0: #090a0c;
-  --surface-1: #111317;
-  --surface-2: #181b21;
-  --surface-3: #242830;
-  --surface-4: #303540;
+  --surface-0: #08090a;
+  --surface-1: #0f1012;
+  --surface-2: #161719;
+  --surface-3: #1e1f22;
+  --surface-4: #26272b;
 
-  --primary: #d8b05b;
-  --primary-foreground: #090a0c;
-  --primary-glow: rgba(216, 176, 91, 0.20);
-  --primary-soft: rgba(216, 176, 91, 0.09);
+  --primary: #d4a853;
+  --primary-foreground: #08090a;
+  --primary-glow: rgba(212, 168, 83, 0.25);
+  --primary-soft: rgba(212, 168, 83, 0.08);
   --secondary: #34d399;
   --accent: #f0dca0;
 
@@ -70,15 +70,15 @@
   --error: #f87171;
   --info: #60a5fa;
 
-  --text-main: #f4f5f7;
-  --text-secondary: #b6bcc8;
-  --text-muted: #8f96a4;
-  --text-dim: #666e7c;
+  --text-main: #f5f5f5;
+  --text-secondary: #a1a1aa;
+  --text-muted: #71717a;
+  --text-dim: #3f3f46;
 
-  --glass-bg: rgba(17, 19, 23, 0.88);
-  --glass-border: rgba(216, 176, 91, 0.16);
-  --glass-highlight: rgba(255, 255, 255, 0.04);
-  --glass-border-hover: rgba(216, 176, 91, 0.32);
+  --glass-bg: rgba(14, 15, 17, 0.88);
+  --glass-border: rgba(212, 168, 83, 0.08);
+  --glass-highlight: rgba(212, 168, 83, 0.03);
+  --glass-border-hover: rgba(212, 168, 83, 0.18);
 }
 
 /* ─── Reset, Typography & Browser Surfaces ─── */
@@ -97,6 +97,10 @@ html {
 body {
   font-family: var(--font-sans);
   background-color: var(--surface-0);
+  background-image:
+    linear-gradient(rgba(150, 150, 150, 0.03) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(150, 150, 150, 0.03) 1px, transparent 1px);
+  background-size: 40px 40px;
   color: var(--text-main);
   min-height: 100vh;
   overflow-x: clip;
@@ -167,6 +171,9 @@ body::before {
 /* Base Light Theme Adjustments */
 body.light-theme {
   background-color: var(--surface-0);
+  background-image:
+    linear-gradient(rgba(0, 0, 0, 0.03) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(0, 0, 0, 0.03) 1px, transparent 1px);
 }
 
 @keyframes mesh-rotate {
@@ -216,27 +223,37 @@ body.light-theme {
 }
 
 /* ════════════════════════════════════════════════
-   TEXT ACCENTS (Solid token colors)
+   TEXT ACCENTS — Gold Premium gradient
    ════════════════════════════════════════════════ */
-.gradient-text,
+.gradient-text {
+  background: linear-gradient(135deg, var(--accent), var(--primary), var(--accent));
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
 .gradient-text-hero {
-  color: var(--primary);
+  background: linear-gradient(135deg, var(--accent) 0%, var(--primary) 40%, var(--primary) 70%, var(--accent) 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
 }
 
 /* ════════════════════════════════════════════════
    NEUMORPHIC INPUTS
    ════════════════════════════════════════════════ */
 .neumorph-input {
-  background: var(--surface-2);
+  background: rgba(10, 10, 10, 0.6);
   border: 1px solid var(--surface-3);
   border-radius: 14px;
-  padding: 13px 16px 13px 44px;
+  padding: 14px 16px 14px 44px;
   color: var(--text-main);
   font-family: var(--font-sans);
   font-size: 0.95rem;
   outline: none;
   width: 100%;
-  transition: border-color 0.18s ease, box-shadow 0.18s ease, background-color 0.18s ease;
+  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.2);
 }
 
 .neumorph-input::placeholder {
@@ -245,7 +262,26 @@ body.light-theme {
 
 .neumorph-input:focus {
   border-color: var(--primary);
-  box-shadow: 0 0 0 3px var(--primary-soft);
+  box-shadow:
+    inset 0 2px 4px rgba(0, 0, 0, 0.2),
+    0 0 0 3px var(--primary-soft);
+}
+
+/* ─── Flat v2 cards inherit gold-glass depth ─── */
+.rounded-3xl.border.border-surface-3[class~="bg-surface-1"],
+.rounded-2xl.border.border-surface-3[class~="bg-surface-1"] {
+  background-image: linear-gradient(180deg, var(--glass-highlight), transparent 45%);
+  box-shadow:
+    0 1px 3px rgba(0, 0, 0, 0.25),
+    inset 0 1px 0 var(--glass-highlight);
+}
+
+body.light-theme .rounded-3xl.border.border-surface-3[class~="bg-surface-1"],
+body.light-theme .rounded-2xl.border.border-surface-3[class~="bg-surface-1"] {
+  background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.6), transparent 45%);
+  box-shadow:
+    0 1px 2px rgba(15, 23, 42, 0.05),
+    0 8px 24px -14px rgba(15, 23, 42, 0.10);
 }
 
 /* ════════════════════════════════════════════════
@@ -930,6 +966,21 @@ body.light-theme {
 
 .tabular-nums {
   font-variant-numeric: tabular-nums;
+}
+
+.custom-scrollbar {
+  scrollbar-width: thin;
+  scrollbar-color: var(--surface-4) transparent;
+}
+
+@keyframes dashFlow {
+  to {
+    stroke-dashoffset: -24;
+  }
+}
+
+.animate-dash {
+  animation: dashFlow 1.2s linear infinite;
 }
 
 /* ════════════════════════════════════════════════

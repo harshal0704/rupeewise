@@ -28,6 +28,7 @@ import type {
 } from '../types';
 import { AmountText } from './ui/AmountText';
 import { EmptyState } from './ui/EmptyState';
+import { PageHeader } from './ui/PageHeader';
 
 type TabId = 'calculator' | 'harvest' | 'hra' | 'breakeven' | 'itr';
 
@@ -344,14 +345,12 @@ const TaxSimplifier: React.FC = () => {
     <div className="space-y-5">
       <style>{`@media print { body * { visibility: hidden; } #tax-print-area, #tax-print-area * { visibility: visible; } #tax-print-area { position: absolute; left: 0; top: 0; width: 100%; padding: 24px; background: white; color: black; } }`}</style>
 
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight">Tax Advisor</h1>
-          <p className="text-sm text-text-secondary">
-            Accurate FY 2024-25 to 2026-27 slabs, 87A marginal relief, capital gains, HRA and ITR guidance.
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
+      <PageHeader
+        icon={FileText}
+        title="Tax Advisor"
+        subtitle="Accurate FY 2024-25 to 2026-27 slabs, 87A marginal relief, capital gains, HRA and ITR guidance."
+        actions={
+          <div className="flex flex-wrap items-center gap-2">
           <select
             value={fy}
             onChange={(e) => setFy(e.target.value as FinancialYear)}
@@ -384,8 +383,9 @@ const TaxSimplifier: React.FC = () => {
           >
             <Printer size={15} /> Print / PDF
           </button>
-        </div>
-      </div>
+          </div>
+        }
+      />
 
       <div className="flex gap-1.5 overflow-x-auto rounded-2xl border border-surface-3 bg-surface-1 p-1.5">
         {TABS.map((item) => (

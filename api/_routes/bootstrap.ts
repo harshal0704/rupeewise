@@ -36,52 +36,76 @@ export default withHandler(async (req, _res) => {
   const userId = auth.userId;
   const sql = getDb();
 
-  const profileRows = (await sql`
-    select * from public.profiles where id = ${userId} limit 1
-  `) as Row[];
-  const prefRows = (await sql`
-    select * from public.user_preferences where user_id = ${userId} limit 1
-  `) as Row[];
-  const unreadRows = (await sql`
-    select count(*)::int as count from public.notifications
-    where user_id = ${userId} and is_read = false
-  `) as Array<{ count?: number }>;
-  const txRows = (await sql`
-    select * from public.transactions
-    where user_id = ${userId}
-    order by date desc, created_at desc
-    limit 5
-  `) as TransactionRow[];
-  const accountRows = (await sql`
-    select * from public.bank_accounts
-    where user_id = ${userId}
-    order by created_at asc
-  `) as Row[];
-  const loanRows = (await sql`
-    select * from public.loans
-    where user_id = ${userId}
-    order by created_at asc
-  `) as Row[];
-  const goalRows = (await sql`
-    select * from public.goals
-    where user_id = ${userId}
-    order by created_at asc
-  `) as Row[];
-  const snapshotRows = (await sql`
-    select * from public.portfolio_snapshots
-    where user_id = ${userId}
-    order by snapshot_date desc
-    limit 1
-  `) as Row[];
-  const investedRows = (await sql`
-    select coalesce(sum(quantity * avg_price), 0)::numeric as invested
-    from public.portfolio_holdings
-    where user_id = ${userId}
-  `) as Array<{ invested?: string | number }>;
-  const holdingsCountRows = (await sql`
-    select count(*)::int as count from public.portfolio_holdings
-    where user_id = ${userId}
-  `) as Array<{ count?: number }>;
+  const [
+    profileRows,
+    prefRows,
+    unreadRows,
+    txRows,
+    accountRows,
+    loanRows,
+    goalRows,
+    snapshotRows,
+    investedRows,
+    holdingsCountRows,
+  ] = await Promise.all([
+    sql`
+      select * from public.profiles where id = ${userId} limit 1
+    `,
+    sql`
+      select * from public.user_preferences where user_id = ${userId} limit 1
+    `,
+    sql`
+      select count(*)::int as count from public.notifications
+      where user_id = ${userId} and is_read = false
+    `,
+    sql`
+      select * from public.transactions
+      where user_id = ${userId}
+      order by date desc, created_at desc
+      limit 5
+    `,
+    sql`
+      select * from public.bank_accounts
+      where user_id = ${userId}
+      order by created_at asc
+    `,
+    sql`
+      select * from public.loans
+      where user_id = ${userId}
+      order by created_at asc
+    `,
+    sql`
+      select * from public.goals
+      where user_id = ${userId}
+      order by created_at asc
+    `,
+    sql`
+      select * from public.portfolio_snapshots
+      where user_id = ${userId}
+      order by snapshot_date desc
+      limit 1
+    `,
+    sql`
+      select coalesce(sum(quantity * avg_price), 0)::numeric as invested
+      from public.portfolio_holdings
+      where user_id = ${userId}
+    `,
+    sql`
+      select count(*)::int as count from public.portfolio_holdings
+      where user_id = ${userId}
+    `,
+  ]) as [
+    Row[],
+    Row[],
+    Array<{ count?: number }>,
+    TransactionRow[],
+    Row[],
+    Row[],
+    Row[],
+    Row[],
+    Array<{ invested?: string | number }>,
+    Array<{ count?: number }>,
+  ];
 
   const profile = mapProfileView(
     (profileRows[0] ?? {

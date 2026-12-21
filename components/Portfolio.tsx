@@ -12,6 +12,7 @@ import {
 import { api } from '../services/api';
 import { useDialog } from '../context/DialogContext';
 import { todayIST } from '../lib/format';
+import { PageHeader } from './ui/PageHeader';
 import { AmountText } from './ui/AmountText';
 import { FreshnessBadge } from './ui/FreshnessBadge';
 import { EmptyState } from './ui/EmptyState';
@@ -303,30 +304,29 @@ const Portfolio: React.FC = () => {
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight">Portfolio</h1>
-          <p className="text-sm text-text-secondary">
-            Live NSE/BSE prices and AMFI NAVs for your holdings.
-          </p>
-        </div>
-        <div className="flex gap-2">
-          <button
-            type="button"
-            onClick={() => setImportOpen(true)}
-            className="rounded-xl border border-surface-3 bg-surface-1 px-3 py-2.5 text-sm font-semibold flex items-center gap-2"
-          >
-            <FileSpreadsheet size={15} className="text-primary" /> Import tradebook
-          </button>
-          <button
-            type="button"
-            onClick={openAdd}
-            className="rounded-xl bg-primary px-3 py-2.5 text-sm font-bold text-primary-foreground flex items-center gap-2"
-          >
-            <Plus size={16} /> Add holding
-          </button>
-        </div>
-      </div>
+      <PageHeader
+        icon={Briefcase}
+        title="Portfolio"
+        subtitle="Live NSE/BSE prices and AMFI NAVs for your holdings."
+        actions={
+          <>
+            <button
+              type="button"
+              onClick={() => setImportOpen(true)}
+              className="rounded-xl border border-surface-3 bg-surface-1 px-3 py-2.5 text-sm font-semibold flex items-center gap-2"
+            >
+              <FileSpreadsheet size={15} className="text-primary" /> Import tradebook
+            </button>
+            <button
+              type="button"
+              onClick={openAdd}
+              className="rounded-xl bg-primary px-3 py-2.5 text-sm font-bold text-primary-foreground flex items-center gap-2"
+            >
+              <Plus size={16} /> Add holding
+            </button>
+          </>
+        }
+      />
 
       {loading ? (
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">

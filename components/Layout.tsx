@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { Suspense, useEffect, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
   Activity,
@@ -20,6 +20,7 @@ import {
   Menu,
   MessageSquareText,
   Moon,
+  MoreHorizontal,
   Search,
   Settings,
   Smartphone,
@@ -54,42 +55,41 @@ interface NavSection {
 const NAV_SECTIONS: NavSection[] = [
   {
     label: 'Overview',
-    items: [{ path: '/', icon: LayoutDashboard, label: 'Home' }],
+    items: [{ path: '/', icon: LayoutDashboard, label: 'Dashboard' }],
   },
   {
     label: 'Money',
     items: [
-      { path: '/expenses', icon: Wallet, label: 'Money Hub' },
+      { path: '/expenses', icon: Smartphone, label: 'Expense Book' },
       { path: '/goals', icon: Target, label: 'Goals & Planning' },
       { path: '/tax', icon: FileText, label: 'Tax Advisor' },
     ],
   },
   {
-    label: 'Invest',
+    label: 'Markets',
     items: [
-      { path: '/stocks', icon: LineChart, label: 'Invest Hub' },
+      { path: '/stocks', icon: LineChart, label: 'Market Hub' },
+      { path: '/watchlist', icon: Activity, label: 'Market Pulse' },
       { path: '/portfolio', icon: Briefcase, label: 'Portfolio' },
-      { path: '/watchlist', icon: Activity, label: 'Watchlist' },
-      { path: '/invest', icon: TrendingUp, label: 'Simulator' },
+      { path: '/invest', icon: TrendingUp, label: 'Invest Simulator' },
       { path: '/paper-trading', icon: BookOpen, label: 'Paper Trading' },
-      { path: '/options', icon: Zap, label: 'Options Lab' },
+      { path: '/options', icon: Zap, label: 'Options Sim' },
       { path: '/alerts', icon: BellRing, label: 'Price Alerts' },
     ],
   },
   {
-    label: 'Coach & Learn',
+    label: 'Learn & Plan',
     items: [
-      { path: '/coach', icon: MessageSquareText, label: 'AI Coach' },
       { path: '/learn', icon: GraduationCap, label: 'Academy' },
+      { path: '/coach', icon: MessageSquareText, label: 'AI Coach' },
       { path: '/settings', icon: Settings, label: 'Settings' },
     ],
   },
 ];
 
-const BOTTOM_NAV: NavItem[] = [
+const DOCK_NAV: NavItem[] = [
   { path: '/', icon: Home, label: 'Home' },
-  { path: '/expenses', icon: Smartphone, label: 'Money' },
-  { path: '/stocks', icon: LineChart, label: 'Invest' },
+  { path: '/stocks', icon: LineChart, label: 'Markets' },
   { path: '/goals', icon: Target, label: 'Goals' },
   { path: '/coach', icon: Bot, label: 'Coach' },
 ];
@@ -97,15 +97,57 @@ const BOTTOM_NAV: NavItem[] = [
 function isActivePath(pathname: string, path: string): boolean {
   if (path === '/') return pathname === '/';
   if (path === '/stocks') {
-    return (
-      pathname === '/stocks' ||
-      pathname.startsWith('/stock/') ||
-      pathname === '/portfolio' ||
-      pathname === '/watchlist'
-    );
+    return pathname === '/stocks' || pathname.startsWith('/stock/');
   }
   return pathname === path || pathname.startsWith(`${path}/`);
 }
+
+const SidebarLink: React.FC<{
+  to: string;
+  icon: React.ElementType;
+  label: string;
+  active: boolean;
+  collapsed?: boolean;
+  onClick?: () => void;
+}> = ({ to, icon: Icon, label, active, collapsed = false, onClick }) => (
+  <Link
+    to={to}
+    onClick={onClick}
+    title={collapsed ? label : undefined}
+    className={`relative mx-3 flex items-center gap-3 rounded-2xl border px-4 py-3 transition-all duration-300 group ${
+      collapsed ? 'justify-center px-2' : ''
+    } ${
+      active
+        ? 'border-primary/25 bg-gradient-to-r from-primary/15 to-primary/5 font-bold text-primary shadow-[0_4px_15px_var(--primary-glow)]'
+        : 'border-transparent text-text-secondary hover:border-surface-3 hover:bg-surface-2 hover:text-text-main'
+    }`}
+  >
+    {active && (
+      <span className="absolute -left-3 top-1/2 h-8 w-[5px] -translate-y-1/2 rounded-r-full bg-primary shadow-[0_0_15px_var(--primary-glow)]" />
+    )}
+    <Icon
+      size={20}
+      className={`shrink-0 transition-all duration-300 ${
+        active
+          ? 'scale-110 text-primary drop-shadow-[0_0_8px_var(--primary-glow)]'
+          : 'text-text-muted group-hover:scale-110 group-hover:text-text-main'
+      }`}
+    />
+    {!collapsed && <span className="truncate text-sm tracking-tight">{label}</span>}
+  </Link>
+);
+
+const SectionLabel: React.FC<{ label: string; collapsed?: boolean }> = ({ label, collapsed }) => {
+  if (collapsed) return <div className="mx-4 my-4 border-t border-surface-3/50" />;
+  return (
+    <div className="px-7 pb-2 pt-6">
+      <span className="flex items-center gap-2 text-[10px] font-black uppercase tracking-[0.2em] text-text-muted opacity-70">
+        {label}
+        <span className="h-px flex-1 bg-gradient-to-r from-surface-3 to-transparent" />
+      </span>
+    </div>
+  );
+};
 
 const Layout: React.FC = () => {
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -128,6 +170,7 @@ const Layout: React.FC = () => {
 
   useEffect(() => {
     setSidebarOpen(false);
+    setNotificationsOpen(false);
     setProfileMenuOpen(false);
   }, [location.pathname]);
 
@@ -164,254 +207,451 @@ const Layout: React.FC = () => {
     setDisplayMode(resolvedIsLight ? 'dark' : 'light');
   };
 
-  const sidebarWidth = collapsed ? 'md:ml-[88px]' : 'md:ml-[268px]';
-
   const renderSidebarContent = (compact: boolean) => (
-    <div className="flex h-full flex-col">
-      <div className={`flex items-center gap-2.5 px-4 py-5 ${compact ? 'justify-center' : ''}`}>
-        <Logo size={32} />
+    <div className="flex h-full min-h-0 flex-col">
+      <div className={`relative flex shrink-0 items-center px-8 py-7 ${compact ? 'justify-center px-4' : 'gap-4'}`}>
         {!compact && (
-          <span className="text-lg font-black tracking-tight text-text-main">
-            Rupee<span className="text-primary">Wise</span>
-          </span>
+          <span className="absolute bottom-0 left-8 right-8 h-px bg-gradient-to-r from-transparent via-surface-3 to-transparent" />
+        )}
+        <Logo size={compact ? 34 : 38} />
+        {!compact && (
+          <div className="flex min-w-0 flex-col">
+            <span className="truncate text-lg font-black tracking-tighter text-text-main">
+              Rupee<span className="text-primary">Wise</span>
+            </span>
+            <span className="-mt-1 text-[9px] font-bold uppercase tracking-[0.2em] text-text-muted">
+              Cortex AI
+            </span>
+          </div>
         )}
       </div>
 
-      <nav className="flex-1 overflow-y-auto px-3 pb-4 space-y-4">
+      <nav className="custom-scrollbar min-h-0 flex-1 overflow-y-auto py-2">
         {NAV_SECTIONS.map((section) => (
-          <div key={section.label}>
-            {!compact && (
-              <p className="px-3 pb-1.5 pt-2 text-[10px] font-bold uppercase tracking-[0.18em] text-text-muted">
-                {section.label}
-              </p>
-            )}
+          <div key={section.label} className="mb-2">
+            <SectionLabel label={section.label} collapsed={compact} />
             <div className="space-y-1">
-              {section.items.map((item) => {
-                const active = isActivePath(location.pathname, item.path);
-                const Icon = item.icon;
-                return (
-                  <Link
-                    key={item.path}
-                    to={item.path}
-                    onClick={handleNav}
-                    title={compact ? item.label : undefined}
-                    className={`flex items-center gap-3 rounded-2xl px-3 py-2.5 text-sm transition-colors ${
-                      compact ? 'justify-center' : ''
-                    } ${
-                      active
-                        ? 'bg-primary/10 text-primary font-semibold'
-                        : 'text-text-secondary hover:bg-surface-2 hover:text-text-main'
-                    }`}
-                  >
-                    <Icon size={18} className="shrink-0" />
-                    {!compact && <span>{item.label}</span>}
-                  </Link>
-                );
-              })}
+              {section.items.map((item) => (
+                <SidebarLink
+                  key={item.path}
+                  to={item.path}
+                  icon={item.icon}
+                  label={item.label}
+                  active={isActivePath(location.pathname, item.path)}
+                  collapsed={compact}
+                  onClick={handleNav}
+                />
+              ))}
             </div>
           </div>
         ))}
       </nav>
 
-      <div className="border-t border-surface-3 p-3">
+      <div className="shrink-0 p-4">
         <button
           type="button"
           onClick={() => setCollapsed((value) => !value)}
-          className={`hidden md:flex w-full items-center gap-2 rounded-xl px-3 py-2 text-xs font-medium text-text-muted hover:bg-surface-2 hover:text-text-main ${
-            compact ? 'justify-center' : ''
-          }`}
+          aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+          className="hidden w-full items-center justify-center gap-2 rounded-xl border border-surface-3 bg-surface-1 p-2 text-text-muted transition-colors hover:border-primary/30 hover:text-text-main md:flex"
         >
-          {collapsed ? <ChevronsRight size={16} /> : <ChevronsLeft size={16} />}
-          {!collapsed && 'Collapse sidebar'}
+          {collapsed ? <ChevronsRight size={19} /> : <ChevronsLeft size={19} />}
+          {!collapsed && <span className="text-xs font-semibold">Collapse</span>}
         </button>
+      </div>
+
+      <div className="shrink-0 rounded-b-[2.25rem] border-t border-surface-2 bg-surface-1/50 p-4">
+        <div className={`flex items-center rounded-2xl p-2 ${compact ? 'justify-center' : 'gap-3'}`}>
+          <div className="relative shrink-0">
+            {profile?.avatarUrl ? (
+              <img
+                src={String(profile.avatarUrl)}
+                alt={String(displayName)}
+                className="h-10 w-10 rounded-full border-2 border-surface-3 object-cover"
+              />
+            ) : (
+              <div className="flex h-10 w-10 items-center justify-center rounded-full border-2 border-surface-3 bg-surface-2 text-xs font-bold text-primary">
+                {initials || 'R'}
+              </div>
+            )}
+            <span className="absolute -bottom-0.5 -right-0.5 h-3.5 w-3.5 rounded-full border-2 border-surface-1 bg-success shadow-[0_0_8px_var(--success)]" />
+          </div>
+          {!compact && (
+            <>
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-sm font-bold text-text-main">{displayName}</p>
+                <p className="truncate text-[11px] font-medium text-text-secondary">
+                  {user?.email?.split('@')[0]}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={handleLogout}
+                title="Sign out"
+                aria-label="Sign out"
+                className="rounded-lg p-2 text-text-muted transition-colors hover:bg-error/10 hover:text-error"
+              >
+                <LogOut size={16} />
+              </button>
+            </>
+          )}
+        </div>
       </div>
     </div>
   );
 
+  const notificationList = (
+    <div className="space-y-2">
+      {notifications.length === 0 ? (
+        <div className="flex flex-col items-center px-6 py-10 text-center text-text-muted">
+          <div className="mb-4 flex h-16 w-16 items-center justify-center rounded-2xl border border-surface-3 bg-surface-2 shadow-inner">
+            <Bell size={24} className="opacity-40" />
+          </div>
+          <p className="text-sm font-bold text-text-secondary">All caught up!</p>
+          <p className="mt-1 text-xs">No new notifications</p>
+        </div>
+      ) : (
+        notifications.map((notification) => (
+          <div
+            key={notification.id}
+            className={`rounded-2xl border p-4 transition-colors ${
+              notification.read
+                ? 'border-surface-3 bg-surface-1'
+                : 'border-primary/30 bg-primary/5'
+            }`}
+          >
+            <button
+              type="button"
+              onClick={() => markAsRead(notification.id)}
+              className="w-full text-left"
+            >
+              <div className="flex items-start justify-between gap-2">
+                <p className="text-sm font-bold text-text-main">{notification.title}</p>
+                <span className="shrink-0 rounded-md border border-surface-3 bg-surface-2 px-1.5 py-0.5 text-[10px] font-medium text-text-muted">
+                  {timeAgoIST(notification.timestamp)}
+                </span>
+              </div>
+              <p className="mt-1 text-xs leading-relaxed text-text-secondary">
+                {notification.message}
+              </p>
+            </button>
+            {notification.actionUrl && (
+              <Link
+                to={notification.actionUrl}
+                onClick={() => {
+                  markAsRead(notification.id);
+                  setNotificationsOpen(false);
+                }}
+                className="mt-2 inline-block text-xs font-semibold text-primary hover:underline"
+              >
+                Open →
+              </Link>
+            )}
+          </div>
+        ))
+      )}
+    </div>
+  );
+
   return (
-    <div className="min-h-screen bg-surface-0 text-text-main">
-      {/* Desktop sidebar */}
+    <div className="relative flex min-h-screen overflow-x-clip bg-surface-0 font-sans text-text-main transition-colors duration-300">
+      {/* Ambient background blobs */}
+      <div className="pointer-events-none fixed left-[-10%] top-[-10%] h-[500px] w-[500px] rounded-full bg-primary/10 blur-[150px]" />
+      <div className="pointer-events-none fixed bottom-[-10%] right-[-10%] h-[400px] w-[400px] rounded-full bg-secondary/10 blur-[120px]" />
+
+      {/* Desktop floating glass sidebar */}
       <aside
-        className={`hidden md:flex fixed inset-y-0 left-0 z-40 flex-col border-r border-surface-3 bg-surface-1 transition-[width] duration-200 ${
-          collapsed ? 'w-[88px]' : 'w-[268px]'
+        className={`glass-panel fixed left-0 top-0 z-20 m-4 hidden h-[calc(100vh-2rem)] flex-col rounded-[2.5rem] border-surface-3 shadow-[0_25px_50px_-12px_rgba(0,0,0,0.5)] transition-all duration-300 md:flex ${
+          collapsed ? 'w-[96px]' : 'w-[276px]'
         }`}
       >
         {renderSidebarContent(collapsed)}
       </aside>
 
-      {/* Mobile sidebar drawer */}
+      {/* Mobile full-screen menu */}
       {sidebarOpen && (
-        <div className="md:hidden fixed inset-0 z-[100] flex">
-          <div
-            className="absolute inset-0 bg-black/60 backdrop-blur-sm"
-            onClick={() => setSidebarOpen(false)}
-            role="presentation"
-          />
-          <aside className="relative z-10 h-full w-[280px] border-r border-surface-3 bg-surface-1 animate-fade-in">
-            <div className="flex items-center justify-between px-4 pt-4">
-              <span className="text-sm font-bold text-text-main">Menu</span>
-              <button
-                type="button"
-                aria-label="Close menu"
-                onClick={() => setSidebarOpen(false)}
-                className="rounded-xl p-2 text-text-muted hover:bg-surface-2"
-              >
-                <X size={18} />
-              </button>
-            </div>
-            {renderSidebarContent(false)}
-          </aside>
+        <div className="fixed inset-0 z-[90] flex flex-col bg-surface-0/95 pb-28 pt-20 backdrop-blur-2xl animate-fade-in md:hidden">
+          <div className="flex items-center justify-between px-5 pb-3">
+            <span className="text-sm font-black uppercase tracking-widest text-text-muted">Menu</span>
+            <button
+              type="button"
+              aria-label="Close menu"
+              onClick={() => setSidebarOpen(false)}
+              className="rounded-xl border border-surface-3 bg-surface-2 p-2 text-text-secondary"
+            >
+              <X size={18} />
+            </button>
+          </div>
+          <div className="custom-scrollbar flex-1 overflow-y-auto py-2">
+            {NAV_SECTIONS.map((section) => (
+              <div key={section.label} className="mb-2">
+                <SectionLabel label={section.label} />
+                <div className="space-y-1">
+                  {section.items.map((item) => (
+                    <SidebarLink
+                      key={item.path}
+                      to={item.path}
+                      icon={item.icon}
+                      label={item.label}
+                      active={isActivePath(location.pathname, item.path)}
+                      onClick={() => {
+                        handleNav();
+                        setSidebarOpen(false);
+                      }}
+                    />
+                  ))}
+                </div>
+              </div>
+            ))}
+            <button
+              type="button"
+              onClick={handleLogout}
+              className="mx-5 mt-6 flex w-[calc(100%-2.5rem)] items-center justify-center gap-3 rounded-2xl border border-error/30 bg-surface-1 px-4 py-3.5 font-bold text-error shadow-lg shadow-error/10 transition-colors hover:bg-error/10"
+            >
+              <LogOut size={18} /> Sign out
+            </button>
+          </div>
         </div>
       )}
 
+      {/* Mobile glass header */}
+      <header className="glass-panel fixed inset-x-0 top-0 z-30 flex items-center justify-between rounded-none border-b border-surface-3 px-4 pb-3 pt-[max(env(safe-area-inset-top),12px)] shadow-lg md:hidden">
+        <div className="flex items-center gap-2">
+          <Logo size={28} />
+          <span className="text-base font-black tracking-tight">
+            Rupee<span className="text-primary">Wise</span>
+          </span>
+        </div>
+        <div className="flex items-center gap-1">
+          <button
+            type="button"
+            onClick={togglePrivacyMode}
+            aria-label={privacyMode ? 'Disable privacy mode' : 'Enable privacy mode'}
+            aria-pressed={privacyMode}
+            className={`rounded-xl p-2.5 transition-colors ${
+              privacyMode ? 'bg-primary/10 text-primary' : 'text-text-secondary hover:bg-surface-2 hover:text-text-main'
+            }`}
+          >
+            {privacyMode ? <EyeOff size={19} /> : <Eye size={19} />}
+          </button>
+          <button
+            type="button"
+            onClick={toggleDisplayMode}
+            aria-label="Toggle light or dark mode"
+            className="rounded-xl p-2.5 text-text-secondary transition-colors hover:bg-surface-2 hover:text-text-main"
+          >
+            {resolvedIsLight ? <Moon size={20} /> : <Sun size={20} />}
+          </button>
+          <button
+            type="button"
+            aria-label={`Notifications${unreadCount ? `, ${unreadCount} unread` : ''}`}
+            onClick={() => setNotificationsOpen(true)}
+            className="relative rounded-xl p-2.5 text-text-secondary transition-colors hover:bg-surface-2 hover:text-text-main"
+          >
+            <Bell size={20} />
+            {unreadCount > 0 && (
+              <span className="absolute right-2 top-2 h-2.5 w-2.5 animate-pulse rounded-full border-2 border-surface-0 bg-error" />
+            )}
+          </button>
+          <Link
+            to="/settings"
+            aria-label="Settings"
+            className="rounded-xl p-2.5 text-text-secondary transition-colors hover:bg-surface-2 hover:text-text-main"
+          >
+            <Settings size={20} />
+          </Link>
+        </div>
+      </header>
+
       {/* Main column */}
-      <div className={`${sidebarWidth} transition-[margin] duration-200 min-h-screen flex flex-col`}>
-        <header className="sticky top-0 z-30 border-b border-surface-3 bg-surface-0/85 backdrop-blur-xl">
-          <div className="mx-auto flex w-full max-w-7xl items-center gap-2 px-4 py-3 sm:px-6">
-            <button
-              type="button"
-              aria-label="Open menu"
-              onClick={() => setSidebarOpen(true)}
-              className="md:hidden rounded-xl border border-surface-3 p-2 text-text-secondary"
-            >
-              <Menu size={18} />
-            </button>
+      <main
+        className={`min-h-screen flex-1 p-4 pb-28 pt-[5.5rem] transition-[margin] duration-300 md:p-6 md:pb-8 md:pt-6 ${
+          collapsed ? 'md:ml-[112px]' : 'md:ml-[292px]'
+        }`}
+      >
+        {/* Desktop floating topbar */}
+        <header className="glass-panel sticky top-4 z-10 mb-8 hidden items-center justify-between gap-4 rounded-[1.5rem] border-surface-3 px-6 py-4 shadow-xl backdrop-blur-2xl md:flex">
+          <div className="group relative flex w-full max-w-md items-center rounded-xl border border-surface-3 bg-surface-1/80 px-4 py-3 text-text-secondary shadow-inner transition-all focus-within:border-primary/50 focus-within:ring-2 focus-within:ring-primary/20">
+            <Search size={18} className="mr-3 shrink-0 transition-colors group-focus-within:text-primary" />
+            <input
+              type="text"
+              readOnly
+              placeholder="Search features, stocks..."
+              aria-label="Search features and stocks"
+              className="w-full cursor-pointer border-none bg-transparent text-sm text-text-main outline-none placeholder:text-text-muted"
+              onClick={() => setPaletteOpen(true)}
+            />
+            <kbd className="ml-2 hidden shrink-0 items-center gap-1 rounded-md border border-surface-3 bg-surface-2 px-2.5 py-1 text-[10px] font-bold tracking-widest text-text-muted shadow-sm lg:inline-flex">
+              ⌘K
+            </kbd>
+          </div>
 
-            <div className="md:hidden flex items-center gap-2">
-              <Logo size={26} />
-              <span className="font-black tracking-tight">
-                Rupee<span className="text-primary">Wise</span>
-              </span>
-            </div>
-
-            <div className="hidden md:block text-sm text-text-muted">
+          <div className="flex shrink-0 items-center gap-2.5">
+            <MarketStatusPill className="hidden xl:inline-flex" />
+            <div className="hidden text-xs font-medium text-text-muted 2xl:block">
               {formatDateIST(new Date(), { time: false })}
             </div>
+            <button
+              type="button"
+              onClick={togglePrivacyMode}
+              aria-label={privacyMode ? 'Disable privacy mode' : 'Enable privacy mode'}
+              aria-pressed={privacyMode}
+              title={privacyMode ? 'Disable privacy mode' : 'Enable privacy mode'}
+              className={`rounded-xl border p-3 transition-all ${
+                privacyMode
+                  ? 'border-primary/40 bg-primary/10 text-primary'
+                  : 'border-transparent bg-surface-1 text-text-secondary shadow-sm hover:border-surface-3 hover:text-text-main'
+              }`}
+            >
+              {privacyMode ? <EyeOff size={19} /> : <Eye size={19} />}
+            </button>
+            <button
+              type="button"
+              onClick={toggleDisplayMode}
+              aria-label="Toggle light or dark mode"
+              title={`Display mode: ${displayMode}`}
+              className="rounded-xl border border-transparent bg-surface-1 p-3 text-text-secondary shadow-sm transition-all hover:border-surface-3 hover:text-text-main"
+            >
+              {resolvedIsLight ? <Moon size={20} /> : <Sun size={20} />}
+            </button>
 
-            <div className="ml-auto flex items-center gap-1.5 sm:gap-2">
-              <MarketStatusPill className="hidden lg:inline-flex" />
-              <MarketStatusPill className="lg:hidden" compact />
-
-              <button
-                type="button"
-                onClick={() => setPaletteOpen(true)}
-                aria-label="Open command palette"
-                className="flex items-center gap-2 rounded-xl border border-surface-3 bg-surface-1 px-2.5 py-2 text-text-muted hover:text-text-main"
-              >
-                <Search size={16} />
-                <span className="hidden sm:inline text-xs">⌘K</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={togglePrivacyMode}
-                aria-label={privacyMode ? 'Disable privacy mode' : 'Enable privacy mode'}
-                aria-pressed={privacyMode}
-                className={`rounded-xl border p-2 transition-colors ${
-                  privacyMode
-                    ? 'border-primary/40 bg-primary/10 text-primary'
-                    : 'border-surface-3 bg-surface-1 text-text-muted hover:text-text-main'
-                }`}
-              >
-                {privacyMode ? <EyeOff size={16} /> : <Eye size={16} />}
-              </button>
-
-              <button
-                type="button"
-                onClick={toggleDisplayMode}
-                aria-label="Toggle light or dark mode"
-                className="hidden sm:inline-flex rounded-xl border border-surface-3 bg-surface-1 p-2 text-text-muted hover:text-text-main transition-colors"
-                title={`Display mode: ${displayMode}`}
-              >
-                {resolvedIsLight ? <Moon size={16} /> : <Sun size={16} />}
-              </button>
-
+            <div className="relative">
               <button
                 type="button"
                 aria-label={`Notifications${unreadCount ? `, ${unreadCount} unread` : ''}`}
-                onClick={() => setNotificationsOpen(true)}
-                className="relative rounded-xl border border-surface-3 bg-surface-1 p-2 text-text-muted hover:text-text-main"
+                aria-expanded={notificationsOpen}
+                onClick={() => {
+                  setNotificationsOpen((open) => !open);
+                  setProfileMenuOpen(false);
+                }}
+                className="relative rounded-xl border border-transparent bg-surface-1 p-3 text-text-secondary shadow-sm transition-all hover:border-surface-3 hover:text-text-main"
               >
-                <Bell size={16} />
+                <Bell size={20} className={unreadCount > 0 ? 'text-text-main' : ''} />
                 {unreadCount > 0 && (
-                  <span className="absolute -right-1 -top-1 min-w-[18px] rounded-full bg-error px-1 text-center text-[10px] font-bold leading-[18px] text-surface-0">
-                    {unreadCount > 9 ? '9+' : unreadCount}
-                  </span>
+                  <span className="absolute right-2.5 top-2.5 h-3 w-3 animate-pulse rounded-full border-2 border-surface-1 bg-error shadow-[0_0_8px_var(--error)]" />
                 )}
               </button>
 
-              <div className="relative">
-                <button
-                  type="button"
-                  onClick={() => setProfileMenuOpen((open) => !open)}
-                  aria-label="Open profile menu"
-                  aria-expanded={profileMenuOpen}
-                  className="flex h-9 w-9 items-center justify-center overflow-hidden rounded-xl bg-primary/15 text-xs font-bold text-primary border border-primary/30"
-                >
-                  {profile?.avatarUrl ? (
-                    <img
-                      src={String(profile.avatarUrl)}
-                      alt={String(displayName)}
-                      className="h-full w-full object-cover"
-                    />
-                  ) : (
-                    initials || 'R'
-                  )}
-                </button>
-                {profileMenuOpen && (
-                  <>
-                    <div
-                      className="fixed inset-0 z-30"
-                      onClick={() => setProfileMenuOpen(false)}
-                      role="presentation"
-                    />
-                    <div className="absolute right-0 z-40 mt-2 w-56 rounded-2xl border border-surface-3 bg-surface-1 p-2 shadow-xl">
-                      <div className="px-3 py-2">
-                        <p className="text-sm font-semibold text-text-main truncate">{displayName}</p>
-                        <p className="text-xs text-text-muted truncate">{user?.email}</p>
+              {notificationsOpen && (
+                <>
+                  <div
+                    className="fixed inset-0 z-30"
+                    onClick={() => setNotificationsOpen(false)}
+                    role="presentation"
+                  />
+                  <div className="glass-panel absolute right-0 top-16 z-40 w-80 origin-top-right overflow-hidden rounded-3xl border-surface-3 bg-surface-1 shadow-[0_20px_60px_-15px_rgba(0,0,0,0.5)] animate-scale-in">
+                    <div className="flex items-center justify-between border-b border-surface-3 bg-surface-2/50 p-4 backdrop-blur-md">
+                      <h3 className="flex items-center gap-2 text-sm font-bold text-text-main">
+                        <Bell size={16} className="text-primary" /> Notifications
+                      </h3>
+                      <div className="flex gap-3">
+                        <button
+                          type="button"
+                          onClick={() => markAllAsRead()}
+                          disabled={unreadCount === 0}
+                          className="text-[10px] font-bold uppercase tracking-wider text-primary disabled:opacity-40"
+                        >
+                          Mark Read
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => clearAll()}
+                          disabled={notifications.length === 0}
+                          className="text-[10px] font-bold uppercase tracking-wider text-text-muted hover:text-error disabled:opacity-40"
+                        >
+                          Clear
+                        </button>
                       </div>
-                      <div className="my-1 border-t border-surface-3" />
-                      <Link
-                        to="/settings"
-                        onClick={() => setProfileMenuOpen(false)}
-                        className="flex items-center gap-2 rounded-xl px-3 py-2 text-sm text-text-secondary hover:bg-surface-2 hover:text-text-main"
-                      >
-                        <Settings size={16} /> Settings & preferences
-                      </Link>
-                      <Link
-                        to="/tax"
-                        onClick={() => setProfileMenuOpen(false)}
-                        className="flex items-center gap-2 rounded-xl px-3 py-2 text-sm text-text-secondary hover:bg-surface-2 hover:text-text-main"
-                      >
-                        <FileText size={16} /> Tax Advisor
-                      </Link>
-                      <button
-                        type="button"
-                        onClick={handleLogout}
-                        className="w-full flex items-center gap-2 rounded-xl px-3 py-2 text-sm text-error hover:bg-error/10"
-                      >
-                        <LogOut size={16} /> Sign out
-                      </button>
                     </div>
-                  </>
+                    <div className="custom-scrollbar max-h-[350px] overflow-y-auto p-3">
+                      {notificationList}
+                    </div>
+                  </div>
+                </>
+              )}
+            </div>
+
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => {
+                  setProfileMenuOpen((open) => !open);
+                  setNotificationsOpen(false);
+                }}
+                aria-label="Open profile menu"
+                aria-expanded={profileMenuOpen}
+                className="flex h-11 w-11 items-center justify-center overflow-hidden rounded-xl border border-primary/25 bg-primary/10 text-xs font-bold text-primary shadow-sm transition-all hover:border-primary/50"
+              >
+                {profile?.avatarUrl ? (
+                  <img
+                    src={String(profile.avatarUrl)}
+                    alt={String(displayName)}
+                    className="h-full w-full object-cover"
+                  />
+                ) : (
+                  initials || 'R'
                 )}
-              </div>
+              </button>
+              {profileMenuOpen && (
+                <>
+                  <div
+                    className="fixed inset-0 z-30"
+                    onClick={() => setProfileMenuOpen(false)}
+                    role="presentation"
+                  />
+                  <div className="glass-panel absolute right-0 z-40 mt-3 w-60 rounded-2xl border-surface-3 bg-surface-1 p-2 shadow-xl">
+                    <div className="px-3 py-2">
+                      <p className="truncate text-sm font-semibold text-text-main">{displayName}</p>
+                      <p className="truncate text-xs text-text-muted">{user?.email}</p>
+                    </div>
+                    <div className="my-1 border-t border-surface-3" />
+                    <Link
+                      to="/settings"
+                      onClick={() => setProfileMenuOpen(false)}
+                      className="flex items-center gap-2 rounded-xl px-3 py-2 text-sm text-text-secondary hover:bg-surface-2 hover:text-text-main"
+                    >
+                      <Settings size={16} /> Settings & preferences
+                    </Link>
+                    <Link
+                      to="/tax"
+                      onClick={() => setProfileMenuOpen(false)}
+                      className="flex items-center gap-2 rounded-xl px-3 py-2 text-sm text-text-secondary hover:bg-surface-2 hover:text-text-main"
+                    >
+                      <FileText size={16} /> Tax Advisor
+                    </Link>
+                    <button
+                      type="button"
+                      onClick={handleLogout}
+                      className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-sm text-error hover:bg-error/10"
+                    >
+                      <LogOut size={16} /> Sign out
+                    </button>
+                  </div>
+                </>
+              )}
             </div>
           </div>
         </header>
 
-        <main className="flex-1 w-full mx-auto max-w-7xl px-4 sm:px-6 py-5 pb-safe-nav md:pb-10">
-          <Outlet />
-        </main>
-      </div>
+        <div className="mx-auto max-w-7xl animate-fade-in-up">
+          <Suspense
+            fallback={
+              <div className="flex min-h-[50vh] items-center justify-center p-8">
+                <div className="h-8 w-8 animate-spin rounded-full border-2 border-surface-3 border-t-primary" />
+              </div>
+            }
+          >
+            <Outlet />
+          </Suspense>
+        </div>
+      </main>
 
-      {/* Mobile bottom nav */}
+      {/* Mobile bottom dock */}
       <nav
         aria-label="Primary navigation"
-        className="md:hidden fixed bottom-0 inset-x-0 z-40 border-t border-surface-3 bg-surface-1/95 backdrop-blur-xl bottom-dock"
+        className="bottom-dock border-t border-surface-3 bg-surface-1/90 shadow-[0_-10px_40px_rgba(0,0,0,0.5)] backdrop-blur-3xl md:hidden"
       >
-        <div className="grid grid-cols-5 h-[4.25rem]">
-          {BOTTOM_NAV.map((item) => {
+        <div className="mx-auto flex max-w-lg items-center justify-around py-1">
+          {DOCK_NAV.map((item) => {
             const active = isActivePath(location.pathname, item.path);
             const Icon = item.icon;
             return (
@@ -419,19 +659,32 @@ const Layout: React.FC = () => {
                 key={item.path}
                 to={item.path}
                 onClick={handleNav}
-                className={`flex flex-col items-center justify-center gap-1 text-[11px] font-medium ${
-                  active ? 'text-primary' : 'text-text-muted'
+                className={`relative flex flex-col items-center gap-1 rounded-2xl px-4 py-2 transition-all duration-300 ${
+                  active ? 'text-primary' : 'text-text-secondary hover:bg-surface-2 hover:text-text-main'
                 }`}
               >
-                <Icon size={20} />
-                <span>{item.label}</span>
+                {active && (
+                  <span className="absolute top-0 h-1 w-8 rounded-full bg-primary shadow-[0_0_8px_var(--primary-glow)] animate-scale-in" />
+                )}
+                <Icon size={22} className={active ? 'scale-110' : ''} />
+                <span className="text-[10px] font-bold tracking-wide">{item.label}</span>
               </NavLink>
             );
           })}
+          <button
+            type="button"
+            onClick={() => setSidebarOpen((open) => !open)}
+            className={`flex flex-col items-center gap-1 rounded-2xl px-4 py-2 transition-all duration-300 ${
+              sidebarOpen ? 'text-primary' : 'text-text-secondary hover:bg-surface-2 hover:text-text-main'
+            }`}
+          >
+            {sidebarOpen ? <X size={22} className="scale-110" /> : <MoreHorizontal size={22} />}
+            <span className="text-[10px] font-bold tracking-wide">Menu</span>
+          </button>
         </div>
       </nav>
 
-      {/* Notifications sheet */}
+      {/* Mobile notifications sheet */}
       <Sheet
         open={notificationsOpen}
         onClose={() => setNotificationsOpen(false)}
@@ -459,57 +712,7 @@ const Layout: React.FC = () => {
           </div>
         }
       >
-        {notifications.length === 0 ? (
-          <div className="py-8 text-center">
-            <Bell size={28} className="mx-auto text-text-dim" />
-            <p className="mt-3 text-sm font-semibold text-text-main">No notifications yet</p>
-            <p className="mt-1 text-xs text-text-muted">
-              Price alert triggers and tax reminders will appear here.
-            </p>
-          </div>
-        ) : (
-          <ul className="space-y-2">
-            {notifications.map((notification) => (
-              <li key={notification.id}>
-                <div
-                  className={`w-full rounded-2xl border px-4 py-3 text-left transition-colors ${
-                    notification.read
-                      ? 'border-surface-3 bg-surface-1'
-                      : 'border-primary/30 bg-primary/5'
-                  }`}
-                >
-                  <button
-                    type="button"
-                    onClick={() => markAsRead(notification.id)}
-                    className="w-full text-left"
-                  >
-                    <div className="flex items-start justify-between gap-2">
-                      <p className="text-sm font-semibold text-text-main">{notification.title}</p>
-                      <span className="shrink-0 text-[10px] text-text-muted">
-                        {timeAgoIST(notification.timestamp)}
-                      </span>
-                    </div>
-                    <p className="mt-1 text-xs text-text-secondary leading-relaxed">
-                      {notification.message}
-                    </p>
-                  </button>
-                  {notification.actionUrl && (
-                    <Link
-                      to={notification.actionUrl}
-                      onClick={() => {
-                        markAsRead(notification.id);
-                        setNotificationsOpen(false);
-                      }}
-                      className="mt-2 inline-block text-xs font-semibold text-primary hover:underline"
-                    >
-                      Open →
-                    </Link>
-                  )}
-                </div>
-              </li>
-            ))}
-          </ul>
-        )}
+        {notificationList}
       </Sheet>
 
       <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} />

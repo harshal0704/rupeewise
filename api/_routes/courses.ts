@@ -87,18 +87,22 @@ export default withHandler(async (req, _res) => {
 
     const rows = (await sql`
       insert into public.courses (
-        user_id, title, description, category, lessons, content,
+        user_id, title, description, category, icon, color, bg, lessons, content,
         progress, is_completed
       )
       values (
         ${userId}, ${input.title}, ${input.description ?? null},
-        ${input.category ?? null}, ${JSON.stringify(lessons)}::jsonb,
+        ${input.category ?? null}, ${input.icon ?? null}, ${input.color ?? null},
+        ${input.bg ?? null}, ${JSON.stringify(lessons)}::jsonb,
         ${content === null || content === undefined ? null : JSON.stringify(content)}::jsonb,
         ${progress}, ${isCompleted}
       )
       on conflict (user_id, title) do update set
         description = coalesce(excluded.description, public.courses.description),
         category = coalesce(excluded.category, public.courses.category),
+        icon = coalesce(excluded.icon, public.courses.icon),
+        color = coalesce(excluded.color, public.courses.color),
+        bg = coalesce(excluded.bg, public.courses.bg),
         lessons = excluded.lessons,
         content = coalesce(excluded.content, public.courses.content),
         progress = excluded.progress,

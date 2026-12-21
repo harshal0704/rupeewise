@@ -139,62 +139,74 @@ const Login: React.FC = () => {
   };
 
   const inputClass =
-    'w-full rounded-2xl border border-surface-3 bg-surface-2 pl-11 pr-11 py-3.5 text-text-main placeholder:text-text-dim outline-none focus:border-primary transition-colors';
+    'neumorph-input pr-11 transition-colors';
 
   return (
-    <div className="min-h-screen bg-surface-0 text-text-main flex items-center justify-center p-4 sm:p-8 relative overflow-hidden">
-      <div className="pointer-events-none absolute -top-40 -left-40 w-[480px] h-[480px] rounded-full bg-primary/10 blur-[120px]" />
-      <div className="pointer-events-none absolute -bottom-40 -right-40 w-[420px] h-[420px] rounded-full bg-secondary/10 blur-[120px]" />
+    <div className="relative flex min-h-screen items-center justify-center overflow-hidden bg-surface-0 p-4 text-text-main selection:bg-primary/30 sm:p-8">
+      <div className="pointer-events-none absolute -left-[10%] top-[10%] h-[600px] w-[600px] animate-float rounded-full bg-primary/15 opacity-40 mix-blend-screen blur-[150px]" />
+      <div className="pointer-events-none absolute -bottom-[10%] -right-[10%] h-[500px] w-[500px] animate-float rounded-full bg-accent/10 opacity-40 mix-blend-screen blur-[130px] [animation-delay:2s]" />
+      <div className="pointer-events-none absolute inset-0 bg-[linear-gradient(rgba(150,150,150,0.03)_1px,transparent_1px),linear-gradient(90deg,rgba(150,150,150,0.03)_1px,transparent_1px)] bg-[size:40px_40px]" />
 
-      <div className="relative z-10 w-full max-w-5xl grid grid-cols-1 lg:grid-cols-2 gap-10 items-center">
-        <div className="hidden lg:flex flex-col gap-8 pr-4">
+      <div className="relative z-10 grid w-full max-w-6xl grid-cols-1 items-center gap-12 p-2 md:p-6 lg:grid-cols-2">
+        <div className="hidden animate-fade-in flex-col gap-10 pr-10 lg:flex">
           <div className="flex items-center gap-3">
-            <Logo className="w-11 h-11" />
-            <span className="text-2xl font-black tracking-tight">
+            <Logo className="h-12 w-12 drop-shadow-[0_0_15px_var(--primary-glow)]" />
+            <span className="text-3xl font-black tracking-tighter text-text-main">
               Rupee<span className="text-primary">Wise</span>
             </span>
           </div>
           <div>
-            <h1 className="text-4xl xl:text-5xl font-black leading-tight tracking-tight">
-              Your money,
-              <span className="block text-primary">intelligently in order.</span>
+            <h1 className="mb-6 text-5xl font-black leading-[1.05] tracking-tighter xl:text-6xl">
+              <span className="block text-text-main">Access the</span>
+              <span className="gradient-text-hero block drop-shadow-[0_0_30px_var(--primary-glow)]">
+                Inner Circle.
+              </span>
             </h1>
-            <p className="mt-4 text-text-secondary text-base leading-relaxed max-w-md">
-              Track UPI spending, SIPs, goals and Indian tax with accurate numbers — all in one
-              private, mobile-first cockpit.
+            <p className="max-w-md text-lg font-light leading-relaxed text-text-secondary">
+              Orchestrate your wealth with autonomous AI and institutional-grade Indian financial
+              intelligence.
             </p>
           </div>
-          <div className="space-y-3">
-            {FEATURES.map((feature) => (
+          <div className="space-y-4">
+            {FEATURES.map((feature, index) => (
               <div
                 key={feature.label}
-                className="flex items-center gap-3 rounded-2xl border border-surface-3 bg-surface-1 px-4 py-3"
+                className="glass-panel flex w-max animate-fade-in-left items-center gap-5 rounded-2xl px-5 py-4 transition-colors hover:border-primary/30"
+                style={{ animationDelay: `${300 + index * 150}ms` }}
               >
-                <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-primary/10 text-primary">
-                  <feature.icon size={18} />
+                <span className="flex h-10 w-10 items-center justify-center rounded-xl border border-primary/20 bg-surface-0 text-primary shadow-inner">
+                  <feature.icon size={20} />
                 </span>
-                <span className="text-sm text-text-secondary">{feature.label}</span>
+                <span className="pr-4 text-sm font-semibold tracking-wide text-text-main">
+                  {feature.label}
+                </span>
               </div>
             ))}
           </div>
-          <p className="text-xs text-text-muted flex items-center gap-2">
-            <Shield size={14} className="text-primary" />
-            Auth & encrypted cookies handled by Neon Auth. Market data & AI run server-side.
+          <p className="flex items-center gap-2 text-sm text-text-muted">
+            <Shield size={16} className="text-primary" />
+            <span>
+              Protected by <span className="font-medium text-text-main">Neon Auth</span> — server-side
+              market data &amp; AI, no keys in your browser.
+            </span>
           </p>
         </div>
 
-        <div className="w-full max-w-md mx-auto">
-          <div className="rounded-3xl border border-surface-3 bg-surface-1 p-6 sm:p-8 shadow-2xl">
-            <div className="lg:hidden flex items-center justify-center gap-3 mb-6">
-              <Logo className="w-10 h-10" />
+        <div className="mx-auto w-full max-w-md animate-scale-in">
+          <div className="glass-panel relative overflow-hidden rounded-[2.5rem] border-surface-3 p-7 shadow-[0_0_80px_rgba(0,0,0,0.5)] sm:p-10">
+            <div className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-primary/50 to-transparent" />
+            <div className="pointer-events-none absolute -right-16 -top-16 h-48 w-48 rounded-full bg-primary/10 blur-3xl" />
+
+            <div className="relative mb-8 flex items-center justify-center gap-3 lg:hidden">
+              <Logo className="h-10 w-10" />
               <span className="text-xl font-black tracking-tight">
                 Rupee<span className="text-primary">Wise</span>
               </span>
             </div>
 
-            <div className="text-center mb-6">
-              <h2 className="text-2xl font-bold tracking-tight">{copy.title}</h2>
-              <p className="mt-1.5 text-sm text-text-secondary">{copy.subtitle}</p>
+            <div className="relative mb-8 text-center">
+              <h2 className="text-3xl font-black tracking-tight">{copy.title}</h2>
+              <p className="mt-2 text-sm font-light text-text-secondary">{copy.subtitle}</p>
             </div>
 
             {!isConfigured && (
@@ -294,7 +306,7 @@ const Login: React.FC = () => {
               <button
                 type="submit"
                 disabled={isLoading || !isConfigured}
-                className="w-full rounded-2xl bg-primary px-4 py-3.5 font-bold text-primary-foreground transition-opacity hover:opacity-90 disabled:opacity-50 flex items-center justify-center gap-2"
+                className="flex w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-primary to-accent px-4 py-3.5 font-bold text-primary-foreground shadow-lg shadow-primary/20 transition-all hover:-translate-y-0.5 hover:opacity-95 disabled:translate-y-0 disabled:opacity-50"
               >
                 {isLoading ? (
                   <span className="h-5 w-5 animate-spin rounded-full border-2 border-primary-foreground/30 border-t-primary-foreground" />
@@ -328,7 +340,7 @@ const Login: React.FC = () => {
                     <div className="w-full border-t border-surface-3" />
                   </div>
                   <div className="relative flex justify-center">
-                    <span className="bg-surface-1 px-3 text-xs uppercase tracking-wider text-text-muted">
+                    <span className="rounded-full border border-surface-3 bg-surface-1 px-3 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-text-muted">
                       or continue with
                     </span>
                   </div>

@@ -166,6 +166,8 @@ async function fetchFreshJwtFromTokenEndpoint(): Promise<string | null> {
   return inflightJwtFetch;
 }
 
+let inflightAccessToken: Promise<string | null> | null = null;
+
 export async function getAccessToken(forceRefresh = false): Promise<string | null> {
   if (!isAuthConfigured) return null;
   if (forceRefresh) {
@@ -175,19 +177,27 @@ export async function getAccessToken(forceRefresh = false): Promise<string | nul
   if (cachedJwt && cachedJwt.expMs - Date.now() > 30_000) {
     return cachedJwt.token;
   }
-  try {
-    const result: any = await (authClient as any).getSession();
-    const candidate = result?.data?.session?.token;
-    if (looksLikeJwt(candidate)) {
-      cachedJwt = { token: candidate, expMs: decodeJwtExpMs(candidate) };
-      return candidate;
+  if (inflightAccessToken) return inflightAccessToken;
+  inflightAccessToken = (async () => {
+    try {
+      const result: any = await (authClient as any).getSession();
+      const candidate = result?.data?.session?.token;
+      if (looksLikeJwt(candidate)) {
+        cachedJwt = { token: candidate, expMs: decodeJwtExpMs(candidate) };
+        return candidate;
+      }
+    } catch {
+      // Fall through to /token endpoint.
     }
-  } catch {
-    // Fall through to /token endpoint.
+    // Better Auth sometimes returns an opaque session token instead of an EdDSA JWT;
+    // /api/auth/token always mints a fresh verifiable EdDSA JWT from the session cookie.
+    return fetchFreshJwtFromTokenEndpoint();
+  })();
+  try {
+    return await inflightAccessToken;
+  } finally {
+    inflightAccessToken = null;
   }
-  // Better Auth sometimes returns an opaque session token instead of an EdDSA JWT;
-  // /api/auth/token always mints a fresh verifiable EdDSA JWT from the session cookie.
-  return fetchFreshJwtFromTokenEndpoint();
 }
 
 export async function signInWithPassword(email: string, password: string): Promise<void> {
