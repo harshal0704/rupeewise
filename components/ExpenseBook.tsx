@@ -525,7 +525,7 @@ const ExpenseBook: React.FC = () => {
           <button
             type="button"
             onClick={openAdd}
-            className="rounded-xl bg-primary px-3 py-2.5 text-sm font-bold text-black flex items-center gap-2"
+            className="rounded-xl bg-primary px-3 py-2.5 text-sm font-bold text-primary-foreground flex items-center gap-2"
           >
             <Plus size={16} /> Add
           </button>
@@ -540,7 +540,7 @@ const ExpenseBook: React.FC = () => {
             type="button"
             onClick={() => setTab(item.id)}
             className={`flex-1 min-w-[110px] rounded-xl px-3 py-2 text-sm font-semibold transition-colors ${
-              tab === item.id ? 'bg-primary text-black' : 'text-text-secondary hover:text-text-main'
+              tab === item.id ? 'bg-primary text-primary-foreground' : 'text-text-secondary hover:text-text-main'
             }`}
           >
             {item.label}
@@ -711,7 +711,7 @@ const ExpenseBook: React.FC = () => {
                     type="button"
                     onClick={saveBudget}
                     disabled={budgetSaving}
-                    className="rounded-xl bg-primary px-4 py-2.5 text-sm font-bold text-black disabled:opacity-50"
+                    className="rounded-xl bg-primary px-4 py-2.5 text-sm font-bold text-primary-foreground disabled:opacity-50"
                   >
                     {budgetSaving ? 'Saving…' : 'Set budget'}
                   </button>
@@ -787,7 +787,7 @@ const ExpenseBook: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setRecurringOpen(true)}
-                  className="rounded-xl bg-primary px-3 py-2 text-xs font-bold text-black flex items-center gap-1.5"
+                  className="rounded-xl bg-primary px-3 py-2 text-xs font-bold text-primary-foreground flex items-center gap-1.5"
                 >
                   <Plus size={14} /> Add recurring
                 </button>
@@ -940,7 +940,7 @@ const ExpenseBook: React.FC = () => {
                       type="button"
                       onClick={importCsvRows}
                       disabled={importing}
-                      className="mt-3 rounded-xl bg-primary px-4 py-2.5 text-sm font-bold text-black disabled:opacity-50"
+                      className="mt-3 rounded-xl bg-primary px-4 py-2.5 text-sm font-bold text-primary-foreground disabled:opacity-50"
                     >
                       {importing ? 'Importing…' : `Import ${csvPreview.length} transactions`}
                     </button>
@@ -985,7 +985,7 @@ const ExpenseBook: React.FC = () => {
                       type="button"
                       onClick={importAiRows}
                       disabled={importing}
-                      className="mt-3 rounded-xl bg-primary px-4 py-2.5 text-sm font-bold text-black disabled:opacity-50"
+                      className="mt-3 rounded-xl bg-primary px-4 py-2.5 text-sm font-bold text-primary-foreground disabled:opacity-50"
                     >
                       {importing ? 'Importing…' : `Import ${aiPreview.length} transactions`}
                     </button>
@@ -1016,7 +1016,7 @@ const ExpenseBook: React.FC = () => {
               type="button"
               disabled={formSaving}
               onClick={saveForm}
-              className="flex-1 rounded-xl bg-primary px-4 py-3 text-sm font-bold text-black disabled:opacity-50"
+              className="flex-1 rounded-xl bg-primary px-4 py-3 text-sm font-bold text-primary-foreground disabled:opacity-50"
             >
               {formSaving ? 'Saving…' : 'Save'}
             </button>
@@ -1178,7 +1178,7 @@ const ExpenseBook: React.FC = () => {
             <button
               type="button"
               onClick={() => handleQuickParse(true)}
-              className="flex-1 rounded-xl bg-primary px-3 py-3 text-sm font-bold text-black"
+              className="flex-1 rounded-xl bg-primary px-3 py-3 text-sm font-bold text-primary-foreground"
             >
               Save instantly
             </button>
@@ -1225,7 +1225,7 @@ const ExpenseBook: React.FC = () => {
           <button
             type="button"
             onClick={saveRecurring}
-            className="w-full rounded-xl bg-primary px-4 py-3 text-sm font-bold text-black"
+            className="w-full rounded-xl bg-primary px-4 py-3 text-sm font-bold text-primary-foreground"
           >
             Save recurring item
           </button>

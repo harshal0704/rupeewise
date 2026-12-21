@@ -53,7 +53,7 @@ export const PwaUpdatePrompt: React.FC = () => {
                 void updateServiceWorker?.(true);
                 setNeedRefresh(false);
               }}
-              className="mt-2 rounded-xl bg-primary px-3 py-1.5 text-xs font-bold text-black"
+              className="mt-2 rounded-xl bg-primary px-3 py-1.5 text-xs font-bold text-primary-foreground"
             >
               Reload now
             </button>

@@ -338,7 +338,7 @@ const GoalPlanner: React.FC = () => {
             type="button"
             onClick={() => setTab(item.id)}
             className={`flex items-center justify-center gap-2 flex-1 min-w-[120px] rounded-xl px-3 py-2 text-sm font-semibold transition-colors ${
-              tab === item.id ? 'bg-primary text-black' : 'text-text-secondary hover:text-text-main'
+              tab === item.id ? 'bg-primary text-primary-foreground' : 'text-text-secondary hover:text-text-main'
             }`}
           >
             <item.icon size={15} />
@@ -361,7 +361,7 @@ const GoalPlanner: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setGoalOpen(true)}
-                  className="rounded-xl bg-primary px-3 py-2 text-xs font-bold text-black flex items-center gap-1.5"
+                  className="rounded-xl bg-primary px-3 py-2 text-xs font-bold text-primary-foreground flex items-center gap-1.5"
                 >
                   <Plus size={14} /> New goal
                 </button>
@@ -376,7 +376,7 @@ const GoalPlanner: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => setGoalOpen(true)}
-                      className="rounded-xl bg-primary px-4 py-2 text-sm font-bold text-black"
+                      className="rounded-xl bg-primary px-4 py-2 text-sm font-bold text-primary-foreground"
                     >
                       Create goal
                     </button>
@@ -467,7 +467,7 @@ const GoalPlanner: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setLoanOpen(true)}
-                  className="rounded-xl bg-primary px-3 py-2 text-xs font-bold text-black flex items-center gap-1.5"
+                  className="rounded-xl bg-primary px-3 py-2 text-xs font-bold text-primary-foreground flex items-center gap-1.5"
                 >
                   <Plus size={14} /> Add loan
                 </button>
@@ -812,7 +812,7 @@ const GoalPlanner: React.FC = () => {
             type="button"
             onClick={saveGoal}
             disabled={goalSaving}
-            className="w-full rounded-xl bg-primary px-4 py-3 text-sm font-bold text-black disabled:opacity-50"
+            className="w-full rounded-xl bg-primary px-4 py-3 text-sm font-bold text-primary-foreground disabled:opacity-50"
           >
             {goalSaving ? 'Saving…' : 'Create goal'}
           </button>
@@ -934,7 +934,7 @@ const GoalPlanner: React.FC = () => {
           <button
             type="button"
             onClick={submitContribution}
-            className="w-full rounded-xl bg-primary px-4 py-3 text-sm font-bold text-black"
+            className="w-full rounded-xl bg-primary px-4 py-3 text-sm font-bold text-primary-foreground"
           >
             Log contribution
           </button>
@@ -962,7 +962,7 @@ const GoalPlanner: React.FC = () => {
           <button
             type="button"
             onClick={saveLoan}
-            className="w-full rounded-xl bg-primary px-4 py-3 text-sm font-bold text-black"
+            className="w-full rounded-xl bg-primary px-4 py-3 text-sm font-bold text-primary-foreground"
           >
             Save loan
           </button>

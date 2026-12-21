@@ -58,7 +58,7 @@ export const ConfirmSheet: React.FC<ConfirmSheetProps> = ({
               setInput('');
             }}
             className={`flex-1 rounded-xl px-4 py-3 text-sm font-semibold disabled:opacity-40 ${
-              destructive ? 'bg-error text-surface-0' : 'bg-primary text-black'
+              destructive ? 'bg-error text-surface-0' : 'bg-primary text-primary-foreground'
             }`}
           >
             {confirmLabel}

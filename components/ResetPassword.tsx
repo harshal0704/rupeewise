@@ -89,7 +89,7 @@ const ResetPassword: React.FC = () => {
               resetMessages();
             }}
             className={`rounded-xl py-2 text-sm font-semibold transition-colors ${
-              tab === 'link' ? 'bg-primary text-black' : 'text-text-secondary'
+              tab === 'link' ? 'bg-primary text-primary-foreground' : 'text-text-secondary'
             }`}
           >
             Email link
@@ -101,7 +101,7 @@ const ResetPassword: React.FC = () => {
               resetMessages();
             }}
             className={`rounded-xl py-2 text-sm font-semibold transition-colors ${
-              tab === 'otp' ? 'bg-primary text-black' : 'text-text-secondary'
+              tab === 'otp' ? 'bg-primary text-primary-foreground' : 'text-text-secondary'
             }`}
           >
             Email code
@@ -191,10 +191,10 @@ const ResetPassword: React.FC = () => {
           <button
             type="submit"
             disabled={loading}
-            className="w-full rounded-2xl bg-primary px-4 py-3.5 font-bold text-black flex items-center justify-center gap-2 disabled:opacity-50"
+            className="w-full rounded-2xl bg-primary px-4 py-3.5 font-bold text-primary-foreground flex items-center justify-center gap-2 disabled:opacity-50"
           >
             {loading ? (
-              <span className="h-5 w-5 animate-spin rounded-full border-2 border-black/30 border-t-black" />
+              <span className="h-5 w-5 animate-spin rounded-full border-2 border-primary-foreground/30 border-t-primary-foreground" />
             ) : (
               <>
                 {tab === 'link'

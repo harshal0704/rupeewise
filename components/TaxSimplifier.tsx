@@ -380,7 +380,7 @@ const TaxSimplifier: React.FC = () => {
           <button
             type="button"
             onClick={printSummary}
-            className="rounded-xl bg-primary px-3 py-2.5 text-sm font-bold text-black flex items-center gap-2"
+            className="rounded-xl bg-primary px-3 py-2.5 text-sm font-bold text-primary-foreground flex items-center gap-2"
           >
             <Printer size={15} /> Print / PDF
           </button>
@@ -394,7 +394,7 @@ const TaxSimplifier: React.FC = () => {
             type="button"
             onClick={() => setTab(item.id)}
             className={`flex-1 min-w-[120px] rounded-xl px-3 py-2 text-sm font-semibold transition-colors ${
-              tab === item.id ? 'bg-primary text-black' : 'text-text-secondary hover:text-text-main'
+              tab === item.id ? 'bg-primary text-primary-foreground' : 'text-text-secondary hover:text-text-main'
             }`}
           >
             {item.label}
@@ -471,7 +471,7 @@ const TaxSimplifier: React.FC = () => {
                       <div className="flex items-center justify-between">
                         <h3 className="text-sm font-bold">{regime.regime} Regime</h3>
                         {isRecommended && (
-                          <span className="rounded-full bg-primary px-2.5 py-0.5 text-[10px] font-bold text-black">
+                          <span className="rounded-full bg-primary px-2.5 py-0.5 text-[10px] font-bold text-primary-foreground">
                             Recommended
                           </span>
                         )}
@@ -615,7 +615,7 @@ const TaxSimplifier: React.FC = () => {
                   type="button"
                   onClick={() => void loadHarvest()}
                   disabled={harvestLoading}
-                  className="rounded-xl bg-primary px-3 py-2 text-xs font-bold text-black flex items-center gap-1.5 disabled:opacity-50"
+                  className="rounded-xl bg-primary px-3 py-2 text-xs font-bold text-primary-foreground flex items-center gap-1.5 disabled:opacity-50"
                 >
                   <Search size={14} /> {harvestLoading ? 'Scanning…' : 'Scan holdings'}
                 </button>

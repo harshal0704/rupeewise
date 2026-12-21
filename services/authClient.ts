@@ -71,13 +71,20 @@ export interface AuthSessionSnapshot {
 
 function messageFromError(error: unknown, fallback: string): string {
   if (!error) return fallback;
-  if (typeof error === 'string') return error;
-  if (error instanceof Error && error.message) return error.message;
-  if (typeof error === 'object' && 'message' in error) {
-    const msg = (error as { message?: unknown }).message;
-    if (typeof msg === 'string' && msg.trim()) return msg;
+  const raw =
+    typeof error === 'string'
+      ? error
+      : error instanceof Error && error.message
+        ? error.message
+        : typeof error === 'object' && 'message' in error && typeof (error as { message?: unknown }).message === 'string'
+          ? String((error as { message: string }).message)
+          : '';
+  const trimmed = raw.trim();
+  if (!trimmed) return fallback;
+  if (/failed to fetch|networkerror|load failed/i.test(trimmed)) {
+    return 'Network error while reaching sign-in. Check your connection and try again.';
   }
-  return fallback;
+  return trimmed;
 }
 
 function throwIfError(error: unknown, fallback: string): void {

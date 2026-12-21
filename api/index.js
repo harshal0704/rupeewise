@@ -7076,7 +7076,11 @@ async function handleAuthProxy(req, res, deps = {}) {
     }
     const location = upstreamRes.headers.get("location");
     if (location) {
-      res.setHeader("Location", rewriteUpstreamUrl(location, upstreamBase, proxyBase));
+      const keepDirect = subpath.startsWith("sign-in/social") || location.includes("/oauth/") || location.includes("/sign-in/social/init");
+      res.setHeader(
+        "Location",
+        keepDirect ? location : rewriteUpstreamUrl(location, upstreamBase, proxyBase)
+      );
     }
     const rewrittenCookies = readSetCookies(upstreamRes.headers).map(
       (cookie) => rewriteSetCookie(cookie, isCrossOriginApp)
@@ -7086,21 +7090,6 @@ async function handleAuthProxy(req, res, deps = {}) {
     }
     if (upstreamRes.status === 204 || upstreamRes.status === 304 || method === "HEAD") {
       res.end();
-      return;
-    }
-    const contentType = upstreamRes.headers.get("content-type") ?? "";
-    if (contentType.includes("application/json") && subpath.startsWith("sign-in/social")) {
-      const rawText = await upstreamRes.text();
-      try {
-        const parsed = JSON.parse(rawText);
-        if (typeof parsed?.url === "string") {
-          parsed.url = rewriteUpstreamUrl(parsed.url, upstreamBase, proxyBase);
-          res.end(JSON.stringify(parsed));
-          return;
-        }
-      } catch {
-      }
-      res.end(rawText);
       return;
     }
     const buf = Buffer.from(await upstreamRes.arrayBuffer());
@@ -7893,17 +7882,31 @@ function sanitizeFilename(filename) {
   const base = filename.split(/[\\/]/).pop()?.trim() || "upload";
   return base.replace(/[^a-zA-Z0-9_.-]/g, "_").replace(/\.\.+/g, ".").slice(0, 180);
 }
+function inferContentType(contentType, filename) {
+  if (contentType && contentType !== "application/octet-stream") return contentType;
+  const ext = filename.split(".").pop()?.toLowerCase() ?? "";
+  const map = {
+    jpg: "image/jpeg",
+    jpeg: "image/jpeg",
+    png: "image/png",
+    webp: "image/webp",
+    pdf: "application/pdf",
+    csv: "text/csv"
+  };
+  return map[ext] || contentType;
+}
 var sign_default = withHandler(async (req, res) => {
   requireMethod(req, "POST");
   const { userId } = await requireAuth(req);
   const body = await parseBody(req, uploadSignInputSchema);
+  const resolvedContentType = inferContentType(body.contentType, body.filename);
   await enforceAiRateLimit(res, {
     userId,
     endpoint: "uploads-sign",
     limit: 20,
     windowSeconds: 3600
   });
-  if (!allowedTypes[body.kind].includes(body.contentType)) {
+  if (!allowedTypes[body.kind].includes(resolvedContentType)) {
     throw new HttpError(400, "Content type is not allowed", "VALIDATION_ERROR", [
       { field: "contentType", message: "Unsupported upload content type" }
     ]);
@@ -7920,7 +7923,7 @@ var sign_default = withHandler(async (req, res) => {
     const token = await generateClientTokenFromReadWriteToken({
       token: vercelToken,
       pathname,
-      allowedContentTypes: [body.contentType],
+      allowedContentTypes: [resolvedContentType],
       maximumSizeInBytes: maxSizes[body.kind],
       addRandomSuffix: true,
       allowOverwrite: false
@@ -7928,7 +7931,7 @@ var sign_default = withHandler(async (req, res) => {
     return {
       provider: "vercel-blob",
       access: "public",
-      contentType: body.contentType,
+      contentType: resolvedContentType,
       uploadMethod: "put",
       token,
       pathname,
@@ -7954,6 +7957,109 @@ var sign_default = withHandler(async (req, res) => {
     };
   }
   throw new HttpError(503, "Upload provider is not configured", "UPLOAD_NOT_CONFIGURED");
+});
+
+// api/_routes/uploads/avatar.ts
+import { createHash as createHash2, randomUUID as randomUUID3 } from "node:crypto";
+import { put } from "@vercel/blob";
+import { z as z24 } from "zod";
+var MAX_AVATAR_BYTES = 2 * 1024 * 1024;
+var ALLOWED_MIME = /* @__PURE__ */ new Set(["image/jpeg", "image/png", "image/webp"]);
+var avatarUploadSchema = z24.object({
+  dataUrl: z24.string().min(32).max(32e5),
+  filename: z24.string().trim().min(1).max(180).optional()
+});
+function sanitizeFilename2(name) {
+  const base = name.split(/[\\/]/).pop()?.trim() || "avatar";
+  return base.replace(/[^a-zA-Z0-9_.-]/g, "_").replace(/\.\.+/g, ".").slice(0, 120);
+}
+function parseImageDataUrl(dataUrl) {
+  const match = /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/.exec(dataUrl.trim());
+  if (!match) {
+    throw new HttpError(400, "Please upload a valid JPEG, PNG, or WebP image.", "INVALID_IMAGE");
+  }
+  const contentType = match[1];
+  if (!ALLOWED_MIME.has(contentType)) {
+    throw new HttpError(400, "Unsupported image type.", "INVALID_IMAGE");
+  }
+  const buffer = Buffer.from(match[2], "base64");
+  if (buffer.length === 0 || buffer.length > MAX_AVATAR_BYTES) {
+    throw new HttpError(400, "Avatar image must be smaller than 2 MB.", "IMAGE_TOO_LARGE");
+  }
+  return { contentType, buffer };
+}
+function extensionFor(contentType) {
+  if (contentType === "image/png") return "png";
+  if (contentType === "image/webp") return "webp";
+  return "jpg";
+}
+var avatar_default = withHandler(async (req, res) => {
+  requireMethod(req, "POST");
+  const { userId } = await requireAuth(req);
+  const body = await parseBody(req, avatarUploadSchema);
+  await enforceAiRateLimit(res, {
+    userId,
+    endpoint: "uploads-avatar",
+    limit: 20,
+    windowSeconds: 3600
+  });
+  const { contentType, buffer } = parseImageDataUrl(body.dataUrl);
+  const safeName = sanitizeFilename2(body.filename || `avatar.${extensionFor(contentType)}`);
+  const pathname = `avatar/${userId}/${randomUUID3()}-${safeName}`;
+  const vercelToken = process.env.BLOB_READ_WRITE_TOKEN?.trim();
+  if (vercelToken) {
+    try {
+      const blob = await put(pathname, buffer, {
+        access: "public",
+        contentType,
+        token: vercelToken,
+        addRandomSuffix: true
+      });
+      const sql = getDb();
+      await sql`
+        update public.profiles
+        set avatar_url = ${blob.url}, updated_at = now()
+        where id = ${userId}
+      `;
+      return { url: blob.url, pathname: blob.pathname, provider: "vercel-blob" };
+    } catch (error) {
+      const msg = error instanceof Error ? error.message : "Blob upload failed";
+      throw new HttpError(502, `Could not store avatar: ${msg}`, "UPLOAD_FAILED");
+    }
+  }
+  const cloudName = process.env.CLOUDINARY_CLOUD_NAME?.trim();
+  const apiKey = process.env.CLOUDINARY_API_KEY?.trim();
+  const apiSecret = process.env.CLOUDINARY_API_SECRET?.trim();
+  if (cloudName && apiKey && apiSecret) {
+    const timestamp = Math.floor(Date.now() / 1e3);
+    const folder = `rupeewise/avatar/${userId}`;
+    const signature = createHash2("sha1").update(`folder=${folder}&timestamp=${timestamp}${apiSecret}`).digest("hex");
+    const form = new FormData();
+    form.append("file", body.dataUrl);
+    form.append("api_key", apiKey);
+    form.append("timestamp", String(timestamp));
+    form.append("signature", signature);
+    form.append("folder", folder);
+    const cloudRes = await fetch(`https://api.cloudinary.com/v1_1/${cloudName}/image/upload`, {
+      method: "POST",
+      body: form
+    });
+    if (!cloudRes.ok) {
+      throw new HttpError(502, "Could not upload avatar to storage.", "UPLOAD_FAILED");
+    }
+    const json = await cloudRes.json();
+    if (!json.secure_url) {
+      throw new HttpError(502, "Upload succeeded without a URL.", "UPLOAD_FAILED");
+    }
+    const sql = getDb();
+    await sql`
+      update public.profiles
+      set avatar_url = ${json.secure_url}, updated_at = now()
+      where id = ${userId}
+    `;
+    return { url: json.secure_url, pathname: json.public_id, provider: "cloudinary" };
+  }
+  throw new HttpError(503, "Upload storage is not configured.", "UPLOAD_NOT_CONFIGURED");
 });
 
 // api/_routes/cron/check-alerts.ts
@@ -8245,6 +8351,7 @@ var ROUTES = {
   "/api/ai/parse-document": parse_document_default,
   "/api/ai/screener": screener_default,
   "/api/uploads/sign": sign_default,
+  "/api/uploads/avatar": avatar_default,
   "/api/cron/check-alerts": check_alerts_default,
   "/api/cron/snapshot-portfolio": snapshot_portfolio_default
 };

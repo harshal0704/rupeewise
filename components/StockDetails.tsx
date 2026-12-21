@@ -148,7 +148,7 @@ const StockDetails: React.FC = () => {
           title="Quote unavailable"
           description={error}
           action={
-            <Link to="/stocks" className="rounded-xl bg-primary px-4 py-2 text-sm font-bold text-black">
+            <Link to="/stocks" className="rounded-xl bg-primary px-4 py-2 text-sm font-bold text-primary-foreground">
               Back to Invest Hub
             </Link>
           }
@@ -206,7 +206,7 @@ const StockDetails: React.FC = () => {
               <div className="flex flex-wrap gap-2">
                 <Link
                   to="/portfolio"
-                  className="rounded-xl bg-primary px-3 py-2.5 text-xs font-bold text-black"
+                  className="rounded-xl bg-primary px-3 py-2.5 text-xs font-bold text-primary-foreground"
                 >
                   Add to Portfolio
                 </Link>
@@ -231,7 +231,7 @@ const StockDetails: React.FC = () => {
                     type="button"
                     onClick={() => changePeriod(range)}
                     className={`rounded-lg px-2.5 py-1 text-xs font-semibold ${
-                      period === range ? 'bg-primary text-black' : 'text-text-muted'
+                      period === range ? 'bg-primary text-primary-foreground' : 'text-text-muted'
                     }`}
                   >
                     {range.toUpperCase()}

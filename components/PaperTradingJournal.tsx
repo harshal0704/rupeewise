@@ -184,7 +184,7 @@ const PaperTradingJournal: React.FC = () => {
             setForm(emptyForm);
             setFormOpen(true);
           }}
-          className="rounded-xl bg-primary px-3 py-2.5 text-sm font-bold text-black flex items-center gap-2"
+          className="rounded-xl bg-primary px-3 py-2.5 text-sm font-bold text-primary-foreground flex items-center gap-2"
         >
           <Plus size={16} /> Log trade
         </button>
@@ -345,7 +345,7 @@ const PaperTradingJournal: React.FC = () => {
             type="button"
             onClick={submitTrade}
             disabled={saving}
-            className="w-full rounded-xl bg-primary px-4 py-3 text-sm font-bold text-black disabled:opacity-50"
+            className="w-full rounded-xl bg-primary px-4 py-3 text-sm font-bold text-primary-foreground disabled:opacity-50"
           >
             {saving ? 'Saving…' : 'Save trade'}
           </button>
@@ -477,7 +477,7 @@ const PaperTradingJournal: React.FC = () => {
           <button
             type="button"
             onClick={submitClose}
-            className="w-full rounded-xl bg-primary px-4 py-3 text-sm font-bold text-black"
+            className="w-full rounded-xl bg-primary px-4 py-3 text-sm font-bold text-primary-foreground"
           >
             Close trade
           </button>

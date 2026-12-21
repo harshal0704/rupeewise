@@ -267,7 +267,7 @@ const AICoach: React.FC = () => {
           <button
             type="button"
             onClick={startNewChat}
-            className="rounded-xl bg-primary px-3 py-2.5 text-sm font-bold text-black flex items-center gap-2"
+            className="rounded-xl bg-primary px-3 py-2.5 text-sm font-bold text-primary-foreground flex items-center gap-2"
           >
             <Plus size={16} /> New chat
           </button>
@@ -332,7 +332,7 @@ const AICoach: React.FC = () => {
                   <div
                     className={`max-w-[80%] rounded-2xl px-4 py-3 text-sm ${
                       isUser
-                        ? 'bg-primary text-black rounded-br-md'
+                        ? 'bg-primary text-primary-foreground rounded-br-md'
                         : 'bg-surface-2 text-text-main rounded-bl-md'
                     }`}
                   >
@@ -407,7 +407,7 @@ const AICoach: React.FC = () => {
             type="submit"
             disabled={sending || !input.trim()}
             aria-label="Send message"
-            className="rounded-xl bg-primary px-4 py-2.5 text-black disabled:opacity-40"
+            className="rounded-xl bg-primary px-4 py-2.5 text-primary-foreground disabled:opacity-40"
           >
             <Send size={16} />
           </button>

@@ -321,7 +321,7 @@ const Portfolio: React.FC = () => {
           <button
             type="button"
             onClick={openAdd}
-            className="rounded-xl bg-primary px-3 py-2.5 text-sm font-bold text-black flex items-center gap-2"
+            className="rounded-xl bg-primary px-3 py-2.5 text-sm font-bold text-primary-foreground flex items-center gap-2"
           >
             <Plus size={16} /> Add holding
           </button>
@@ -431,7 +431,7 @@ const Portfolio: React.FC = () => {
                 <button
                   type="button"
                   onClick={openAdd}
-                  className="rounded-xl bg-primary px-4 py-2 text-sm font-bold text-black"
+                  className="rounded-xl bg-primary px-4 py-2 text-sm font-bold text-primary-foreground"
                 >
                   Add holding
                 </button>
@@ -550,7 +550,7 @@ const Portfolio: React.FC = () => {
             type="button"
             onClick={saveHolding}
             disabled={saving}
-            className="w-full rounded-xl bg-primary px-4 py-3 text-sm font-bold text-black disabled:opacity-50"
+            className="w-full rounded-xl bg-primary px-4 py-3 text-sm font-bold text-primary-foreground disabled:opacity-50"
           >
             {saving ? 'Saving…' : 'Save holding'}
           </button>
@@ -675,7 +675,7 @@ const Portfolio: React.FC = () => {
             type="button"
             onClick={importTrades}
             disabled={importing || importPreview.length === 0}
-            className="w-full rounded-xl bg-primary px-4 py-3 text-sm font-bold text-black disabled:opacity-50"
+            className="w-full rounded-xl bg-primary px-4 py-3 text-sm font-bold text-primary-foreground disabled:opacity-50"
           >
             {importing ? 'Importing…' : `Import ${importPreview.length} aggregated holdings`}
           </button>

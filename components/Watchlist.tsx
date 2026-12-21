@@ -205,7 +205,7 @@ const Watchlist: React.FC = () => {
         <button
           type="button"
           onClick={() => setAddOpen(true)}
-          className="rounded-xl bg-primary px-3 py-2.5 text-sm font-bold text-black flex items-center gap-2"
+          className="rounded-xl bg-primary px-3 py-2.5 text-sm font-bold text-primary-foreground flex items-center gap-2"
         >
           <Plus size={16} /> Add symbol
         </button>
@@ -225,7 +225,7 @@ const Watchlist: React.FC = () => {
             <button
               type="button"
               onClick={() => setAddOpen(true)}
-              className="rounded-xl bg-primary px-4 py-2 text-sm font-bold text-black"
+              className="rounded-xl bg-primary px-4 py-2 text-sm font-bold text-primary-foreground"
             >
               Add symbol
             </button>
@@ -387,7 +387,7 @@ const Watchlist: React.FC = () => {
             type="button"
             onClick={createAlert}
             disabled={alertSaving}
-            className="w-full rounded-xl bg-primary px-4 py-3 text-sm font-bold text-black disabled:opacity-50"
+            className="w-full rounded-xl bg-primary px-4 py-3 text-sm font-bold text-primary-foreground disabled:opacity-50"
           >
             {alertSaving ? 'Saving…' : 'Create alert'}
           </button>

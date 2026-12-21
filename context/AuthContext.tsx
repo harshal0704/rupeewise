@@ -1,4 +1,4 @@
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import {
   authClient,
   clearDraftKeys,
@@ -95,6 +95,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [preferences, setPreferencesState] = useState<UserPreferences>({});
   const [profileLoading, setProfileLoading] = useState(false);
   const [profileLoadedFor, setProfileLoadedFor] = useState<string | null>(null);
+  const prefWriteSeqRef = useRef(0);
+  const preferencesRef = useRef<UserPreferences>({});
+  useEffect(() => {
+    preferencesRef.current = preferences;
+  }, [preferences]);
 
   const sessionData = sessionState?.data;
   const hookUser: AuthUser | null = sessionData?.user?.id
@@ -149,12 +154,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     });
   }, []);
 
-  // Handle OAuth redirects where the session verifier lands on /auth/callback.
+  // Handle OAuth redirects where the session verifier lands outside /auth/callback.
+  // AuthCallback itself owns the single verifier exchange when mounted on /auth/callback.
   useEffect(() => {
     if (!isAuthConfigured) return;
+    if (window.location.pathname === '/auth/callback') return;
     const params = new URLSearchParams(window.location.search);
     if (params.has('neon_auth_session_verifier') || params.has('neon_popup')) {
-      refreshSession();
+      void refreshSession();
     }
   }, [refreshSession]);
 
@@ -245,9 +252,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, [user?.id, fetchProfile]);
 
   const persistPreferences = useCallback(async (patch: Partial<UserPreferences>) => {
+    const seq = ++prefWriteSeqRef.current;
     try {
       const res = await api.preferences.update(patch as Record<string, unknown>);
-      if (res?.preferences) setPreferencesState(res.preferences as UserPreferences);
+      if (seq !== prefWriteSeqRef.current) return;
+      if (res?.preferences) {
+        setPreferencesState((prev) => ({ ...prev, ...(res.preferences as UserPreferences) }));
+      }
     } catch {
       // Offline — local state still reflects the change.
     }
@@ -255,7 +266,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const setPreferences = useCallback(
     (next: Partial<UserPreferences>) => {
-      setPreferencesState((prev) => ({ ...prev, ...next }));
+      setPreferencesState((prev) => {
+        const merged = { ...prev, ...next };
+        preferencesRef.current = merged;
+        return merged;
+      });
       if (user?.id) void persistPreferences(next);
     },
     [user?.id, persistPreferences]
@@ -263,18 +278,21 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const setPrivacyMode = useCallback(
     (value: boolean) => {
-      setPreferencesState((prev) => ({ ...prev, privacyMode: value }));
+      setPreferencesState((prev) => {
+        const merged = { ...prev, privacyMode: value };
+        preferencesRef.current = merged;
+        return merged;
+      });
       if (user?.id) void persistPreferences({ privacyMode: value });
     },
     [user?.id, persistPreferences]
   );
 
   const togglePrivacyMode = useCallback(() => {
-    setPreferencesState((prev) => {
-      const next = !prev.privacyMode;
-      if (user?.id) void persistPreferences({ privacyMode: next });
-      return { ...prev, privacyMode: next };
-    });
+    const next = !preferencesRef.current.privacyMode;
+    preferencesRef.current = { ...preferencesRef.current, privacyMode: next };
+    setPreferencesState((prev) => ({ ...prev, privacyMode: next }));
+    if (user?.id) void persistPreferences({ privacyMode: next });
   }, [user?.id, persistPreferences]);
 
   const privacyMode = Boolean(preferences.privacyMode);

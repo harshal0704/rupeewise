@@ -72,7 +72,7 @@ const SimulationSummary: React.FC = () => {
         title="No simulation to show"
         description="Run a simulation in the Sandbox to see the summary here."
         action={
-          <Link to="/invest" className="rounded-xl bg-primary px-4 py-2 text-sm font-bold text-black">
+          <Link to="/invest" className="rounded-xl bg-primary px-4 py-2 text-sm font-bold text-primary-foreground">
             Open Sandbox
           </Link>
         }
@@ -180,7 +180,7 @@ const SimulationSummary: React.FC = () => {
       <div className="flex flex-wrap gap-2">
         <Link
           to="/invest"
-          className="rounded-xl bg-primary px-4 py-2.5 text-sm font-bold text-black"
+          className="rounded-xl bg-primary px-4 py-2.5 text-sm font-bold text-primary-foreground"
         >
           Run another simulation
         </Link>

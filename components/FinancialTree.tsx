@@ -195,7 +195,7 @@ const FinancialTree: React.FC = () => {
             <button
               type="button"
               onClick={bumpStreak}
-              className="rounded-xl bg-primary px-3 py-2.5 text-xs font-bold text-black"
+              className="rounded-xl bg-primary px-3 py-2.5 text-xs font-bold text-primary-foreground"
             >
               Log today +1
             </button>

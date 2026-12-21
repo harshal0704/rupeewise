@@ -264,7 +264,7 @@ const SimulationSandbox: React.FC = () => {
                     type="button"
                     onClick={() => switchMarket(option)}
                     className={`rounded-lg py-2 text-xs font-semibold ${
-                      market === option ? 'bg-primary text-black' : 'text-text-muted'
+                      market === option ? 'bg-primary text-primary-foreground' : 'text-text-muted'
                     }`}
                   >
                     {option === 'india' ? 'India (NSE)' : 'US'}
@@ -371,7 +371,7 @@ const SimulationSandbox: React.FC = () => {
               <button
                 type="button"
                 onClick={runSimulation}
-                className="w-full rounded-xl bg-primary px-4 py-2.5 text-sm font-bold text-black flex items-center justify-center gap-2"
+                className="w-full rounded-xl bg-primary px-4 py-2.5 text-sm font-bold text-primary-foreground flex items-center justify-center gap-2"
               >
                 <Play size={15} /> Run simulation
               </button>

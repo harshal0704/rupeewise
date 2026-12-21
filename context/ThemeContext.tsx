@@ -1,5 +1,4 @@
-import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
-import { api } from '../services/api';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { useAuth } from './AuthContext';
 
 export type Theme = 'obsidian' | 'midnight' | 'aurora' | 'porcelain' | 'alabaster';
@@ -8,6 +7,7 @@ export type DisplayMode = 'dark' | 'light' | 'system';
 export interface ThemeConfig {
   id: Theme;
   name: string;
+  description: string;
   isLight?: boolean;
   colors: Record<string, string>;
 }
@@ -17,6 +17,7 @@ interface ThemeContextType {
   setTheme: (theme: Theme) => void;
   displayMode: DisplayMode;
   setDisplayMode: (mode: DisplayMode) => void;
+  setThemeAndMode: (theme: Theme, mode: DisplayMode) => void;
   resolvedIsLight: boolean;
   themes: ThemeConfig[];
   privacyMode: boolean;
@@ -32,115 +33,145 @@ export const themes: ThemeConfig[] = [
   {
     id: 'obsidian',
     name: 'Obsidian',
+    description: 'Charcoal & brass',
     colors: {
-      '--surface-0': '#08090a',
-      '--surface-1': '#0f1012',
-      '--surface-2': '#161719',
-      '--surface-3': '#1e1f22',
-      '--surface-4': '#26272b',
-      '--primary': '#d4a853',
-      '--primary-glow': 'rgba(212, 168, 83, 0.25)',
-      '--primary-soft': 'rgba(212, 168, 83, 0.08)',
+      '--surface-0': '#090a0c',
+      '--surface-1': '#111317',
+      '--surface-2': '#181b21',
+      '--surface-3': '#242830',
+      '--surface-4': '#303540',
+      '--primary': '#d8b05b',
+      '--primary-foreground': '#090a0c',
+      '--primary-glow': 'rgba(216, 176, 91, 0.20)',
+      '--primary-soft': 'rgba(216, 176, 91, 0.09)',
       '--secondary': '#34d399',
       '--accent': '#f0dca0',
-      '--text-main': '#f5f5f5',
-      '--text-secondary': '#a1a1aa',
-      '--text-muted': '#71717a',
-      '--text-dim': '#3f3f46',
-      '--glass-bg': 'rgba(14, 15, 17, 0.85)',
+      '--success': '#34d399',
+      '--warning': '#fbbf24',
+      '--error': '#f87171',
+      '--info': '#60a5fa',
+      '--text-main': '#f4f5f7',
+      '--text-secondary': '#b6bcc8',
+      '--text-muted': '#8f96a4',
+      '--text-dim': '#666e7c',
+      '--glass-bg': 'rgba(17, 19, 23, 0.88)',
     },
   },
   {
     id: 'midnight',
     name: 'Midnight',
+    description: 'Deep slate & sky',
     colors: {
-      '--surface-0': '#030712',
-      '--surface-1': '#080d1e',
-      '--surface-2': '#121a2f',
-      '--surface-3': '#1e293b',
-      '--surface-4': '#334155',
+      '--surface-0': '#060a14',
+      '--surface-1': '#0d1424',
+      '--surface-2': '#151e33',
+      '--surface-3': '#22304d',
+      '--surface-4': '#2f4062',
       '--primary': '#38bdf8',
-      '--primary-glow': 'rgba(56, 189, 248, 0.25)',
-      '--primary-soft': 'rgba(56, 189, 248, 0.08)',
+      '--primary-foreground': '#060a14',
+      '--primary-glow': 'rgba(56, 189, 248, 0.20)',
+      '--primary-soft': 'rgba(56, 189, 248, 0.10)',
       '--secondary': '#a78bfa',
-      '--accent': '#e0f2fe',
+      '--accent': '#bae6fd',
+      '--success': '#34d399',
+      '--warning': '#fbbf24',
+      '--error': '#fb7185',
+      '--info': '#38bdf8',
       '--text-main': '#f8fafc',
-      '--text-secondary': '#94a3b8',
-      '--text-muted': '#64748b',
-      '--text-dim': '#475569',
-      '--glass-bg': 'rgba(3, 7, 18, 0.85)',
+      '--text-secondary': '#b6c5dc',
+      '--text-muted': '#8fa4c2',
+      '--text-dim': '#647996',
+      '--glass-bg': 'rgba(13, 20, 36, 0.88)',
     },
   },
   {
     id: 'aurora',
     name: 'Aurora',
+    description: 'Pine & emerald',
     colors: {
-      '--surface-0': '#020617',
-      '--surface-1': '#021008',
-      '--surface-2': '#052e16',
-      '--surface-3': '#064e3b',
-      '--surface-4': '#065f46',
+      '--surface-0': '#040c0a',
+      '--surface-1': '#091713',
+      '--surface-2': '#10241d',
+      '--surface-3': '#19382e',
+      '--surface-4': '#244d40',
       '--primary': '#10b981',
-      '--primary-glow': 'rgba(16, 185, 129, 0.25)',
-      '--primary-soft': 'rgba(16, 185, 129, 0.08)',
-      '--secondary': '#0ea5e9',
+      '--primary-foreground': '#040c0a',
+      '--primary-glow': 'rgba(16, 185, 129, 0.20)',
+      '--primary-soft': 'rgba(16, 185, 129, 0.10)',
+      '--secondary': '#38bdf8',
       '--accent': '#a7f3d0',
-      '--text-main': '#f8fafc',
-      '--text-secondary': '#6ee7b7',
-      '--text-muted': '#34d399',
-      '--text-dim': '#059669',
-      '--glass-bg': 'rgba(2, 16, 8, 0.85)',
+      '--success': '#34d399',
+      '--warning': '#fbbf24',
+      '--error': '#fb7185',
+      '--info': '#38bdf8',
+      '--text-main': '#f0fdf7',
+      '--text-secondary': '#a7d7c5',
+      '--text-muted': '#7eb8a2',
+      '--text-dim': '#558774',
+      '--glass-bg': 'rgba(9, 23, 19, 0.88)',
     },
   },
   {
     id: 'porcelain',
     name: 'Porcelain',
+    description: 'Crisp paper & cobalt',
     isLight: true,
     colors: {
-      '--surface-0': '#f8fafc',
+      '--surface-0': '#f4f6f9',
       '--surface-1': '#ffffff',
-      '--surface-2': '#f1f5f9',
-      '--surface-3': '#e2e8f0',
-      '--surface-4': '#cbd5e1',
-      '--primary': '#2563eb',
-      '--primary-glow': 'rgba(37, 99, 235, 0.15)',
-      '--primary-soft': 'rgba(37, 99, 235, 0.08)',
-      '--secondary': '#8b5cf6',
+      '--surface-2': '#eef1f6',
+      '--surface-3': '#d8dee8',
+      '--surface-4': '#c2cad8',
+      '--primary': '#1d4ed8',
+      '--primary-foreground': '#ffffff',
+      '--primary-glow': 'rgba(29, 78, 216, 0.14)',
+      '--primary-soft': 'rgba(29, 78, 216, 0.08)',
+      '--secondary': '#059669',
       '--accent': '#1e40af',
+      '--success': '#047857',
+      '--warning': '#b45309',
+      '--error': '#be123c',
+      '--info': '#1d4ed8',
       '--text-main': '#0f172a',
-      '--text-secondary': '#475569',
-      '--text-muted': '#64748b',
-      '--text-dim': '#94a3b8',
-      '--glass-bg': 'rgba(255, 255, 255, 0.85)',
+      '--text-secondary': '#334155',
+      '--text-muted': '#526074',
+      '--text-dim': '#718096',
+      '--glass-bg': 'rgba(255, 255, 255, 0.90)',
     },
   },
   {
     id: 'alabaster',
     name: 'Alabaster',
+    description: 'Warm ivory & amber',
     isLight: true,
     colors: {
-      '--surface-0': '#fdfcfb',
-      '--surface-1': '#ffffff',
-      '--surface-2': '#f5f3f0',
-      '--surface-3': '#ebe7e0',
-      '--surface-4': '#dbd5cb',
-      '--primary': '#d97706',
-      '--primary-glow': 'rgba(217, 119, 6, 0.15)',
-      '--primary-soft': 'rgba(217, 119, 6, 0.08)',
-      '--secondary': '#059669',
-      '--accent': '#b45309',
+      '--surface-0': '#f7f4ef',
+      '--surface-1': '#fffdf9',
+      '--surface-2': '#efeae2',
+      '--surface-3': '#dcd4c8',
+      '--surface-4': '#c9bfb0',
+      '--primary': '#b45309',
+      '--primary-foreground': '#ffffff',
+      '--primary-glow': 'rgba(180, 83, 9, 0.14)',
+      '--primary-soft': 'rgba(180, 83, 9, 0.08)',
+      '--secondary': '#047857',
+      '--accent': '#92400e',
+      '--success': '#047857',
+      '--warning': '#a16207',
+      '--error': '#b91c1c',
+      '--info': '#1d4ed8',
       '--text-main': '#1c1917',
-      '--text-secondary': '#57534e',
-      '--text-muted': '#78716c',
-      '--text-dim': '#a8a29e',
-      '--glass-bg': 'rgba(255, 255, 255, 0.85)',
+      '--text-secondary': '#44403c',
+      '--text-muted': '#5f5750',
+      '--text-dim': '#7d746b',
+      '--glass-bg': 'rgba(255, 253, 249, 0.92)',
     },
   },
 ];
 
 function hexToRgb(hex: string): string {
   const result = /^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec(hex);
-  if (!result) return '212, 168, 83';
+  if (!result) return '216, 176, 91';
   return `${parseInt(result[1], 16)}, ${parseInt(result[2], 16)}, ${parseInt(result[3], 16)}`;
 }
 
@@ -150,18 +181,27 @@ function systemPrefersDark(): boolean {
 }
 
 function resolveEffectiveTheme(theme: Theme, mode: DisplayMode): Theme {
-  const wantsLight = mode === 'light' || (mode === 'system' && !systemPrefersDark());
-  if (wantsLight && DARK_THEMES.includes(theme)) {
+  if (mode === 'system') {
+    const wantsLight = !systemPrefersDark();
+    if (wantsLight && DARK_THEMES.includes(theme)) {
+      return theme === 'aurora' ? 'alabaster' : 'porcelain';
+    }
+    if (!wantsLight && LIGHT_THEMES.includes(theme)) {
+      return theme === 'alabaster' ? 'obsidian' : 'midnight';
+    }
+    return theme;
+  }
+  if (mode === 'light' && DARK_THEMES.includes(theme)) {
     return theme === 'aurora' ? 'alabaster' : 'porcelain';
   }
-  if (!wantsLight && LIGHT_THEMES.includes(theme)) {
-    return theme === 'alabaster' ? 'midnight' : 'obsidian';
+  if (mode === 'dark' && LIGHT_THEMES.includes(theme)) {
+    return theme === 'alabaster' ? 'obsidian' : 'midnight';
   }
   return theme;
 }
 
 export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const { user, preferences, privacyMode, togglePrivacyMode } = useAuth();
+  const { user, preferences, setPreferences, privacyMode, togglePrivacyMode } = useAuth();
 
   const [theme, setThemeState] = useState<Theme>(() => {
     const stored = localStorage.getItem('rupeewise_theme');
@@ -173,8 +213,9 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     return stored === 'light' || stored === 'system' || stored === 'dark' ? stored : 'dark';
   });
 
-  // Sync from server preferences once loaded.
+  // Sync from server preferences once loaded for the authenticated user.
   useEffect(() => {
+    if (!user?.id) return;
     const prefTheme = preferences.theme as Theme | undefined;
     const prefMode = preferences.displayMode as DisplayMode | undefined;
     if (prefTheme && themes.some((t) => t.id === prefTheme)) {
@@ -185,23 +226,39 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       setDisplayModeState(prefMode);
       localStorage.setItem('rupeewise_display_mode', prefMode);
     }
-  }, [preferences.theme, preferences.displayMode]);
+  }, [user?.id, preferences.theme, preferences.displayMode]);
 
-  const setTheme = (newTheme: Theme) => {
-    setThemeState(newTheme);
-    localStorage.setItem('rupeewise_theme', newTheme);
-    if (user?.id && preferences.theme !== newTheme) {
-      void api.preferences.update({ theme: newTheme }).catch(() => undefined);
-    }
-  };
+  const setThemeAndMode = useCallback(
+    (nextTheme: Theme, nextMode: DisplayMode) => {
+      setThemeState(nextTheme);
+      setDisplayModeState(nextMode);
+      localStorage.setItem('rupeewise_theme', nextTheme);
+      localStorage.setItem('rupeewise_display_mode', nextMode);
+      if (user?.id) {
+        setPreferences({ theme: nextTheme, displayMode: nextMode });
+      }
+    },
+    [user?.id, setPreferences]
+  );
 
-  const setDisplayMode = (mode: DisplayMode) => {
-    setDisplayModeState(mode);
-    localStorage.setItem('rupeewise_display_mode', mode);
-    if (user?.id) {
-      void api.preferences.update({ displayMode: mode }).catch(() => undefined);
-    }
-  };
+  // Clicking a specific theme always switches displayMode to match it, fixing the
+  // bug where selecting Porcelain/Alabaster in dark mode silently reverted to Obsidian.
+  const setTheme = useCallback(
+    (newTheme: Theme) => {
+      const target = themes.find((t) => t.id === newTheme);
+      const nextMode: DisplayMode = target?.isLight ? 'light' : 'dark';
+      setThemeAndMode(newTheme, nextMode);
+    },
+    [setThemeAndMode]
+  );
+
+  const setDisplayMode = useCallback(
+    (mode: DisplayMode) => {
+      const nextTheme = mode === 'system' ? theme : resolveEffectiveTheme(theme, mode);
+      setThemeAndMode(nextTheme, mode);
+    },
+    [theme, setThemeAndMode]
+  );
 
   useEffect(() => {
     const apply = () => {
@@ -209,22 +266,34 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       const effectiveId = resolveEffectiveTheme(selected.id, displayMode);
       const effective = themes.find((t) => t.id === effectiveId) || selected;
 
+      const root = document.documentElement;
       Object.entries(effective.colors).forEach(([key, value]) => {
-        document.documentElement.style.setProperty(key, value);
+        root.style.setProperty(key, value);
       });
+      root.style.colorScheme = effective.isLight ? 'light' : 'dark';
+      root.dataset.theme = effective.id;
 
       if (effective.isLight) {
         document.body.classList.add('light-theme');
-        document.documentElement.classList.add('light-theme');
+        root.classList.add('light-theme');
       } else {
         document.body.classList.remove('light-theme');
-        document.documentElement.classList.remove('light-theme');
+        root.classList.remove('light-theme');
       }
 
-      const primaryColor = effective.colors['--primary'];
-      document.documentElement.style.setProperty('--glass-border', `rgba(${hexToRgb(primaryColor)}, 0.15)`);
-      document.documentElement.style.setProperty('--glass-border-hover', `rgba(${hexToRgb(primaryColor)}, 0.3)`);
-      document.documentElement.style.setProperty('--glass-highlight', `rgba(${hexToRgb(primaryColor)}, 0.05)`);
+      const primaryRgb = hexToRgb(effective.colors['--primary']);
+      root.style.setProperty(
+        '--glass-border',
+        effective.isLight ? 'rgba(15, 23, 42, 0.10)' : `rgba(${primaryRgb}, 0.16)`
+      );
+      root.style.setProperty(
+        '--glass-border-hover',
+        effective.isLight ? `rgba(${primaryRgb}, 0.35)` : `rgba(${primaryRgb}, 0.32)`
+      );
+      root.style.setProperty(
+        '--glass-highlight',
+        effective.isLight ? 'rgba(255, 255, 255, 0.70)' : 'rgba(255, 255, 255, 0.04)'
+      );
 
       const themeColorMeta = document.querySelector('meta[name="theme-color"]');
       if (themeColorMeta) {
@@ -246,7 +315,6 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     document.body.classList.toggle('privacy-blur', privacyMode);
   }, [privacyMode]);
 
-  // Expose theme preference writes through the same helper for correctness.
   const value = useMemo<ThemeContextType>(() => {
     const effective = resolveEffectiveTheme(theme, displayMode);
     return {
@@ -254,13 +322,13 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       setTheme,
       displayMode,
       setDisplayMode,
+      setThemeAndMode,
       resolvedIsLight: Boolean(themes.find((t) => t.id === effective)?.isLight),
       themes,
       privacyMode,
       togglePrivacyMode,
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [theme, displayMode, privacyMode, togglePrivacyMode]);
+  }, [theme, setTheme, displayMode, setDisplayMode, setThemeAndMode, privacyMode, togglePrivacyMode]);
 
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;
 };

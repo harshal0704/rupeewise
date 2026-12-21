@@ -371,7 +371,7 @@ const Dashboard: React.FC = () => {
               setLoading(true);
               void loadAll();
             }}
-            className="rounded-xl bg-primary px-4 py-2 text-sm font-bold text-black"
+            className="rounded-xl bg-primary px-4 py-2 text-sm font-bold text-primary-foreground"
           >
             Try again
           </button>
@@ -395,7 +395,7 @@ const Dashboard: React.FC = () => {
               type="button"
               onClick={handleClearSample}
               disabled={clearingSample}
-              className="rounded-xl bg-primary px-3 py-1.5 text-xs font-bold text-black disabled:opacity-50"
+              className="rounded-xl bg-primary px-3 py-1.5 text-xs font-bold text-primary-foreground disabled:opacity-50"
             >
               {clearingSample ? 'Clearing…' : 'Clear sample data'}
             </button>
@@ -704,7 +704,7 @@ const Dashboard: React.FC = () => {
                 type="button"
                 onClick={() => setRange(option)}
                 className={`rounded-lg px-3 py-1 text-xs font-semibold transition-colors ${
-                  range === option ? 'bg-primary text-black' : 'text-text-muted'
+                  range === option ? 'bg-primary text-primary-foreground' : 'text-text-muted'
                 }`}
               >
                 {option}

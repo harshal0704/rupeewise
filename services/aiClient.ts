@@ -1,4 +1,5 @@
 import { ApiError, apiClient } from './apiClient';
+import { inferMimeType, prepareAvatarUpload } from '../lib/imageUpload';
 
 export interface AiChatMessage {
   role: 'user' | 'assistant' | 'system';
@@ -142,9 +143,18 @@ export const aiClient = {
     );
   },
   async uploadFile(file: File, kind: 'avatar' | 'itr' | 'invoice' | 'statement' = 'avatar'): Promise<{ url: string; pathname?: string }> {
+    if (kind === 'avatar') {
+      const prepared = await prepareAvatarUpload(file);
+      return apiClient.post<{ url: string; pathname?: string }>('/api/uploads/avatar', {
+        dataUrl: prepared.dataUrl,
+        filename: prepared.filename,
+      });
+    }
+
+    const contentType = inferMimeType(file);
     const sign = await apiClient.post<UploadSignature>('/api/uploads/sign', {
       filename: file.name,
-      contentType: file.type || 'application/octet-stream',
+      contentType,
       kind,
       size: file.size,
     });
@@ -154,7 +164,7 @@ export const aiClient = {
       const result = await put(sign.pathname, file, {
         access: 'public',
         token: sign.token,
-        contentType: sign.contentType || file.type || 'application/octet-stream',
+        contentType: sign.contentType || contentType,
       });
       return { url: result.url, pathname: result.pathname };
     }

@@ -125,13 +125,13 @@ describe('handleAuthProxy', () => {
     expect(json()).toEqual({ user: { id: 'u1' } });
   });
 
-  it('rewrites upstream sign-in/social init URL and 302 Location headers', async () => {
+  it('preserves upstream sign-in/social init URL so Neon OAuth state cookies match the broker domain', async () => {
     const mockFetch = vi.fn(async (url: string | URL | Request) => {
       if (String(url).includes('/sign-in/social/init')) {
         return new Response(null, {
           status: 302,
           headers: {
-            location: `${neonAuthUrl}/verify?token=abc`,
+            location: `${neonAuthUrl}/sign-in/social/init?token=abc`,
           },
         });
       }
@@ -155,7 +155,7 @@ describe('handleAuthProxy', () => {
     const socialRes = makeRes();
     await handleAuthProxy(socialReq, socialRes.res, { fetchImpl: mockFetch, neonAuthUrl });
     expect(socialRes.json()).toEqual({
-      url: 'https://rupeewise.harshal.pro/api/auth/sign-in/social/init?token=123',
+      url: `${neonAuthUrl}/sign-in/social/init?token=123`,
       redirect: false,
     });
 
@@ -167,7 +167,7 @@ describe('handleAuthProxy', () => {
     await handleAuthProxy(initReq, initRes.res, { fetchImpl: mockFetch, neonAuthUrl });
     expect(initRes.res.statusCode).toBe(302);
     expect(initRes.headers.get('location')).toBe(
-      'https://rupeewise.harshal.pro/api/auth/verify?token=abc'
+      `${neonAuthUrl}/sign-in/social/init?token=abc`
     );
   });
 

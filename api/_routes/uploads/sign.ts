@@ -24,10 +24,25 @@ function sanitizeFilename(filename: string): string {
   return base.replace(/[^a-zA-Z0-9_.-]/g, '_').replace(/\.\.+/g, '.').slice(0, 180);
 }
 
+function inferContentType(contentType: string, filename: string): string {
+  if (contentType && contentType !== 'application/octet-stream') return contentType;
+  const ext = filename.split('.').pop()?.toLowerCase() ?? '';
+  const map: Record<string, string> = {
+    jpg: 'image/jpeg',
+    jpeg: 'image/jpeg',
+    png: 'image/png',
+    webp: 'image/webp',
+    pdf: 'application/pdf',
+    csv: 'text/csv',
+  };
+  return map[ext] || contentType;
+}
+
 export default withHandler(async (req, res) => {
   requireMethod(req, 'POST');
   const { userId } = await requireAuth(req);
   const body = await parseBody(req, uploadSignInputSchema);
+  const resolvedContentType = inferContentType(body.contentType, body.filename);
 
   await enforceAiRateLimit(res, {
     userId,
@@ -36,7 +51,7 @@ export default withHandler(async (req, res) => {
     windowSeconds: 3600,
   });
 
-  if (!allowedTypes[body.kind].includes(body.contentType)) {
+  if (!allowedTypes[body.kind].includes(resolvedContentType)) {
     throw new HttpError(400, 'Content type is not allowed', 'VALIDATION_ERROR', [
       { field: 'contentType', message: 'Unsupported upload content type' },
     ]);
@@ -56,7 +71,7 @@ export default withHandler(async (req, res) => {
     const token = await generateClientTokenFromReadWriteToken({
       token: vercelToken,
       pathname,
-      allowedContentTypes: [body.contentType],
+      allowedContentTypes: [resolvedContentType],
       maximumSizeInBytes: maxSizes[body.kind],
       addRandomSuffix: true,
       allowOverwrite: false,
@@ -65,7 +80,7 @@ export default withHandler(async (req, res) => {
     return {
       provider: 'vercel-blob',
       access: 'public',
-      contentType: body.contentType,
+      contentType: resolvedContentType,
       uploadMethod: 'put',
       token,
       pathname,

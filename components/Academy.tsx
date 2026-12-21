@@ -310,7 +310,7 @@ const Academy: React.FC = () => {
             setQuizAnswers({});
             setQuizSubmitted(false);
           }}
-          className="rounded-xl bg-primary px-3 py-2.5 text-sm font-bold text-black flex items-center gap-2"
+          className="rounded-xl bg-primary px-3 py-2.5 text-sm font-bold text-primary-foreground flex items-center gap-2"
         >
           <Sparkles size={16} /> Daily quiz (3 Qs)
         </button>
@@ -362,7 +362,7 @@ const Academy: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => setSelectedTrack(track)}
-                    className="flex-1 rounded-xl bg-primary px-3 py-2 text-xs font-bold text-black"
+                    className="flex-1 rounded-xl bg-primary px-3 py-2 text-xs font-bold text-primary-foreground"
                   >
                     {progress > 0 ? 'Continue track' : 'Start track'}
                   </button>
@@ -412,7 +412,7 @@ const Academy: React.FC = () => {
                   await saveTrackProgress(selectedTrack, 100, true);
                   setSelectedTrack(null);
                 }}
-                className="flex-1 rounded-xl bg-primary px-4 py-3 text-sm font-bold text-black disabled:opacity-50"
+                className="flex-1 rounded-xl bg-primary px-4 py-3 text-sm font-bold text-primary-foreground disabled:opacity-50"
               >
                 Complete track
               </button>
@@ -450,7 +450,7 @@ const Academy: React.FC = () => {
               type="button"
               disabled={Object.keys(quizAnswers).length < dailyQuiz.length}
               onClick={submitQuiz}
-              className="w-full rounded-xl bg-primary px-4 py-3 text-sm font-bold text-black disabled:opacity-50"
+              className="w-full rounded-xl bg-primary px-4 py-3 text-sm font-bold text-primary-foreground disabled:opacity-50"
             >
               Submit answers
             </button>
@@ -458,7 +458,7 @@ const Academy: React.FC = () => {
             <button
               type="button"
               onClick={() => setQuizOpen(false)}
-              className="w-full rounded-xl bg-primary px-4 py-3 text-sm font-bold text-black"
+              className="w-full rounded-xl bg-primary px-4 py-3 text-sm font-bold text-primary-foreground"
             >
               Done · scored {quizScore}/{dailyQuiz.length}
             </button>

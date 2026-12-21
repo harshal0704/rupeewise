@@ -19,9 +19,11 @@ import {
   LogOut,
   Menu,
   MessageSquareText,
+  Moon,
   Search,
   Settings,
   Smartphone,
+  Sun,
   Target,
   TrendingUp,
   Wallet,
@@ -318,10 +320,10 @@ const Layout: React.FC = () => {
                 type="button"
                 onClick={toggleDisplayMode}
                 aria-label="Toggle light or dark mode"
-                className="hidden sm:inline-flex rounded-xl border border-surface-3 bg-surface-1 p-2 text-text-muted hover:text-text-main"
+                className="hidden sm:inline-flex rounded-xl border border-surface-3 bg-surface-1 p-2 text-text-muted hover:text-text-main transition-colors"
                 title={`Display mode: ${displayMode}`}
               >
-                {resolvedIsLight ? '☀' : '☾'}
+                {resolvedIsLight ? <Moon size={16} /> : <Sun size={16} />}
               </button>
 
               <button
@@ -344,9 +346,17 @@ const Layout: React.FC = () => {
                   onClick={() => setProfileMenuOpen((open) => !open)}
                   aria-label="Open profile menu"
                   aria-expanded={profileMenuOpen}
-                  className="flex h-9 w-9 items-center justify-center rounded-xl bg-primary/15 text-xs font-bold text-primary border border-primary/30"
+                  className="flex h-9 w-9 items-center justify-center overflow-hidden rounded-xl bg-primary/15 text-xs font-bold text-primary border border-primary/30"
                 >
-                  {initials || 'R'}
+                  {profile?.avatarUrl ? (
+                    <img
+                      src={String(profile.avatarUrl)}
+                      alt={String(displayName)}
+                      className="h-full w-full object-cover"
+                    />
+                  ) : (
+                    initials || 'R'
+                  )}
                 </button>
                 {profileMenuOpen && (
                   <>

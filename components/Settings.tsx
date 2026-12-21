@@ -1,7 +1,9 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   Bell,
+  Camera,
+  Check,
   Database,
   Download,
   Eye,
@@ -18,6 +20,7 @@ import { useAuth } from '../context/AuthContext';
 import { useTheme, type DisplayMode, type Theme } from '../context/ThemeContext';
 import { useDialog } from '../context/DialogContext';
 import { api } from '../services/api';
+import { aiClient } from '../services/aiClient';
 import { clearDraftKeys } from '../services/authClient';
 import { AmountText } from './ui/AmountText';
 
@@ -85,6 +88,8 @@ const Settings: React.FC = () => {
     primaryGoal: 'wealth',
   });
   const [savingProfile, setSavingProfile] = useState(false);
+  const [avatarUploading, setAvatarUploading] = useState(false);
+  const avatarInputRef = useRef<HTMLInputElement | null>(null);
   const [accounts, setAccounts] = useState<any[]>([]);
   const [accountForm, setAccountForm] = useState({
     name: '',
@@ -125,6 +130,35 @@ const Settings: React.FC = () => {
       setByok('');
     }
   }, [loadAccounts]);
+
+  const handleAvatarUpload = async (file: File | null) => {
+    if (!file) return;
+    setAvatarUploading(true);
+    try {
+      const uploaded = await aiClient.uploadFile(file, 'avatar');
+      await refreshProfile();
+      toast('Profile photo updated.', 'success');
+      if (!uploaded.url) throw new Error('Upload succeeded without an image URL.');
+    } catch (err) {
+      toast(err instanceof Error ? err.message : 'Could not upload profile photo.', 'error');
+    } finally {
+      setAvatarUploading(false);
+      if (avatarInputRef.current) avatarInputRef.current.value = '';
+    }
+  };
+
+  const removeAvatar = async () => {
+    setAvatarUploading(true);
+    try {
+      await api.profile.update({ avatarUrl: null });
+      await refreshProfile();
+      toast('Profile photo removed.', 'info');
+    } catch (err) {
+      toast(err instanceof Error ? err.message : 'Could not remove photo.', 'error');
+    } finally {
+      setAvatarUploading(false);
+    }
+  };
 
   const saveProfile = async () => {
     setSavingProfile(true);
@@ -286,7 +320,66 @@ const Settings: React.FC = () => {
       {/* Profile */}
       <section className="rounded-3xl border border-surface-3 bg-surface-1 p-5">
         <h2 className="text-sm font-bold">Profile</h2>
-        <div className="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div className="mt-4 flex flex-wrap items-center gap-4 pb-4 border-b border-surface-3">
+          <div className="relative">
+            {profile?.avatarUrl ? (
+              <img
+                src={String(profile.avatarUrl)}
+                alt={displayName}
+                className="h-16 w-16 rounded-2xl object-cover border border-surface-3"
+              />
+            ) : (
+              <div className="h-16 w-16 rounded-2xl bg-primary/15 text-primary flex items-center justify-center text-xl font-bold border border-primary/25">
+                {displayName.slice(0, 1).toUpperCase()}
+              </div>
+            )}
+            <button
+              type="button"
+              onClick={() => avatarInputRef.current?.click()}
+              disabled={avatarUploading}
+              className="absolute -bottom-1 -right-1 h-7 w-7 rounded-full bg-primary text-primary-foreground flex items-center justify-center shadow disabled:opacity-60"
+              aria-label="Upload profile photo"
+            >
+              {avatarUploading ? (
+                <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-primary-foreground/30 border-t-primary-foreground" />
+              ) : (
+                <Camera size={14} />
+              )}
+            </button>
+            <input
+              ref={avatarInputRef}
+              type="file"
+              accept="image/jpeg,image/png,image/webp,image/*"
+              className="hidden"
+              onChange={(e) => void handleAvatarUpload(e.target.files?.[0] ?? null)}
+            />
+          </div>
+          <div className="min-w-0 flex-1">
+            <p className="text-sm font-semibold text-text-main truncate">{displayName}</p>
+            <p className="text-xs text-text-muted">JPEG, PNG, or WebP · automatically resized to 512×512</p>
+            <div className="mt-2 flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => avatarInputRef.current?.click()}
+                disabled={avatarUploading}
+                className="rounded-xl border border-surface-3 bg-surface-2 px-3 py-1.5 text-xs font-semibold text-text-main hover:border-primary/40 disabled:opacity-50"
+              >
+                {avatarUploading ? 'Uploading…' : profile?.avatarUrl ? 'Change photo' : 'Upload photo'}
+              </button>
+              {profile?.avatarUrl && (
+                <button
+                  type="button"
+                  onClick={removeAvatar}
+                  disabled={avatarUploading}
+                  className="rounded-xl px-3 py-1.5 text-xs font-semibold text-text-muted hover:text-error disabled:opacity-50"
+                >
+                  Remove
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+        <div className="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
             <label className={labelClass}>Full name</label>
             <input
@@ -353,7 +446,7 @@ const Settings: React.FC = () => {
           type="button"
           onClick={saveProfile}
           disabled={savingProfile}
-          className="mt-4 rounded-xl bg-primary px-4 py-2.5 text-sm font-bold text-black flex items-center gap-2 disabled:opacity-50"
+          className="mt-4 rounded-xl bg-primary px-4 py-2.5 text-sm font-bold text-primary-foreground flex items-center gap-2 disabled:opacity-50"
         >
           <Save size={15} /> {savingProfile ? 'Saving…' : 'Save profile'}
         </button>
@@ -364,21 +457,51 @@ const Settings: React.FC = () => {
         <h2 className="text-sm font-bold">Appearance</h2>
         <div className="mt-3">
           <label className={labelClass}>Theme</label>
-          <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
-            {themes.map((item) => (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => setTheme(item.id as Theme)}
-                className={`rounded-2xl border px-3 py-2.5 text-xs font-semibold capitalize ${
-                  theme === item.id
-                    ? 'border-primary bg-primary/10 text-primary'
-                    : 'border-surface-3 bg-surface-2 text-text-secondary'
-                }`}
-              >
-                {item.name}
-              </button>
-            ))}
+          <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
+            {themes.map((item) => {
+              const active = theme === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => setTheme(item.id as Theme)}
+                  aria-pressed={active}
+                  className={`rounded-2xl border p-3 text-left transition-colors ${
+                    active
+                      ? 'border-primary bg-primary/10 ring-1 ring-primary/30'
+                      : 'border-surface-3 bg-surface-2 hover:border-surface-4'
+                  }`}
+                >
+                  <div
+                    className="flex h-9 w-full items-center gap-1.5 rounded-xl border p-1.5 mb-2"
+                    style={{
+                      backgroundColor: item.colors['--surface-0'],
+                      borderColor: item.colors['--surface-3'],
+                    }}
+                  >
+                    <span
+                      className="h-full flex-1 rounded-md"
+                      style={{ backgroundColor: item.colors['--surface-1'] }}
+                    />
+                    <span
+                      className="h-4 w-4 rounded-full shrink-0"
+                      style={{ backgroundColor: item.colors['--primary'] }}
+                    />
+                    <span
+                      className="h-4 w-4 rounded-full shrink-0"
+                      style={{ backgroundColor: item.colors['--secondary'] }}
+                    />
+                  </div>
+                  <div className="flex items-center justify-between gap-1">
+                    <span className="text-xs font-bold text-text-main">{item.name}</span>
+                    {active && <Check size={13} className="text-primary shrink-0" />}
+                  </div>
+                  <span className="block text-[11px] text-text-muted mt-0.5 truncate">
+                    {item.description}
+                  </span>
+                </button>
+              );
+            })}
           </div>
         </div>
         <div className="mt-4">
@@ -544,7 +667,7 @@ const Settings: React.FC = () => {
           <button
             type="button"
             onClick={addAccount}
-            className="rounded-xl bg-primary px-3 py-2.5 text-sm font-bold text-black flex items-center justify-center gap-1.5"
+            className="rounded-xl bg-primary px-3 py-2.5 text-sm font-bold text-primary-foreground flex items-center justify-center gap-1.5"
           >
             <Plus size={15} /> Add
           </button>

@@ -301,7 +301,7 @@ const MarketHub: React.FC = () => {
             type="button"
             onClick={() => setTab(item.id)}
             className={`flex-1 min-w-[110px] rounded-xl px-3 py-2 text-sm font-semibold transition-colors ${
-              tab === item.id ? 'bg-primary text-black' : 'text-text-secondary hover:text-text-main'
+              tab === item.id ? 'bg-primary text-primary-foreground' : 'text-text-secondary hover:text-text-main'
             }`}
           >
             {item.label}
@@ -494,7 +494,7 @@ const MarketHub: React.FC = () => {
                 type="button"
                 onClick={() => void runMfSearch()}
                 disabled={mfSearching}
-                className="rounded-xl bg-primary px-4 py-2.5 text-sm font-bold text-black disabled:opacity-50"
+                className="rounded-xl bg-primary px-4 py-2.5 text-sm font-bold text-primary-foreground disabled:opacity-50"
               >
                 {mfSearching ? '…' : 'Search'}
               </button>
@@ -733,7 +733,7 @@ const MarketHub: React.FC = () => {
               type="button"
               onClick={() => void runCompare()}
               disabled={comparing}
-              className="rounded-xl bg-primary px-4 py-2.5 text-sm font-bold text-black disabled:opacity-50"
+              className="rounded-xl bg-primary px-4 py-2.5 text-sm font-bold text-primary-foreground disabled:opacity-50"
             >
               {comparing ? 'Comparing…' : 'Compare'}
             </button>
@@ -811,7 +811,7 @@ const MarketHub: React.FC = () => {
               type="button"
               onClick={() => void runScreener()}
               disabled={screening}
-              className="rounded-xl bg-primary px-4 py-2.5 text-sm font-bold text-black disabled:opacity-50"
+              className="rounded-xl bg-primary px-4 py-2.5 text-sm font-bold text-primary-foreground disabled:opacity-50"
             >
               {screening ? 'Screening…' : 'Screen'}
             </button>

@@ -250,7 +250,16 @@ export async function handleAuthProxy(
 
     const location = upstreamRes.headers.get('location');
     if (location) {
-      res.setHeader('Location', rewriteUpstreamUrl(location, upstreamBase, proxyBase));
+      // Preserve Neon Auth broker redirects (e.g. /auth/oauth/callback/google) so
+      // __Secure-neon-auth.state stays bound to the domain Google redirects back to.
+      const keepDirect =
+        subpath.startsWith('sign-in/social') ||
+        location.includes('/oauth/') ||
+        location.includes('/sign-in/social/init');
+      res.setHeader(
+        'Location',
+        keepDirect ? location : rewriteUpstreamUrl(location, upstreamBase, proxyBase)
+      );
     }
 
     const rewrittenCookies = readSetCookies(upstreamRes.headers).map((cookie) =>
@@ -262,23 +271,6 @@ export async function handleAuthProxy(
 
     if (upstreamRes.status === 204 || upstreamRes.status === 304 || method === 'HEAD') {
       res.end();
-      return;
-    }
-
-    const contentType = upstreamRes.headers.get('content-type') ?? '';
-    if (contentType.includes('application/json') && subpath.startsWith('sign-in/social')) {
-      const rawText = await upstreamRes.text();
-      try {
-        const parsed = JSON.parse(rawText) as { url?: unknown };
-        if (typeof parsed?.url === 'string') {
-          parsed.url = rewriteUpstreamUrl(parsed.url, upstreamBase, proxyBase);
-          res.end(JSON.stringify(parsed));
-          return;
-        }
-      } catch {
-        // Fall through to raw body.
-      }
-      res.end(rawText);
       return;
     }
 

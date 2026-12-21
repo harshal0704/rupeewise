@@ -67,7 +67,7 @@ const STEPS = ['Identity', 'Monthly Money', 'Goals & Risk', 'Tax & Theme', 'Read
 
 const Onboarding: React.FC = () => {
   const { user, profile, preferences, refreshProfile, setPreferences } = useAuth();
-  const { setTheme, setDisplayMode } = useTheme();
+  const { themes, setThemeAndMode } = useTheme();
   const { toast } = useDialog();
   const navigate = useNavigate();
   const fileRef = useRef<HTMLInputElement | null>(null);
@@ -140,10 +140,12 @@ const Onboarding: React.FC = () => {
     try {
       const uploaded = await aiClient.uploadFile(file, 'avatar');
       update('avatarUrl', uploaded.url);
+      toast('Profile photo uploaded.', 'success');
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Avatar upload failed.');
+      setError(err instanceof Error ? err.message : 'Avatar upload failed. Try a smaller JPEG or PNG.');
     } finally {
       setAvatarUploading(false);
+      if (fileRef.current) fileRef.current.value = '';
     }
   };
 
@@ -181,11 +183,13 @@ const Onboarding: React.FC = () => {
     setStep((s) => Math.max(0, s - 1));
   };
 
-  const applyThemeChoice = (theme: Theme, mode: OnboardingDraft['displayMode']) => {
-    update('theme', theme);
-    update('displayMode', mode);
-    setTheme(theme);
-    setDisplayMode(mode);
+  const applyThemeChoice = (nextTheme: Theme, mode?: OnboardingDraft['displayMode']) => {
+    const config = themes.find((t) => t.id === nextTheme);
+    const resolvedMode: OnboardingDraft['displayMode'] =
+      mode ?? (config?.isLight ? 'light' : 'dark');
+    update('theme', nextTheme);
+    update('displayMode', resolvedMode);
+    setThemeAndMode(nextTheme, resolvedMode);
   };
 
   const complete = async () => {
@@ -304,20 +308,24 @@ const Onboarding: React.FC = () => {
                     type="button"
                     onClick={() => fileRef.current?.click()}
                     disabled={avatarUploading}
-                    className="absolute -bottom-1 -right-1 h-7 w-7 rounded-full bg-primary text-black flex items-center justify-center shadow"
+                    className="absolute -bottom-1 -right-1 h-7 w-7 rounded-full bg-primary text-primary-foreground flex items-center justify-center shadow disabled:opacity-60"
                     aria-label="Upload profile photo"
                   >
-                    <Camera size={14} />
+                    {avatarUploading ? (
+                      <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-primary-foreground/30 border-t-primary-foreground" />
+                    ) : (
+                      <Camera size={14} />
+                    )}
                   </button>
                   <input
                     ref={fileRef}
                     type="file"
-                    accept="image/*"
+                    accept="image/jpeg,image/png,image/webp,image/*"
                     className="hidden"
                     onChange={(e) => void handleAvatarFile(e.target.files?.[0] ?? null)}
                   />
                 </div>
-                <div className="flex-1">
+                <div className="flex-1 min-w-0">
                   <label className="block text-xs font-medium text-text-muted mb-1.5">
                     Full name
                   </label>
@@ -329,6 +337,18 @@ const Onboarding: React.FC = () => {
                     placeholder="Asha Sharma"
                     autoComplete="name"
                   />
+                  {avatarUploading && (
+                    <p className="mt-1 text-xs text-primary">Uploading photo…</p>
+                  )}
+                  {!avatarUploading && draft.avatarUrl && (
+                    <button
+                      type="button"
+                      onClick={() => update('avatarUrl', '')}
+                      className="mt-1 text-xs text-text-muted hover:text-error"
+                    >
+                      Remove photo
+                    </button>
+                  )}
                 </div>
               </div>
 
@@ -473,7 +493,7 @@ const Onboarding: React.FC = () => {
                       </div>
                       <span
                         className={`h-6 w-6 rounded-full flex items-center justify-center ${
-                          selected ? 'bg-primary text-black' : 'border border-surface-4 text-transparent'
+                          selected ? 'bg-primary text-primary-foreground' : 'border border-surface-4 text-transparent'
                         }`}
                       >
                         <Check size={14} />
@@ -583,23 +603,49 @@ const Onboarding: React.FC = () => {
 
               <div>
                 <label className="block text-xs font-medium text-text-muted mb-2">Theme</label>
-                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-                  {(['obsidian', 'midnight', 'aurora', 'porcelain', 'alabaster'] as Theme[]).map(
-                    (themeId) => (
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+                  {themes.map((item) => {
+                    const active = draft.theme === item.id;
+                    return (
                       <button
-                        key={themeId}
+                        key={item.id}
                         type="button"
-                        onClick={() => applyThemeChoice(themeId, draft.displayMode)}
-                        className={`rounded-2xl border px-3 py-3 text-sm font-semibold capitalize text-left transition-colors ${
-                          draft.theme === themeId
-                            ? 'border-primary bg-primary/10 text-primary'
-                            : 'border-surface-3 bg-surface-2 text-text-secondary'
+                        onClick={() => applyThemeChoice(item.id)}
+                        className={`rounded-2xl border p-3 text-left transition-colors ${
+                          active
+                            ? 'border-primary bg-primary/10 ring-1 ring-primary/30'
+                            : 'border-surface-3 bg-surface-2 hover:border-surface-4'
                         }`}
                       >
-                        {themeId}
+                        <div
+                          className="flex h-8 w-full items-center gap-1.5 rounded-xl border p-1.5 mb-2"
+                          style={{
+                            backgroundColor: item.colors['--surface-0'],
+                            borderColor: item.colors['--surface-3'],
+                          }}
+                        >
+                          <span
+                            className="h-full flex-1 rounded-md"
+                            style={{ backgroundColor: item.colors['--surface-1'] }}
+                          />
+                          <span
+                            className="h-3.5 w-3.5 rounded-full shrink-0"
+                            style={{ backgroundColor: item.colors['--primary'] }}
+                          />
+                          <span
+                            className="h-3.5 w-3.5 rounded-full shrink-0"
+                            style={{ backgroundColor: item.colors['--secondary'] }}
+                          />
+                        </div>
+                        <span className="block text-sm font-semibold text-text-main">
+                          {item.name}
+                        </span>
+                        <span className="block text-[11px] text-text-muted">
+                          {item.description}
+                        </span>
                       </button>
-                    )
-                  )}
+                    );
+                  })}
                 </div>
               </div>
 
@@ -610,7 +656,16 @@ const Onboarding: React.FC = () => {
                     <button
                       key={mode}
                       type="button"
-                      onClick={() => applyThemeChoice(draft.theme, mode)}
+                      onClick={() => {
+                        const target = themes.find((t) => t.id === draft.theme);
+                        const nextTheme: Theme =
+                          mode === 'light' && !target?.isLight
+                            ? 'porcelain'
+                            : mode === 'dark' && target?.isLight
+                              ? 'obsidian'
+                              : draft.theme;
+                        applyThemeChoice(nextTheme, mode);
+                      }}
                       className={`rounded-2xl border py-2.5 text-sm font-semibold capitalize transition-colors ${
                         draft.displayMode === mode
                           ? 'border-primary bg-primary/10 text-primary'
@@ -719,7 +774,7 @@ const Onboarding: React.FC = () => {
               <button
                 type="button"
                 onClick={next}
-                className="rounded-2xl bg-primary px-5 py-3 text-sm font-bold text-black flex items-center gap-2"
+                className="rounded-2xl bg-primary px-5 py-3 text-sm font-bold text-primary-foreground flex items-center gap-2"
               >
                 Continue
                 <ArrowRight size={16} />
@@ -729,10 +784,10 @@ const Onboarding: React.FC = () => {
                 type="button"
                 onClick={complete}
                 disabled={saving}
-                className="rounded-2xl bg-primary px-5 py-3 text-sm font-bold text-black flex items-center gap-2 disabled:opacity-50"
+                className="rounded-2xl bg-primary px-5 py-3 text-sm font-bold text-primary-foreground flex items-center gap-2 disabled:opacity-50"
               >
                 {saving ? (
-                  <span className="h-4 w-4 animate-spin rounded-full border-2 border-black/30 border-t-black" />
+                  <span className="h-4 w-4 animate-spin rounded-full border-2 border-primary-foreground/30 border-t-primary-foreground" />
                 ) : (
                   <Check size={16} />
                 )}
