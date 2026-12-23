@@ -5,8 +5,10 @@ import {
   Route,
   Navigate,
   Outlet,
+  useLocation,
   useNavigate,
 } from 'react-router-dom';
+import { getRouteTitle } from './lib/routeMeta';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { ThemeProvider } from './context/ThemeContext';
 import { NotificationProvider } from './context/NotificationContext';
@@ -107,6 +109,14 @@ const PublicRoute = ({ children }: { children: React.ReactNode }) => {
   if (result.type === 'loading') return <GuardLoading />;
   if (result.type === 'redirect') return <Navigate to={result.to} replace />;
   return <>{children}</>;
+};
+
+const RouteTitle = () => {
+  const location = useLocation();
+  useEffect(() => {
+    document.title = getRouteTitle(location.pathname);
+  }, [location.pathname]);
+  return null;
 };
 
 const NativeBridge = () => {
@@ -232,6 +242,7 @@ const App: React.FC = () => {
         <DialogProvider>
           <NotificationProvider>
             <Router>
+              <RouteTitle />
               <NativeBridge />
               <OfflineBanner />
               <AppRoutes />

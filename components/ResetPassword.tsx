@@ -97,9 +97,15 @@ const ResetPassword: React.FC = () => {
           </div>
         </div>
 
-        <div className="segmented-tabs mt-6 grid grid-cols-2 gap-1.5 rounded-2xl border border-surface-3 bg-surface-1 p-1.5">
+        <div
+          role="tablist"
+          aria-label="Password reset method"
+          className="segmented-tabs mt-6 grid grid-cols-2 gap-1.5 rounded-2xl border border-surface-3 bg-surface-1 p-1.5"
+        >
           <button
             type="button"
+            role="tab"
+            aria-selected={tab === 'link'}
             onClick={() => {
               setTab('link');
               resetMessages();
@@ -114,6 +120,8 @@ const ResetPassword: React.FC = () => {
           </button>
           <button
             type="button"
+            role="tab"
+            aria-selected={tab === 'otp'}
             onClick={() => {
               setTab('otp');
               resetMessages();

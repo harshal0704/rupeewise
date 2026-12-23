@@ -3,14 +3,17 @@ import { useSearchParams } from 'react-router-dom';
 import {
   BadgeIndianRupee,
   CalendarClock,
+  ChevronRight,
   CloudUpload,
   FileSpreadsheet,
   Pencil,
+  PieChart,
   Plus,
   Search,
   Sparkles,
   Trash2,
   TrendingDown,
+  TrendingUp,
   Users,
   Wallet,
   Wand2,
@@ -20,6 +23,7 @@ import { api } from '../services/api';
 import { aiClient } from '../services/aiClient';
 import { useDialog } from '../context/DialogContext';
 import { todayIST } from '../lib/format';
+import { buildExpenseOverview } from '../lib/expenseOverview';
 import {
   BANK_CSV_PRESETS,
   computeTransactionHash,
@@ -33,9 +37,10 @@ import { Sheet } from './ui/Sheet';
 import { EmptyState } from './ui/EmptyState';
 import { SkeletonCard } from './ui/Skeleton';
 
-type TabId = 'transactions' | 'budgets' | 'recurring' | 'import';
+type TabId = 'overview' | 'transactions' | 'budgets' | 'recurring' | 'import';
 
 const TABS: Array<{ id: TabId; label: string }> = [
+  { id: 'overview', label: 'Overview' },
   { id: 'transactions', label: 'Transactions' },
   { id: 'budgets', label: 'Budgets' },
   { id: 'recurring', label: 'Recurring & Leaks' },
@@ -83,11 +88,66 @@ function emptyForm(): TransactionForm {
   };
 }
 
+const CATEGORY_COLORS = [
+  'var(--primary)',
+  'var(--secondary)',
+  'var(--info)',
+  'var(--warning)',
+  'var(--error)',
+  'var(--accent)',
+];
+
+function CategoryDonut({
+  items,
+  total,
+}: {
+  items: Array<{ category: string; amount: number; share: number }>;
+  total: number;
+}) {
+  const radius = 42;
+  const circumference = 2 * Math.PI * radius;
+  let offset = 0;
+  return (
+    <div className="relative h-36 w-36 shrink-0">
+      <svg viewBox="0 0 100 100" className="h-full w-full -rotate-90" aria-hidden="true">
+        <circle cx="50" cy="50" r={radius} fill="none" stroke="var(--surface-2)" strokeWidth="10" />
+        {items.map((item, index) => {
+          const length = (Math.max(0, item.share) / 100) * circumference;
+          const dashOffset = -offset;
+          offset += length;
+          if (length <= 0) return null;
+          return (
+            <circle
+              key={item.category}
+              cx="50"
+              cy="50"
+              r={radius}
+              fill="none"
+              stroke={CATEGORY_COLORS[index % CATEGORY_COLORS.length]}
+              strokeWidth="10"
+              strokeDasharray={`${length} ${Math.max(0, circumference - length)}`}
+              strokeDashoffset={dashOffset}
+            />
+          );
+        })}
+      </svg>
+      <div className="absolute inset-0 flex flex-col items-center justify-center">
+        <span className="text-[9px] font-bold uppercase tracking-widest text-text-muted">
+          Spent
+        </span>
+        <span className="mt-0.5 text-sm font-extrabold tabular-nums text-text-main">
+          <AmountText value={total} compact />
+        </span>
+      </div>
+    </div>
+  );
+}
+
 const ExpenseBook: React.FC = () => {
   const [searchParams, setSearchParams] = useSearchParams();
   const { toast, confirm: confirmAction } = useDialog();
 
-  const [tab, setTab] = useState<TabId>('transactions');
+  const [tab, setTab] = useState<TabId>('overview');
   const [loading, setLoading] = useState(true);
   const [transactions, setTransactions] = useState<any[]>([]);
   const [budgets, setBudgets] = useState<any[]>([]);
@@ -200,6 +260,11 @@ const ExpenseBook: React.FC = () => {
         );
       });
   }, [transactions, search, filterType, filterCategory]);
+
+  const overview = useMemo(
+    () => buildExpenseOverview(transactions, budgets, todayIST().slice(0, 7)),
+    [transactions, budgets]
+  );
 
   const openAdd = () => {
     setForm(emptyForm());
@@ -510,8 +575,8 @@ const ExpenseBook: React.FC = () => {
     <div className="space-y-5">
       <PageHeader
         icon={Wallet}
-        title="Money Hub"
-        subtitle="Transactions, budgets, recurring commitments and statement import."
+        title="Expense Book"
+        subtitle="Track UPI spending, budgets, recurring bills and statement imports."
         actions={
           <>
             <button
@@ -533,11 +598,19 @@ const ExpenseBook: React.FC = () => {
       />
 
       {/* Segmented tabs */}
-      <div className="segmented-tabs flex gap-1.5 overflow-x-auto rounded-2xl border border-surface-3 bg-surface-1 p-1.5">
+      <div
+        role="tablist"
+        aria-label="Expense Book sections"
+        className="segmented-tabs flex gap-1.5 overflow-x-auto rounded-2xl border border-surface-3 bg-surface-1 p-1.5"
+      >
         {TABS.map((item) => (
           <button
             key={item.id}
+            id={`expense-tab-${item.id}`}
             type="button"
+            role="tab"
+            aria-selected={tab === item.id}
+            aria-controls={`expense-panel-${item.id}`}
             onClick={() => setTab(item.id)}
             className={`flex-1 min-w-[110px] rounded-xl px-3 py-2 text-sm font-semibold transition-colors ${
               tab === item.id ? 'bg-primary text-primary-foreground' : 'text-text-secondary hover:bg-surface-2 hover:text-text-main'
@@ -555,8 +628,339 @@ const ExpenseBook: React.FC = () => {
         </div>
       ) : (
         <>
+          {tab === 'overview' && (
+            <div
+              role="tabpanel"
+              id="expense-panel-overview"
+              aria-labelledby="expense-tab-overview"
+              className="space-y-4"
+            >
+              <section className="rounded-3xl border border-surface-3 bg-surface-1 p-5 sm:p-6">
+                <div className="flex flex-wrap items-start justify-between gap-4">
+                  <div>
+                    <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-text-muted">
+                      Spent this month
+                    </p>
+                    <p className="mt-1.5 text-3xl font-extrabold tracking-tight text-text-main tabular-nums">
+                      <AmountText value={overview.totalSpent} />
+                    </p>
+                    <p className="mt-1 text-xs text-text-muted">
+                      {overview.totalLimit > 0 ? (
+                        <>
+                          of <AmountText value={overview.totalLimit} compact /> monthly budget
+                        </>
+                      ) : (
+                        'No monthly budget set yet'
+                      )}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setTab('budgets')}
+                      className="rounded-xl border border-surface-3 bg-surface-2/60 px-3.5 py-2.5 text-xs font-semibold text-text-secondary transition-colors hover:border-primary/40 hover:text-text-main"
+                    >
+                      Budgets
+                    </button>
+                    <button
+                      type="button"
+                      onClick={openAdd}
+                      className="inline-flex items-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-sm font-bold text-primary-foreground"
+                    >
+                      <Plus size={16} /> Add transaction
+                    </button>
+                  </div>
+                </div>
+
+                <div className="mt-4 h-2 overflow-hidden rounded-full bg-surface-3">
+                  <div
+                    className={`h-full rounded-full transition-all ${
+                      overview.budgetPct >= 100
+                        ? 'bg-error'
+                        : overview.budgetPct >= 80
+                          ? 'bg-warning'
+                          : 'bg-primary'
+                    }`}
+                    style={{ width: `${Math.min(100, Math.max(0, overview.budgetPct))}%` }}
+                  />
+                </div>
+                <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <span className="text-text-secondary">
+                    {overview.totalLimit > 0
+                      ? `${Math.round(overview.budgetPct)}% of budget used`
+                      : 'Set category budgets to track your burn-rate.'}
+                  </span>
+                  {overview.totalLimit > 0 && (
+                    <span className="text-text-muted">
+                      Remaining{' '}
+                      <span className="font-semibold text-text-main">
+                        <AmountText value={overview.budgetRemaining} compact />
+                      </span>
+                    </span>
+                  )}
+                </div>
+
+                <div className="mt-4 grid grid-cols-3 gap-3 border-t border-surface-3/70 pt-4">
+                  <div>
+                    <p className="text-[10px] font-bold uppercase tracking-widest text-text-muted">
+                      Income
+                    </p>
+                    <p className="mt-0.5 text-sm font-bold text-success tabular-nums">
+                      <AmountText value={overview.totalIncome} compact />
+                    </p>
+                  </div>
+                  <div>
+                    <p className="text-[10px] font-bold uppercase tracking-widest text-text-muted">
+                      Spent
+                    </p>
+                    <p className="mt-0.5 text-sm font-bold text-text-main tabular-nums">
+                      <AmountText value={overview.totalSpent} compact />
+                    </p>
+                  </div>
+                  <div>
+                    <p className="text-[10px] font-bold uppercase tracking-widest text-text-muted">
+                      Net
+                    </p>
+                    <p
+                      className={`mt-0.5 text-sm font-bold tabular-nums ${
+                        overview.net >= 0 ? 'text-success' : 'text-error'
+                      }`}
+                    >
+                      {overview.net >= 0 ? '+' : '-'}
+                      <AmountText value={Math.abs(overview.net)} compact />
+                    </p>
+                  </div>
+                </div>
+              </section>
+
+              <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+                <section className="rounded-3xl border border-surface-3 bg-surface-1 p-5">
+                  <div className="flex items-center justify-between gap-2">
+                    <h2 className="flex items-center gap-2 text-sm font-bold text-text-main">
+                      <PieChart size={16} className="text-primary" /> Spending by category
+                    </h2>
+                    {overview.categories.length > 0 && (
+                      <span className="text-[11px] text-text-muted">
+                        {overview.categories.length} categories
+                      </span>
+                    )}
+                  </div>
+                  {overview.categories.length === 0 ? (
+                    <div className="mt-4 rounded-2xl border border-dashed border-surface-3 bg-surface-2/40 px-4 py-6 text-center">
+                      <p className="text-sm font-semibold text-text-main">No spending this month</p>
+                      <p className="mt-1 text-xs text-text-muted">
+                        Add a transaction to see where your money goes.
+                      </p>
+                      <button
+                        type="button"
+                        onClick={openAdd}
+                        className="mt-3 rounded-xl bg-primary px-3.5 py-2 text-xs font-bold text-primary-foreground"
+                      >
+                        Add transaction
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="mt-4 flex flex-col items-center gap-5 sm:flex-row">
+                      <CategoryDonut items={overview.categories} total={overview.totalSpent} />
+                      <ul className="w-full flex-1 space-y-2.5">
+                        {overview.categories.slice(0, 6).map((item, index) => (
+                          <li key={item.category}>
+                            <div className="flex items-center justify-between gap-2 text-xs">
+                              <span className="flex min-w-0 items-center gap-2 font-semibold text-text-secondary">
+                                <span
+                                  className="h-2.5 w-2.5 shrink-0 rounded-full"
+                                  style={{
+                                    backgroundColor:
+                                      CATEGORY_COLORS[index % CATEGORY_COLORS.length],
+                                  }}
+                                />
+                                <span className="truncate">{item.category}</span>
+                              </span>
+                              <span className="shrink-0 font-bold tabular-nums text-text-main">
+                                <AmountText value={item.amount} compact />
+                                <span className="ml-1.5 font-medium text-text-muted">
+                                  {Math.round(item.share)}%
+                                </span>
+                              </span>
+                            </div>
+                            <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-surface-2">
+                              <div
+                                className="h-full rounded-full"
+                                style={{
+                                  width: `${Math.max(2, Math.min(100, item.share))}%`,
+                                  backgroundColor:
+                                    CATEGORY_COLORS[index % CATEGORY_COLORS.length],
+                                }}
+                              />
+                            </div>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+                </section>
+
+                <section className="rounded-3xl border border-surface-3 bg-surface-1 p-5">
+                  <div className="flex items-center justify-between gap-2">
+                    <h2 className="flex items-center gap-2 text-sm font-bold text-text-main">
+                      <BadgeIndianRupee size={16} className="text-primary" /> Budgets
+                    </h2>
+                    <button
+                      type="button"
+                      onClick={() => setTab('budgets')}
+                      className="inline-flex items-center gap-1 text-xs font-semibold text-primary hover:underline"
+                    >
+                      Manage <ChevronRight size={13} />
+                    </button>
+                  </div>
+                  {overview.budgets.length === 0 ? (
+                    <div className="mt-4 rounded-2xl border border-dashed border-surface-3 bg-surface-2/40 px-4 py-6 text-center">
+                      <p className="text-sm font-semibold text-text-main">No budgets yet</p>
+                      <p className="mt-1 text-xs text-text-muted">
+                        Set category limits to see your burn-rate here.
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => setTab('budgets')}
+                        className="mt-3 rounded-xl bg-primary px-3.5 py-2 text-xs font-bold text-primary-foreground"
+                      >
+                        Set a budget
+                      </button>
+                    </div>
+                  ) : (
+                    <ul className="mt-4 space-y-3.5">
+                      {[...overview.budgets]
+                        .sort((a, b) => b.pct - a.pct)
+                        .slice(0, 4)
+                        .map((budget) => {
+                          const pct = Math.min(100, Math.max(0, budget.pct));
+                          const over = budget.over || budget.pct >= 100;
+                          return (
+                            <li key={budget.category}>
+                              <div className="flex items-center justify-between gap-2 text-xs">
+                                <span className="font-semibold text-text-main">
+                                  {budget.category}
+                                </span>
+                                <span className="tabular-nums text-text-muted">
+                                  <AmountText value={budget.spent} compact /> /{' '}
+                                  <AmountText value={budget.limit} compact />
+                                </span>
+                              </div>
+                              <div className="mt-1.5 flex items-center gap-2">
+                                <div className="h-2 flex-1 overflow-hidden rounded-full bg-surface-3">
+                                  <div
+                                    className={`h-full rounded-full ${
+                                      over
+                                        ? 'bg-error'
+                                        : budget.pct >= 80
+                                          ? 'bg-warning'
+                                          : 'bg-primary'
+                                    }`}
+                                    style={{
+                                      width: `${
+                                        budget.limit > 0 ? Math.max(2, pct) : 0
+                                      }%`,
+                                    }}
+                                  />
+                                </div>
+                                <span
+                                  className={`w-10 text-right text-[11px] font-bold tabular-nums ${
+                                    over
+                                      ? 'text-error'
+                                      : budget.pct >= 80
+                                        ? 'text-warning'
+                                        : 'text-text-secondary'
+                                  }`}
+                                >
+                                  {Math.round(budget.pct)}%
+                                </span>
+                              </div>
+                            </li>
+                          );
+                        })}
+                    </ul>
+                  )}
+                </section>
+              </div>
+
+              <section className="rounded-3xl border border-surface-3 bg-surface-1 p-5">
+                <div className="flex items-center justify-between gap-2">
+                  <h2 className="text-sm font-bold text-text-main">Recent transactions</h2>
+                  <button
+                    type="button"
+                    onClick={() => setTab('transactions')}
+                    className="inline-flex items-center gap-1 text-xs font-semibold text-primary hover:underline"
+                  >
+                    View all <ChevronRight size={13} />
+                  </button>
+                </div>
+                {overview.recentTransactions.length === 0 ? (
+                  <div className="mt-4 rounded-2xl border border-dashed border-surface-3 bg-surface-2/40 px-4 py-6 text-center">
+                    <p className="text-sm font-semibold text-text-main">No transactions yet</p>
+                    <p className="mt-1 text-xs text-text-muted">
+                      Add your first expense or import a bank statement.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={openAdd}
+                      className="mt-3 rounded-xl bg-primary px-3.5 py-2 text-xs font-bold text-primary-foreground"
+                    >
+                      Add transaction
+                    </button>
+                  </div>
+                ) : (
+                  <ul className="mt-2 divide-y divide-surface-3/70">
+                    {overview.recentTransactions.map((tx: any) => (
+                      <li
+                        key={tx.id ?? `${tx.date}-${tx.merchant}`}
+                        className="flex items-center justify-between gap-3 py-3"
+                      >
+                        <div className="flex min-w-0 items-center gap-3">
+                          <span
+                            className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${
+                              tx.type === 'credit'
+                                ? 'bg-success/10 text-success'
+                                : 'bg-primary/10 text-primary'
+                            }`}
+                          >
+                            {tx.type === 'credit' ? (
+                              <TrendingUp size={16} />
+                            ) : (
+                              <Wallet size={16} />
+                            )}
+                          </span>
+                          <div className="min-w-0">
+                            <p className="truncate text-sm font-semibold text-text-main">
+                              {tx.merchant}
+                            </p>
+                            <p className="truncate text-[11px] text-text-muted">
+                              {String(tx.date ?? '').slice(0, 10)} · {tx.category}
+                            </p>
+                          </div>
+                        </div>
+                        <span
+                          className={`shrink-0 text-sm font-bold tabular-nums ${
+                            tx.type === 'credit' ? 'text-success' : 'text-text-main'
+                          }`}
+                        >
+                          {tx.type === 'credit' ? '+' : '-'}
+                          <AmountText value={Number(tx.amount) || 0} />
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </section>
+            </div>
+          )}
+
           {tab === 'transactions' && (
-            <div className="space-y-4">
+            <div
+              role="tabpanel"
+              id="expense-panel-transactions"
+              aria-labelledby="expense-tab-transactions"
+              className="space-y-4"
+            >
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div className="relative sm:col-span-1">
                   <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 text-text-muted" size={16} />
@@ -681,7 +1085,12 @@ const ExpenseBook: React.FC = () => {
           )}
 
           {tab === 'budgets' && (
-            <div className="space-y-4">
+            <div
+              role="tabpanel"
+              id="expense-panel-budgets"
+              aria-labelledby="expense-tab-budgets"
+              className="space-y-4"
+            >
               <div className="rounded-3xl border border-surface-3 bg-surface-1 p-5">
                 <div className="flex flex-wrap items-end gap-3">
                   <div className="flex-1 min-w-[140px]">
@@ -774,7 +1183,12 @@ const ExpenseBook: React.FC = () => {
           )}
 
           {tab === 'recurring' && (
-            <div className="space-y-4">
+            <div
+              role="tabpanel"
+              id="expense-panel-recurring"
+              aria-labelledby="expense-tab-recurring"
+              className="space-y-4"
+            >
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
                   <h2 className="text-sm font-bold">Recurring & Subscriptions</h2>
@@ -873,7 +1287,12 @@ const ExpenseBook: React.FC = () => {
           )}
 
           {tab === 'import' && (
-            <div className="space-y-4">
+            <div
+              role="tabpanel"
+              id="expense-panel-import"
+              aria-labelledby="expense-tab-import"
+              className="space-y-4"
+            >
               <div className="rounded-3xl border border-surface-3 bg-surface-1 p-5">
                 <h2 className="text-sm font-bold flex items-center gap-2">
                   <FileSpreadsheet size={16} className="text-primary" /> Bank / broker CSV import

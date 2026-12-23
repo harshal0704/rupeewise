@@ -1,4 +1,4 @@
-import React, { Suspense, useCallback, useEffect, useState } from 'react';
+import React, { Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
   Activity,
@@ -40,6 +40,7 @@ import { Sheet } from './ui/Sheet';
 import { Logo } from './Logo';
 import { triggerHaptic } from '../lib/native';
 import { formatDateIST, timeAgoIST } from '../lib/format';
+import { useFocusTrap } from '../lib/useFocusTrap';
 
 interface NavItem {
   path: string;
@@ -199,6 +200,13 @@ const Layout: React.FC = () => {
   const [paletteOpen, setPaletteOpen] = useState(false);
   const closePalette = useCallback(() => setPaletteOpen(false), []);
   const closeMobileNotifications = useCallback(() => setMobileNotificationsOpen(false), []);
+  const mobileMenuRef = useRef<HTMLDivElement | null>(null);
+  const mobileMenuCloseRef = useRef<HTMLButtonElement | null>(null);
+
+  useFocusTrap(sidebarOpen, mobileMenuRef, {
+    initialFocusRef: mobileMenuCloseRef,
+    onEscape: () => setSidebarOpen(false),
+  });
 
   const location = useLocation();
   const navigate = useNavigate();
@@ -332,7 +340,10 @@ const Layout: React.FC = () => {
         )}
       </div>
 
-      <nav className="custom-scrollbar min-h-0 flex-1 overflow-y-auto overflow-x-hidden py-1">
+      <nav
+        aria-label="Primary"
+        className="custom-scrollbar min-h-0 flex-1 overflow-y-auto overflow-x-hidden py-1"
+      >
         {NAV_SECTIONS.map((section) => (
           <div key={section.label} className="mb-1">
             <SectionLabel label={section.label} collapsed={compact} />
@@ -492,6 +503,12 @@ const Layout: React.FC = () => {
 
   return (
     <div className="relative flex min-h-screen overflow-x-clip bg-surface-0 font-sans text-text-main transition-colors duration-300">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[200] focus:rounded-xl focus:bg-primary focus:px-4 focus:py-2.5 focus:text-sm focus:font-bold focus:text-primary-foreground focus:shadow-lg"
+      >
+        Skip to content
+      </a>
       {/* Ambient background blobs */}
       <div className="pointer-events-none fixed left-[-10%] top-[-10%] h-[500px] w-[500px] rounded-full bg-primary/10 blur-[150px]" />
       <div className="pointer-events-none fixed bottom-[-10%] right-[-10%] h-[400px] w-[400px] rounded-full bg-secondary/10 blur-[120px]" />
@@ -507,7 +524,13 @@ const Layout: React.FC = () => {
 
       {/* Mobile full-screen menu */}
       {sidebarOpen && (
-        <div className="fixed inset-0 z-[90] flex flex-col bg-surface-0/95 backdrop-blur-2xl animate-fade-in md:hidden">
+        <div
+          ref={mobileMenuRef}
+          role="dialog"
+          aria-modal="true"
+          aria-label="Navigation menu"
+          className="fixed inset-0 z-[90] flex flex-col bg-surface-0/95 backdrop-blur-2xl animate-fade-in md:hidden"
+        >
           <div className="flex items-center justify-between px-5 pb-4 pt-[max(env(safe-area-inset-top),16px)]">
             <div className="flex items-center gap-2.5">
               <span className="flex h-9 w-9 items-center justify-center rounded-xl border border-primary/20 bg-primary/10">
@@ -523,6 +546,7 @@ const Layout: React.FC = () => {
               </div>
             </div>
             <button
+              ref={mobileMenuCloseRef}
               type="button"
               aria-label="Close menu"
               onClick={() => setSidebarOpen(false)}
@@ -532,7 +556,7 @@ const Layout: React.FC = () => {
             </button>
           </div>
 
-          <div className="custom-scrollbar flex-1 overflow-y-auto pb-10">
+          <div className="custom-scrollbar overscroll-contain flex-1 overflow-y-auto pb-10">
             <Link
               to="/settings"
               onClick={() => {
@@ -554,27 +578,29 @@ const Layout: React.FC = () => {
               <Settings size={17} className="shrink-0 text-text-muted" />
             </Link>
 
-            <div className="mt-2">
-              {NAV_SECTIONS.map((section) => (
-                <div key={section.label} className="mb-1">
-                  <SectionLabel label={section.label} />
-                  <div className="space-y-1">
-                    {section.items.map((item) => (
-                      <SidebarLink
-                        key={item.path}
-                        to={item.path}
-                        icon={item.icon}
-                        label={item.label}
-                        active={isActivePath(location.pathname, item.path)}
-                        onClick={() => {
-                          handleNav();
-                          setSidebarOpen(false);
-                        }}
-                      />
-                    ))}
+            <div>
+              <nav aria-label="Primary" className="mt-2">
+                {NAV_SECTIONS.map((section) => (
+                  <div key={section.label} className="mb-1">
+                    <SectionLabel label={section.label} />
+                    <div className="space-y-1">
+                      {section.items.map((item) => (
+                        <SidebarLink
+                          key={item.path}
+                          to={item.path}
+                          icon={item.icon}
+                          label={item.label}
+                          active={isActivePath(location.pathname, item.path)}
+                          onClick={() => {
+                            handleNav();
+                            setSidebarOpen(false);
+                          }}
+                        />
+                      ))}
+                    </div>
                   </div>
-                </div>
-              ))}
+                ))}
+              </nav>
             </div>
 
             <button
@@ -603,12 +629,12 @@ const Layout: React.FC = () => {
             </span>
           </span>
         </Link>
-        <div className="flex items-center gap-1">
+        <div className="flex items-center gap-0.5">
           <button
             type="button"
             onClick={() => setPaletteOpen(true)}
             aria-label="Search"
-            className="flex h-9 w-9 items-center justify-center rounded-xl text-text-secondary transition-colors hover:bg-surface-2 hover:text-text-main"
+            className="flex h-10 w-10 items-center justify-center rounded-xl text-text-secondary transition-colors hover:bg-surface-2 hover:text-text-main"
           >
             <Search size={18} />
           </button>
@@ -617,7 +643,7 @@ const Layout: React.FC = () => {
             onClick={togglePrivacyMode}
             aria-label={privacyMode ? 'Disable privacy mode' : 'Enable privacy mode'}
             aria-pressed={privacyMode}
-            className={`flex h-9 w-9 items-center justify-center rounded-xl transition-colors ${
+            className={`flex h-10 w-10 items-center justify-center rounded-xl transition-colors ${
               privacyMode
                 ? 'bg-primary/10 text-primary'
                 : 'text-text-secondary hover:bg-surface-2 hover:text-text-main'
@@ -629,7 +655,7 @@ const Layout: React.FC = () => {
             type="button"
             onClick={toggleDisplayMode}
             aria-label="Toggle light or dark mode"
-            className="flex h-9 w-9 items-center justify-center rounded-xl text-text-secondary transition-colors hover:bg-surface-2 hover:text-text-main"
+            className="flex h-10 w-10 items-center justify-center rounded-xl text-text-secondary transition-colors hover:bg-surface-2 hover:text-text-main"
           >
             {resolvedIsLight ? <Moon size={18} /> : <Sun size={18} />}
           </button>
@@ -637,7 +663,7 @@ const Layout: React.FC = () => {
             type="button"
             aria-label={`Notifications${unreadCount ? `, ${unreadCount} unread` : ''}`}
             onClick={() => setMobileNotificationsOpen(true)}
-            className="relative flex h-9 w-9 items-center justify-center rounded-xl text-text-secondary transition-colors hover:bg-surface-2 hover:text-text-main"
+            className="relative flex h-10 w-10 items-center justify-center rounded-xl text-text-secondary transition-colors hover:bg-surface-2 hover:text-text-main"
           >
             <Bell size={18} />
             {unreadCount > 0 && (
@@ -649,7 +675,9 @@ const Layout: React.FC = () => {
 
       {/* Main column */}
       <main
-        className={`min-h-screen flex-1 p-4 pb-32 pt-[calc(5.25rem+env(safe-area-inset-top))] transition-[margin] duration-300 ease-out md:px-6 md:pb-10 md:pt-4 ${
+        id="main-content"
+        tabIndex={-1}
+        className={`min-h-screen flex-1 p-4 pb-32 pt-[calc(5.25rem+env(safe-area-inset-top))] transition-[margin] duration-300 ease-out focus:outline-none md:px-6 md:pb-10 md:pt-4 ${
           collapsed ? 'md:ml-[104px]' : 'md:ml-[288px]'
         }`}
       >
@@ -703,7 +731,7 @@ const Layout: React.FC = () => {
                   type="button"
                   aria-label={`Notifications${unreadCount ? `, ${unreadCount} unread` : ''}`}
                   aria-expanded={notificationsOpen}
-                  aria-haspopup="menu"
+                  aria-haspopup="dialog"
                   onClick={() => {
                     setNotificationsOpen((open) => !open);
                     setProfileMenuOpen(false);
@@ -719,7 +747,11 @@ const Layout: React.FC = () => {
                 </button>
 
                 {notificationsOpen && (
-                  <div className="glass-panel absolute right-0 top-12 z-50 w-[340px] origin-top-right overflow-hidden rounded-2xl border-surface-3 bg-surface-1 shadow-[0_24px_70px_-18px_rgba(0,0,0,0.65)] animate-scale-in">
+                  <div
+                    role="dialog"
+                    aria-label="Notifications"
+                    className="glass-panel absolute right-0 top-12 z-50 w-[340px] origin-top-right overflow-hidden rounded-2xl border-surface-3 bg-surface-1 shadow-[0_24px_70px_-18px_rgba(0,0,0,0.65)] animate-scale-in"
+                  >
                     <div className="flex items-center justify-between border-b border-surface-3/70 bg-surface-2/40 px-4 py-3.5 backdrop-blur-md">
                       <h3 className="flex items-center gap-2 text-sm font-bold text-text-main">
                         <Bell size={15} className="text-primary" /> Notifications
@@ -787,7 +819,11 @@ const Layout: React.FC = () => {
                   />
                 </button>
                 {profileMenuOpen && (
-                  <div className="glass-panel absolute right-0 top-12 z-50 w-64 origin-top-right rounded-2xl border-surface-3 bg-surface-1 p-2 shadow-[0_24px_70px_-18px_rgba(0,0,0,0.65)] animate-scale-in">
+                  <div
+                    role="menu"
+                    aria-label="Profile menu"
+                    className="glass-panel absolute right-0 top-12 z-50 w-64 origin-top-right rounded-2xl border-surface-3 bg-surface-1 p-2 shadow-[0_24px_70px_-18px_rgba(0,0,0,0.65)] animate-scale-in"
+                  >
                     <div className="flex items-center gap-3 px-2.5 py-2.5">
                       <Avatar
                         avatarUrl={profile?.avatarUrl}
@@ -803,6 +839,7 @@ const Layout: React.FC = () => {
                     <div className="my-1 border-t border-surface-3/70" />
                     <Link
                       to="/settings"
+                      role="menuitem"
                       onClick={() => setProfileMenuOpen(false)}
                       className="flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-[13px] font-medium text-text-secondary transition-colors hover:bg-surface-2 hover:text-text-main"
                     >
@@ -810,6 +847,7 @@ const Layout: React.FC = () => {
                     </Link>
                     <Link
                       to="/tax"
+                      role="menuitem"
                       onClick={() => setProfileMenuOpen(false)}
                       className="flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-[13px] font-medium text-text-secondary transition-colors hover:bg-surface-2 hover:text-text-main"
                     >
@@ -817,6 +855,7 @@ const Layout: React.FC = () => {
                     </Link>
                     <Link
                       to="/learn"
+                      role="menuitem"
                       onClick={() => setProfileMenuOpen(false)}
                       className="flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-[13px] font-medium text-text-secondary transition-colors hover:bg-surface-2 hover:text-text-main"
                     >
@@ -825,6 +864,7 @@ const Layout: React.FC = () => {
                     <div className="my-1 border-t border-surface-3/70" />
                     <button
                       type="button"
+                      role="menuitem"
                       onClick={handleLogout}
                       className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-[13px] font-semibold text-error transition-colors hover:bg-error/10"
                     >

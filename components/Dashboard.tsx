@@ -72,7 +72,14 @@ const EMPTY_INCOME: IncomeBreakdown = {
   other: 0,
 };
 
-const COLORS = ['var(--primary)', 'var(--secondary)', 'var(--accent)', '#60a5fa', '#f97316', '#a78bfa'];
+const COLORS = [
+  'var(--primary)',
+  'var(--secondary)',
+  'var(--info)',
+  'var(--warning)',
+  'var(--error)',
+  'var(--accent)',
+];
 
 function toIncomeBreakdown(raw: Record<string, any> | undefined): IncomeBreakdown {
   const cg = raw?.capitalGains ?? {};
@@ -658,15 +665,29 @@ const Dashboard: React.FC = () => {
                 {formattedDate}
               </span>
             </div>
-            <h1 className="text-4xl font-extrabold tracking-tight text-text-main md:text-5xl">
+            <h1 className="text-3xl font-extrabold leading-tight tracking-tight text-text-main sm:text-4xl md:text-5xl">
               {greeting},{' '}
               <span className="text-primary drop-shadow-[0_0_15px_var(--primary-glow)]">
                 {displayName}
               </span>
             </h1>
-            <p className="mt-2 text-lg font-medium text-text-muted">
+            <p className="mt-2 text-base font-medium text-text-muted md:text-lg">
               Your financial command center is ready.
             </p>
+            <div className="mt-5 flex flex-wrap items-center gap-2.5">
+              <Link
+                to="/expenses?quick=1"
+                className="inline-flex items-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-sm font-bold text-primary-foreground shadow-lg shadow-primary/20"
+              >
+                <Plus size={16} /> Add Transaction
+              </Link>
+              <Link
+                to="/stocks"
+                className="inline-flex items-center gap-2 rounded-xl border border-surface-3 bg-surface-2/60 px-4 py-2.5 text-sm font-semibold text-text-secondary transition-colors hover:border-primary/40 hover:text-text-main"
+              >
+                <LineChart size={16} /> Markets
+              </Link>
+            </div>
           </div>
 
           <div className="glass-panel group relative min-w-[220px] overflow-hidden rounded-3xl border-surface-2 bg-surface-1/50 px-8 py-6 shadow-inner">
@@ -765,11 +786,11 @@ const Dashboard: React.FC = () => {
       {/* ═══ TAX PULSE WIDGET ═══ */}
       {taxResult && (taxResult.grossIncome > 0 || taxResult.totalTax > 0) && (
         <Link to="/tax" className="animate-fade-in-up block" style={{ animationDelay: '150ms' }}>
-          <div className="glass-panel group cursor-pointer rounded-2xl border border-amber-500/10 p-5 transition-all hover:border-amber-500/30">
+          <div className="glass-panel group cursor-pointer rounded-2xl border border-warning/15 p-5 transition-all hover:border-warning/30">
             <div className="flex items-center justify-between gap-3">
               <div className="flex items-center gap-3">
-                <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-amber-500/20 bg-amber-500/10">
-                  <Shield size={20} className="text-amber-400" />
+                <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-warning/20 bg-warning/10">
+                  <Shield size={20} className="text-warning" />
                 </div>
                 <div>
                   <p className="text-[10px] font-bold uppercase tracking-widest text-text-muted">

@@ -92,6 +92,7 @@ html {
   overflow-x: clip;
   scroll-behavior: smooth;
   text-rendering: optimizeLegibility;
+  -webkit-tap-highlight-color: transparent;
 }
 
 body {
@@ -205,6 +206,11 @@ body.light-theme {
   box-shadow:
     0 4px 20px rgba(0, 0, 0, 0.4),
     inset 0 1px 0 var(--glass-highlight);
+}
+
+/* Warm hairline border on card surfaces (theme-aware, stays subtle) */
+.glass-panel.border-surface-3 {
+  border-color: color-mix(in srgb, var(--primary) 12%, var(--surface-3));
 }
 
 /* Shell surfaces (sidebar, topbar, mobile chrome) stay calm — no hover lift */
@@ -364,6 +370,7 @@ body.light-theme .segmented-tabs {
 /* ─── Flat v2 cards inherit gold-glass depth ─── */
 .rounded-3xl.border.border-surface-3[class~="bg-surface-1"],
 .rounded-2xl.border.border-surface-3[class~="bg-surface-1"] {
+  border-color: color-mix(in srgb, var(--primary) 10%, var(--surface-3));
   background-image: linear-gradient(180deg, var(--glass-highlight), transparent 45%);
   box-shadow:
     0 1px 3px rgba(0, 0, 0, 0.25),

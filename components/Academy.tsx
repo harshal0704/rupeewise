@@ -821,9 +821,15 @@ const Academy: React.FC = () => {
         title="RupeeWise Academy"
         subtitle="Master your money with structured paths, AI tutoring and adaptive quizzes."
         actions={
-          <div className="segmented-tabs flex rounded-2xl border border-surface-3 bg-surface-1 p-1.5 backdrop-blur-xl">
+          <div
+            role="tablist"
+            aria-label="Academy view"
+            className="segmented-tabs flex rounded-2xl border border-surface-3 bg-surface-1 p-1.5 backdrop-blur-xl"
+          >
             <button
               type="button"
+              role="tab"
+              aria-selected={activeTab === 'tree'}
               onClick={() => setActiveTab('tree')}
               className={`flex items-center gap-2 rounded-xl px-4 py-2.5 text-[11px] font-black uppercase tracking-wider transition-all duration-200 ${
                 activeTab === 'tree'
@@ -835,6 +841,8 @@ const Academy: React.FC = () => {
             </button>
             <button
               type="button"
+              role="tab"
+              aria-selected={activeTab === 'courses'}
               onClick={() => setActiveTab('courses')}
               className={`flex items-center gap-2 rounded-xl px-4 py-2.5 text-[11px] font-black uppercase tracking-wider transition-all duration-200 ${
                 activeTab === 'courses'

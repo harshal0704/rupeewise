@@ -27,6 +27,15 @@ import { EmptyState } from './ui/EmptyState';
 
 type TabId = 'overview' | 'funds' | 'compare' | 'screener';
 
+const POPULAR_SYMBOLS = [
+  'RELIANCE.NS',
+  'TCS.NS',
+  'HDFCBANK.NS',
+  'INFY.NS',
+  'ICICIBANK.NS',
+  'ITC.NS',
+];
+
 const TABS: Array<{ id: TabId; label: string }> = [
   { id: 'overview', label: 'Overview' },
   { id: 'funds', label: 'Mutual Funds' },
@@ -65,6 +74,9 @@ const MarketHub: React.FC = () => {
   const [indicesError, setIndicesError] = useState('');
   const [news, setNews] = useState<any[]>([]);
   const [newsLoading, setNewsLoading] = useState(true);
+  const [popularQuotes, setPopularQuotes] = useState<any[]>([]);
+  const [popularLoading, setPopularLoading] = useState(true);
+  const [popularError, setPopularError] = useState('');
 
   const [searchQuery, setSearchQuery] = useState(searchParams.get('search') ?? '');
   const [searchResults, setSearchResults] = useState<any[]>([]);
@@ -148,10 +160,27 @@ const MarketHub: React.FC = () => {
     }
   }, []);
 
+  const loadPopular = useCallback(async () => {
+    setPopularLoading(true);
+    setPopularError('');
+    try {
+      const res = await api.market.quote(POPULAR_SYMBOLS);
+      setPopularQuotes(Array.isArray(res.quotes) ? res.quotes : []);
+    } catch (err) {
+      setPopularError(
+        err instanceof Error ? err.message : 'Watchlist quotes are unavailable right now.'
+      );
+      setPopularQuotes([]);
+    } finally {
+      setPopularLoading(false);
+    }
+  }, []);
+
   useEffect(() => {
     void loadIndices();
     void loadNews();
-  }, [loadIndices, loadNews]);
+    void loadPopular();
+  }, [loadIndices, loadNews, loadPopular]);
 
   // Read incoming search / ticker state.
   useEffect(() => {
@@ -287,16 +316,24 @@ const MarketHub: React.FC = () => {
     <div className="space-y-5">
       <PageHeader
         icon={LineChart}
-        title="Invest Hub"
+        title="Market Hub"
         subtitle="Live NSE/BSE quotes, AMFI mutual funds, Indian news and calculators."
         actions={<MarketStatusPill />}
       />
 
-      <div className="segmented-tabs flex gap-1.5 overflow-x-auto rounded-2xl border border-surface-3 bg-surface-1 p-1.5">
+      <div
+        role="tablist"
+        aria-label="Market Hub sections"
+        className="segmented-tabs flex gap-1.5 overflow-x-auto rounded-2xl border border-surface-3 bg-surface-1 p-1.5"
+      >
         {TABS.map((item) => (
           <button
             key={item.id}
+            id={`market-tab-${item.id}`}
             type="button"
+            role="tab"
+            aria-selected={tab === item.id}
+            aria-controls={`market-panel-${item.id}`}
             onClick={() => setTab(item.id)}
             className={`flex-1 min-w-[110px] rounded-xl px-3 py-2 text-sm font-semibold transition-colors ${
               tab === item.id ? 'bg-primary text-primary-foreground' : 'text-text-secondary hover:bg-surface-2 hover:text-text-main'
@@ -308,7 +345,12 @@ const MarketHub: React.FC = () => {
       </div>
 
       {tab === 'overview' && (
-        <div className="space-y-5">
+        <div
+          role="tabpanel"
+          id="market-panel-overview"
+          aria-labelledby="market-tab-overview"
+          className="space-y-5"
+        >
           <div className="rounded-3xl border border-surface-3 bg-surface-1 p-5">
             <div className="relative">
               <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-text-muted" size={18} />
@@ -398,6 +440,79 @@ const MarketHub: React.FC = () => {
             )}
           </div>
 
+          {/* Most traded stocks */}
+          <div className="rounded-3xl border border-surface-3 bg-surface-1 p-5">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="text-sm font-bold flex items-center gap-2">
+                <TrendingUp size={16} className="text-primary" /> Most traded
+              </h2>
+              <button
+                type="button"
+                onClick={() => void loadPopular()}
+                className="text-xs text-text-muted hover:text-text-main flex items-center gap-1"
+              >
+                <RefreshCw size={13} className={popularLoading ? 'animate-spin' : ''} /> Refresh
+              </button>
+            </div>
+            {popularLoading ? (
+              <div className="mt-4 space-y-3">
+                {[0, 1, 2, 3].map((i) => (
+                  <div key={i} className="skeleton h-11 rounded-xl" />
+                ))}
+              </div>
+            ) : popularError ? (
+              <p className="mt-3 text-xs text-text-muted">{popularError}</p>
+            ) : popularQuotes.length === 0 ? (
+              <EmptyState
+                className="mt-3"
+                title="Quotes unavailable"
+                description="Popular stock quotes could not be loaded right now."
+              />
+            ) : (
+              <ul className="mt-2 divide-y divide-surface-3/70">
+                {popularQuotes.map((quote) => (
+                  <li key={quote.symbol}>
+                    <Link
+                      to={`/stock/${encodeURIComponent(String(quote.symbol))}`}
+                      className="group flex items-center justify-between gap-3 py-3"
+                    >
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-semibold text-text-main transition-colors group-hover:text-primary">
+                          {String(quote.symbol).replace(/\.(NS|BO)$/, '')}
+                        </p>
+                        <p className="truncate text-[11px] text-text-muted">
+                          {quote.name ?? quote.symbol}
+                        </p>
+                      </div>
+                      <div className="flex shrink-0 items-center gap-3 text-right">
+                        <div>
+                          <p className="text-sm font-bold tabular-nums text-text-main">
+                            {quote.price !== null && quote.price !== undefined ? (
+                              <AmountText
+                                value={quote.price}
+                                currency={quote.currency === 'USD' ? 'USD' : 'INR'}
+                                decimals={2}
+                              />
+                            ) : (
+                              '—'
+                            )}
+                          </p>
+                          <div className="mt-0.5 flex justify-end">
+                            <ChangeBadge value={quote.changePercent} />
+                          </div>
+                        </div>
+                        <ArrowUpRight
+                          size={14}
+                          className="text-text-muted transition-all group-hover:-translate-y-0.5 group-hover:translate-x-0.5 group-hover:text-primary"
+                        />
+                      </div>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+
           {/* Holiday calendar */}
           <div className="rounded-3xl border border-surface-3 bg-surface-1 p-5">
             <button
@@ -469,7 +584,12 @@ const MarketHub: React.FC = () => {
       )}
 
       {tab === 'funds' && (
-        <div className="space-y-5">
+        <div
+          role="tabpanel"
+          id="market-panel-funds"
+          aria-labelledby="market-tab-funds"
+          className="space-y-5"
+        >
           <div className="rounded-3xl border border-surface-3 bg-surface-1 p-5">
             <h2 className="text-sm font-bold flex items-center gap-2">
               <Wallet size={16} className="text-primary" /> AMFI Mutual Fund Explorer
@@ -710,7 +830,12 @@ const MarketHub: React.FC = () => {
       )}
 
       {tab === 'compare' && (
-        <div className="rounded-3xl border border-surface-3 bg-surface-1 p-5">
+        <div
+          role="tabpanel"
+          id="market-panel-compare"
+          aria-labelledby="market-tab-compare"
+          className="rounded-3xl border border-surface-3 bg-surface-1 p-5"
+        >
           <h2 className="text-sm font-bold">Compare two securities</h2>
           <div className="mt-3 grid grid-cols-1 sm:grid-cols-3 gap-3">
             <input
@@ -787,7 +912,12 @@ const MarketHub: React.FC = () => {
       )}
 
       {tab === 'screener' && (
-        <div className="rounded-3xl border border-surface-3 bg-surface-1 p-5">
+        <div
+          role="tabpanel"
+          id="market-panel-screener"
+          aria-labelledby="market-tab-screener"
+          className="rounded-3xl border border-surface-3 bg-surface-1 p-5"
+        >
           <h2 className="text-sm font-bold flex items-center gap-2">
             <Sparkles size={16} className="text-primary" /> Natural-language stock screener
           </h2>
