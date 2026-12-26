@@ -42,6 +42,21 @@ maybeDescribe('Live Postgres RLS cross-tenant isolation', () => {
          values ('pub:test:hash', now(), 1, now() + interval '1 hour')
          on conflict do nothing`
       );
+      await client.query(
+        `insert into public.trade_lots (user_id, symbol, asset_class, trade_date, side, quantity, price)
+         values ($1, 'TCS', 'listed_equity', '2026-01-15', 'buy', 10, 3800)`,
+        [USER_A]
+      );
+      await client.query(
+        `insert into public.device_push_tokens (user_id, platform, token)
+         values ($1, 'android', 'rls-token-a')`,
+        [USER_A]
+      );
+      await client.query(
+        `insert into public.replay_sessions (user_id, regime_id, symbol, ending_capital, discipline_grade)
+         values ($1, 'covid_2020', '^NSEI', 1050000, 'A')`,
+        [USER_A]
+      );
 
       // Switch to NOBYPASSRLS role acting as User B
       await client.query('SET LOCAL ROLE rupeewise_rls_tester');
@@ -53,6 +68,15 @@ maybeDescribe('Live Postgres RLS cross-tenant isolation', () => {
       const idem = await client.query('select * from public.idempotency_keys');
       expect(idem.rows).toHaveLength(0);
 
+      const lots = await client.query('select * from public.trade_lots');
+      expect(lots.rows).toHaveLength(0);
+
+      const tokens = await client.query('select * from public.device_push_tokens');
+      expect(tokens.rows).toHaveLength(0);
+
+      const replays = await client.query('select * from public.replay_sessions');
+      expect(replays.rows).toHaveLength(0);
+
       // rate_limit_buckets is server-only deny-all
       const rl = await client.query('select * from public.rate_limit_buckets');
       expect(rl.rows).toHaveLength(0);
@@ -63,6 +87,12 @@ maybeDescribe('Live Postgres RLS cross-tenant isolation', () => {
       expect(accountsA.rows).toHaveLength(1);
       const idemA = await client.query('select * from public.idempotency_keys');
       expect(idemA.rows).toHaveLength(1);
+      const lotsA = await client.query('select * from public.trade_lots');
+      expect(lotsA.rows).toHaveLength(1);
+      const tokensA = await client.query('select * from public.device_push_tokens');
+      expect(tokensA.rows).toHaveLength(1);
+      const replaysA = await client.query('select * from public.replay_sessions');
+      expect(replaysA.rows).toHaveLength(1);
 
       await client.query('ROLLBACK');
     } finally {

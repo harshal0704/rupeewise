@@ -1,4 +1,5 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { Suspense, lazy, useCallback, useEffect, useMemo, useState } from 'react';
+const VolatilityReplayArena = lazy(() => import('./paper/VolatilityReplayArena'));
 import { Award, BookOpen, Plus, Trash2, TrendingUp } from 'lucide-react';
 import { api } from '../services/api';
 import type { PaperTradeRecord, PaperTradeSummary } from '../lib/uiTypes';
@@ -507,6 +508,12 @@ const PaperTradingJournal: React.FC = () => {
           </div>
         </div>
       </Sheet>
+
+      <Suspense fallback={null}>
+        <div className="mt-6">
+          <VolatilityReplayArena />
+        </div>
+      </Suspense>
     </div>
   );
 };

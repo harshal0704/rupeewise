@@ -208,6 +208,8 @@ async function fetchJson<T = unknown>(
   }
 }
 
+const inflightResolves = new Map<string, Promise<unknown>>();
+
 async function resolveCached<T>(
   key: string,
   ttlSeconds: number,
@@ -229,20 +231,41 @@ async function resolveCached<T>(
     return { data: decorateFresh(entry.payload), isStale: false };
   }
 
-  const fetchImpl = opts.fetchImpl ?? defaultFetch;
+  // Only singleflight-coalesce default production fetches so isolated unit tests with custom fetchImpl never share state.
+  const canCoalesce = !opts.fetchImpl && !opts.cache;
+  const runFetch = async (): Promise<T | null> => {
+    const fetchImpl = opts.fetchImpl ?? defaultFetch;
+    let fresh: T | null = null;
+    try {
+      fresh = await fetcher(fetchImpl);
+    } catch {
+      fresh = null;
+    }
+    if (fresh !== null) {
+      try {
+        await cache.set(key, fresh, ttlSeconds, source);
+      } catch {
+        // Cache write failures are non-fatal.
+      }
+    }
+    return fresh;
+  };
+
   let fresh: T | null = null;
-  try {
-    fresh = await fetcher(fetchImpl);
-  } catch {
-    fresh = null;
+  if (canCoalesce) {
+    let inflight = inflightResolves.get(key) as Promise<T | null> | undefined;
+    if (!inflight) {
+      inflight = runFetch().finally(() => {
+        inflightResolves.delete(key);
+      });
+      inflightResolves.set(key, inflight);
+    }
+    fresh = await inflight;
+  } else {
+    fresh = await runFetch();
   }
 
   if (fresh !== null) {
-    try {
-      await cache.set(key, fresh, ttlSeconds, source);
-    } catch {
-      // Cache write failures are non-fatal.
-    }
     return { data: decorateFresh(fresh), isStale: false };
   }
 

@@ -8,6 +8,8 @@ import { fenceUntrustedData, UNTRUSTED_DATA_SYSTEM_RULE } from '../../_lib/aiGua
 import { getQueryParam, requireMethod, withHandler } from '../../_lib/http';
 import { asNumber, toIsoDate, yahooSymbol } from '../../_lib/rest';
 import { getISTParts } from '../../../lib/format';
+import { detectFinancialAnomalies } from '../../../lib/anomalyEngine';
+import { listHolidaysForYear } from '../../../lib/holidays';
 
 type Row = Record<string, unknown>;
 
@@ -25,8 +27,10 @@ export default withHandler(async (req, res) => {
   const { userId } = await requireAuth(req);
   const rawEdition = (getQueryParam(req, 'edition') ?? 'morning').toLowerCase();
   const edition: 'morning' | 'evening' = rawEdition === 'evening' ? 'evening' : 'morning';
+  const rawLang = (getQueryParam(req, 'lang') ?? 'en').toLowerCase();
+  const lang: 'en' | 'hinglish' = rawLang === 'hinglish' ? 'hinglish' : 'en';
   const forceRefresh = getQueryParam(req, 'refresh') === '1';
-  const cacheKey = `brief:${userId}:${getISTParts().ymd}:${edition}`;
+  const cacheKey = `brief:${userId}:${getISTParts().ymd}:${edition}:${lang}`;
 
   if (!forceRefresh) {
     const cached = await getCached<Record<string, unknown>>(cacheKey, { allowStale: false });
@@ -49,7 +53,7 @@ export default withHandler(async (req, res) => {
   });
 
   const [holdings, alerts, recurring] = await Promise.all([
-    sql`select symbol, name, type, exchange, scheme_code, quantity, avg_price from public.portfolio_holdings where user_id = ${userId}` as Promise<Row[]>,
+    sql`select symbol, name, type, exchange, scheme_code, quantity, avg_price, sector, target_allocation_pct from public.portfolio_holdings where user_id = ${userId}` as Promise<Row[]>,
     sql`select id, symbol, exchange, condition, threshold, triggered_at, notes from public.price_alerts where user_id = ${userId} and is_triggered = true order by triggered_at desc limit 10` as Promise<Row[]>,
     sql`select id, merchant, amount, category, type, frequency, next_due_date, kind from public.recurring_transactions where user_id = ${userId} and is_active = true order by next_due_date asc` as Promise<Row[]>,
   ]);
@@ -195,17 +199,52 @@ export default withHandler(async (req, res) => {
     config = null;
   }
 
+  const todayYmd = getISTParts(now).ymd;
+  const upcomingHoliday =
+    [...listHolidaysForYear(now.getUTCFullYear()), ...listHolidaysForYear(now.getUTCFullYear() + 1)].find((h) => {
+      const diff = (Date.parse(`${h.date}T00:00:00Z`) - nowDay) / 86_400_000;
+      return diff >= 0 && diff <= 7;
+    }) ?? null;
+
+  const totalCostBasis = holdings.reduce(
+    (sum, h) => sum + Math.max(0, asNumber(h.quantity) * asNumber(h.avg_price)),
+    0
+  );
+  const holdingDrifts = holdings
+    .filter((h) => totalCostBasis > 0)
+    .map((h) => ({
+      symbol: String(h.symbol ?? ''),
+      currentPct: (Math.max(0, asNumber(h.quantity) * asNumber(h.avg_price)) / totalCostBasis) * 100,
+      targetPct:
+        h.target_allocation_pct !== null && h.target_allocation_pct !== undefined
+          ? asNumber(h.target_allocation_pct)
+          : null,
+      sector: h.sector ? String(h.sector) : null,
+    }));
+
+  const anomalies = detectFinancialAnomalies({
+    categories: [],
+    subscriptions: [],
+    holdings: holdingDrifts,
+    upcomingHoliday,
+  });
+
   if (config) {
-    const prompt = `Build an Indian ${edition} financial brief from this factual context. Return strict JSON {headline,summary,actionItems}.\nContext:\n${fenceUntrustedData('brief_context', { movers, triggeredAlerts, upcoming, news }, 12_000)}`;
+    const langInstruction =
+      lang === 'hinglish'
+        ? 'Write summary and actionItems in friendly, crisp Hinglish (Latin script).'
+        : 'Write in concise, clear English.';
+    const prompt = `Build an Indian ${edition} financial brief from this factual context. ${langInstruction} Return strict JSON {headline,summary,actionItems}.\nContext:\n${fenceUntrustedData('brief_context', { movers, triggeredAlerts, upcoming, news, anomalies, todayYmd }, 12_000)}`;
     try {
       const generated = await generateAiText(config, {
-        system: `You are a cautious Indian personal-finance briefing assistant. Use only supplied facts; never invent prices or returns. ${UNTRUSTED_DATA_SYSTEM_RULE}`,
+        system: `You are a cautious Indian personal-finance briefing assistant. Use only supplied facts; never invent prices or returns, and never emit buy/sell advice. ${UNTRUSTED_DATA_SYSTEM_RULE}`,
         messages: [{ role: 'user', content: prompt }],
         json: true,
       });
       aiResult = parseAiJson(generated.text, briefSchema);
       const responseBody = {
         edition,
+        lang,
         aiGenerated: true,
         provider: generated.provider,
         model: generated.model,
@@ -216,6 +255,7 @@ export default withHandler(async (req, res) => {
         triggeredAlerts,
         upcoming,
         news,
+        anomalies,
         dataFreshness: { isStale },
         disclaimer: `AI-generated ${edition} brief — not investment advice. Verify facts and consider your circumstances before acting.`,
       };
@@ -235,6 +275,7 @@ export default withHandler(async (req, res) => {
 
   const fallbackBody = {
     edition,
+    lang,
     aiGenerated: false,
     provider: null,
     model: null,
@@ -248,6 +289,7 @@ export default withHandler(async (req, res) => {
     triggeredAlerts,
     upcoming,
     news,
+    anomalies,
     dataFreshness: { isStale },
     disclaimer: 'Rule-based market brief — not investment advice. Verify current prices and deadlines before acting.',
   };

@@ -48,6 +48,8 @@ export interface ApiRequestOptions {
   timeoutMs?: number;
   /** Retry count for transient network / 502-504 errors. Defaults to 2 for GET, 0 for writes. */
   retries?: number;
+  /** Optional Idempotency-Key attached to financial write requests. */
+  idempotencyKey?: string;
 }
 
 const DEFAULT_TIMEOUT_MS = 15_000;
@@ -107,8 +109,10 @@ export async function apiFetch<T = unknown>(
     headers = {},
     timeoutMs = DEFAULT_TIMEOUT_MS,
     retries = method === 'GET' ? 2 : 0,
+    idempotencyKey,
   } = options;
   const requestHeaders: Record<string, string> = { Accept: 'application/json', ...headers };
+  if (idempotencyKey) requestHeaders['Idempotency-Key'] = idempotencyKey;
 
   if (body !== undefined) requestHeaders['Content-Type'] = 'application/json';
 

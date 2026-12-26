@@ -18,6 +18,7 @@ import goals from './_routes/goals';
 import healthScore from './_routes/health-score';
 import challenges from './_routes/challenges';
 import portfolio from './_routes/portfolio';
+import portfolioQuant from './_routes/portfolio/quant';
 import watchlist from './_routes/watchlist';
 import paperTrades from './_routes/paper-trades';
 import alerts from './_routes/alerts';
@@ -71,6 +72,7 @@ const ROUTES: Record<string, Handler> = {
   '/api/health-score': healthScore,
   '/api/challenges': challenges,
   '/api/portfolio': portfolio,
+  '/api/portfolio/quant': portfolioQuant,
   '/api/watchlist': watchlist,
   '/api/paper-trades': paperTrades,
   '/api/alerts': alerts,

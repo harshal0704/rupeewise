@@ -23,6 +23,7 @@ import {
 import { useAuth } from '../context/AuthContext';
 import { useDialog } from '../context/DialogContext';
 import { api, type BootstrapResponse } from '../services/api';
+import { getSnapshot, saveSnapshot } from '../services/offlineStore';
 import { aiClient, type AiBriefResponse } from '../services/aiClient';
 import { calculateTaxEstimate } from '../lib/taxEngine';
 import { getISTParts, safeUrl } from '../lib/format';
@@ -174,6 +175,14 @@ const Dashboard: React.FC = () => {
 
   const loadAll = useCallback(async () => {
     setError('');
+    const activeUserId = user?.id;
+    // Instant SWR snapshot hydration before network round-trip completes.
+    if (activeUserId) {
+      const cached = await getSnapshot<BootstrapResponse>(activeUserId, '/api/bootstrap').catch(() => null);
+      if (cached?.payload) {
+        setBootstrap((prev) => prev ?? cached.payload);
+      }
+    }
     try {
       const fy = (profile?.defaultFy as FinancialYear) || '2026-27';
       const [boot, txList, taxRecordRes] = await Promise.all([
@@ -183,6 +192,9 @@ const Dashboard: React.FC = () => {
       ]);
       setBootstrap(boot);
       setTransactions(txList);
+      if (activeUserId) {
+        void saveSnapshot(activeUserId, '/api/bootstrap', boot);
+      }
 
       // Health score may fetch live quotes/NAVs; load it in the background so it
       // never blocks the dashboard's first paint.

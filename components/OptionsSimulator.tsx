@@ -1,4 +1,5 @@
-import React, { useMemo, useState } from 'react';
+import React, { Suspense, lazy, useMemo, useState } from 'react';
+const GreeksDashboard = lazy(() => import('./options/GreeksDashboard'));
 import { Plus, Trash2, Zap } from 'lucide-react';
 import { analyzeOptionsStrategy, type OptionLeg } from '../lib/optionsMath';
 import { AmountText } from './ui/AmountText';
@@ -382,6 +383,15 @@ const OptionsSimulator: React.FC = () => {
           </p>
         </div>
       </div>
+
+      <Suspense fallback={null}>
+        <div className="mt-6">
+          <GreeksDashboard
+            legs={parseLegs(legs)}
+            spot={Number(spot) > 0 ? Number(spot) : 100}
+          />
+        </div>
+      </Suspense>
     </div>
   );
 };

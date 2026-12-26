@@ -1,4 +1,6 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { Suspense, lazy, useCallback, useEffect, useMemo, useState } from 'react';
+const MandateRadarPanel = lazy(() => import('./expense/MandateRadarPanel'));
+const SplitsSettlementTab = lazy(() => import('./expense/SplitsSettlementTab'));
 import { useSearchParams } from 'react-router-dom';
 import {
   BadgeIndianRupee,
@@ -1641,6 +1643,13 @@ const ExpenseBook: React.FC = () => {
           </select>
         </div>
       </Sheet>
+
+      <Suspense fallback={null}>
+        <div className="mt-6 grid grid-cols-1 gap-4 xl:grid-cols-2">
+          <MandateRadarPanel transactions={transactions} />
+          <SplitsSettlementTab splits={splits} />
+        </div>
+      </Suspense>
     </div>
   );
 };

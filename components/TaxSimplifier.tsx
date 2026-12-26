@@ -1,4 +1,5 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { Suspense, lazy, useCallback, useEffect, useMemo, useState } from 'react';
+const TaxCrunchPlaybook = lazy(() => import('./tax/TaxCrunchPlaybook'));
 import {
   Calculator,
   Download,
@@ -858,6 +859,18 @@ const TaxSimplifier: React.FC = () => {
           )}
         </>
       )}
+
+      <Suspense fallback={null}>
+        <div className="mt-6">
+          <TaxCrunchPlaybook
+            fy={fy}
+            grossSalary={income.salary}
+            current80C={deductions.section80C}
+            current80D={deductions.section80D}
+            currentNps80CCD={deductions.nps80CCD}
+          />
+        </div>
+      </Suspense>
     </div>
   );
 };

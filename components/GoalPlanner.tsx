@@ -1,4 +1,6 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { Suspense, lazy, useCallback, useEffect, useMemo, useState } from 'react';
+const LifeEventTimeMachine = lazy(() => import('./goals/LifeEventTimeMachine'));
+const RealRupeeStressLab = lazy(() => import('./goals/RealRupeeStressLab'));
 import {
   ArrowDownRight,
   Calculator,
@@ -1048,6 +1050,13 @@ const GoalPlanner: React.FC = () => {
           </div>
         </div>
       </Sheet>
+
+      <Suspense fallback={null}>
+        <div className="mt-6 grid grid-cols-1 gap-4 xl:grid-cols-2">
+          <LifeEventTimeMachine />
+          <RealRupeeStressLab />
+        </div>
+      </Suspense>
     </div>
   );
 };

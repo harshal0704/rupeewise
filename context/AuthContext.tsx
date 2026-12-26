@@ -14,6 +14,7 @@ import {
 } from '../services/authClient';
 import { api } from '../services/api';
 import { onUnauthorized } from '../services/apiClient';
+import { clearUserOfflineData } from '../services/offlineStore';
 
 export interface AuthUser {
   id: string;
@@ -259,8 +260,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, []);
 
   const logout = useCallback(async () => {
+    const activeUserId = user?.id;
     await signOutEverywhere();
     clearDraftKeys();
+    if (activeUserId) {
+      await clearUserOfflineData(activeUserId);
+    }
     setSnapshot({ user: null, token: null });
     setProfile(null);
     setProfileLoadedFor(null);
@@ -270,7 +275,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     } catch {
       // ignore
     }
-  }, [sessionState]);
+  }, [sessionState, user?.id]);
 
   const refreshProfile = useCallback(async (): Promise<AuthProfile | null> => {
     if (!user?.id) return null;

@@ -227,6 +227,7 @@ export const api = {
   /* ── Portfolio, watchlist, trading ──────────────────────── */
   portfolio: {
     list: () => apiClient.get<PortfolioListResponse>('/api/portfolio'),
+    quant: () => apiClient.get<JsonRecord>('/api/portfolio/quant'),
     create: (input: JsonRecord) => apiClient.post<JsonRecord>('/api/portfolio', input),
     update: (id: string, patch: JsonRecord) =>
       apiClient.patch<JsonRecord>('/api/portfolio', { id, ...patch }),
