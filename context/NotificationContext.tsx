@@ -33,15 +33,15 @@ interface NotificationContextType {
 
 const NotificationContext = createContext<NotificationContextType | undefined>(undefined);
 
-function mapFromApi(raw: any): AppNotification {
+function mapFromApi(raw: Record<string, unknown>): AppNotification {
   return {
-    id: String(raw.id),
+    id: String(raw.id ?? ''),
     title: String(raw.title ?? 'Notification'),
     message: String(raw.message ?? ''),
-    type: (raw.type as NotificationType) ?? 'info',
-    actionUrl: raw.actionUrl ?? null,
+    type: (typeof raw.type === 'string' ? raw.type : 'info') as NotificationType,
+    actionUrl: typeof raw.actionUrl === 'string' ? raw.actionUrl : null,
     read: Boolean(raw.isRead),
-    timestamp: raw.createdAt ? new Date(raw.createdAt) : new Date(),
+    timestamp: raw.createdAt ? new Date(String(raw.createdAt)) : new Date(),
   };
 }
 

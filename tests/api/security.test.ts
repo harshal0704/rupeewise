@@ -116,7 +116,7 @@ describe('tax document blobKey IDOR protection', () => {
     );
     expect(invRes.statusCode).toBe(400);
     expect(invRes.json.code).toBe('INVALID_BLOB_KEY');
-    expect(H.calls).toHaveLength(0);
+    expect(H.calls.filter((c) => !/rate_limit_buckets/i.test(c.text))).toHaveLength(0);
   });
 
   it('refuses to delete a foreign blobKey returned from DB on DELETE', async () => {

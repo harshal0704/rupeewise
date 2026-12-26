@@ -2,11 +2,10 @@ import { z } from 'zod';
 import { requireAuth } from '../_lib/auth';
 import { getDb } from '../_lib/db';
 import { HttpError, parseBody, requireMethod, withHandler } from '../_lib/http';
+import { enforceWriteRateLimit } from '../_lib/rateLimit';
 import { mapAlertRow } from '../_lib/rowMappers';
-import { asNumber, resolveIdFromRequest } from '../_lib/rest';
+import { asNumber, type DbRow, resolveIdFromRequest } from '../_lib/rest';
 import { priceAlertInputSchema, priceAlertPatchSchema } from '../../lib/validators';
-
-type Row = Record<string, any>;
 
 const patchSchema = priceAlertPatchSchema.extend({
   id: z.string().uuid(),
@@ -14,7 +13,7 @@ const patchSchema = priceAlertPatchSchema.extend({
   lastCheckedPrice: z.coerce.number().nonnegative().optional(),
 });
 
-export default withHandler(async (req, _res) => {
+export default withHandler(async (req, res) => {
   const method = requireMethod(req, 'GET', 'POST', 'PATCH', 'DELETE');
   const { userId } = await requireAuth(req);
   const sql = getDb();
@@ -24,7 +23,7 @@ export default withHandler(async (req, _res) => {
       select * from public.price_alerts
       where user_id = ${userId}
       order by created_at desc
-    `) as Row[];
+    `) as DbRow[];
     const alerts = rows.map(mapAlertRow);
     return {
       alerts,
@@ -37,6 +36,12 @@ export default withHandler(async (req, _res) => {
   }
 
   if (method === 'POST') {
+    await enforceWriteRateLimit(res, {
+      userId,
+      endpoint: 'write:alerts',
+      limit: 60,
+      windowSeconds: 60,
+    });
     const input = await parseBody(req, priceAlertInputSchema);
     const rows = (await sql`
       insert into public.price_alerts (
@@ -47,17 +52,23 @@ export default withHandler(async (req, _res) => {
         ${input.targetPrice}, ${input.notes ?? null}, true
       )
       returning *
-    `) as Row[];
+    `) as DbRow[];
     return { alert: mapAlertRow(rows[0]) };
   }
 
   if (method === 'PATCH') {
+    await enforceWriteRateLimit(res, {
+      userId,
+      endpoint: 'write:alerts',
+      limit: 60,
+      windowSeconds: 60,
+    });
     const input = await parseBody(req, patchSchema);
     const existingRows = (await sql`
       select * from public.price_alerts
       where id = ${input.id} and user_id = ${userId}
       limit 1
-    `) as Row[];
+    `) as DbRow[];
     const existing = existingRows[0];
     if (!existing) throw new HttpError(404, 'Alert not found', 'NOT_FOUND');
 
@@ -104,17 +115,23 @@ export default withHandler(async (req, _res) => {
           updated_at = now()
       where id = ${input.id} and user_id = ${userId}
       returning *
-    `) as Row[];
+    `) as DbRow[];
     if (!rows[0]) throw new HttpError(404, 'Alert not found', 'NOT_FOUND');
     return { alert: mapAlertRow(rows[0]) };
   }
 
+  await enforceWriteRateLimit(res, {
+    userId,
+    endpoint: 'write:alerts',
+    limit: 60,
+    windowSeconds: 60,
+  });
   const id = await resolveIdFromRequest(req);
   const deleted = (await sql`
     delete from public.price_alerts
     where id = ${id} and user_id = ${userId}
     returning id
-  `) as Row[];
+  `) as DbRow[];
   if (!deleted[0]) throw new HttpError(404, 'Alert not found', 'NOT_FOUND');
   return { deleted: true, id };
 });

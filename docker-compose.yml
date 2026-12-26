@@ -1,0 +1,57 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: rupeewise
+      POSTGRES_PASSWORD: rupeewise_dev_password
+      POSTGRES_DB: rupeewise
+    ports:
+      - '5432:5432'
+    volumes:
+      - rw_pgdata:/var/lib/postgresql/data
+      - ./scripts/docker-init-neon-auth.sql:/docker-entrypoint-initdb.d/00_neon_auth.sql:ro
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U rupeewise -d rupeewise']
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  migrate:
+    build: .
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgres://rupeewise:rupeewise_dev_password@postgres:5432/rupeewise
+    command: ['npm', 'run', 'db:migrate']
+
+  api:
+    build: .
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    environment:
+      DATABASE_URL: postgres://rupeewise:rupeewise_dev_password@postgres:5432/rupeewise
+      PORT: '3001'
+    ports:
+      - '3001:3001'
+    volumes:
+      - .:/app
+      - /app/node_modules
+    command: ['node', 'scripts/dev-api-server.mjs']
+
+  web:
+    build: .
+    depends_on:
+      - api
+    environment:
+      VITE_API_PROXY_TARGET: http://api:3001
+    ports:
+      - '3000:3000'
+    volumes:
+      - .:/app
+      - /app/node_modules
+    command: ['npm', 'run', 'dev', '--', '--host', '0.0.0.0', '--port', '3000']
+
+volumes:
+  rw_pgdata:

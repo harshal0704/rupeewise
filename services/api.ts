@@ -1,6 +1,39 @@
 import { ApiError, apiClient } from './apiClient';
+import type {
+  AccountRecord,
+  AlertRecord,
+  AlertSummary,
+  BudgetRecord,
+  BudgetSummary,
+  ChallengeRecord,
+  CorporateActionsData,
+  DetectedSubscriptionRecord,
+  GoalRecord,
+  HealthScoreApiResponse,
+  LoanRecord,
+  MarketHistoryResponse,
+  MarketIndicesResponse,
+  MarketSearchResponse,
+  MfSearchResponse,
+  MutualFundDetailResponse,
+  NewsFeedItem,
+  PaperTradeRecord,
+  PaperTradeSummary,
+  PortfolioListResponse,
+  QuoteSummary,
+  RecurringRecord,
+  RecurringSummary,
+  SavedCourseRecord,
+  SavedStrategyRecord,
+  SavedTaxRecord,
+  SplitRecord,
+  SplitSummary,
+  TaxHarvestResponse,
+  TransactionRecord,
+  WatchlistRecord,
+} from '../lib/uiTypes';
 
-export type JsonRecord = Record<string, any>;
+export type JsonRecord = Record<string, unknown>;
 
 export interface ListParams {
   page?: number;
@@ -72,20 +105,20 @@ export const api = {
 
   /* ── Accounts & Loans ─────────────────────────────────── */
   accounts: {
-    list: () => apiClient.get<{ accounts: JsonRecord[]; summary: JsonRecord }>('/api/accounts'),
+    list: () => apiClient.get<{ accounts: AccountRecord[]; summary: JsonRecord }>('/api/accounts'),
     create: (input: JsonRecord) =>
-      apiClient.post<{ account: JsonRecord }>('/api/accounts', input),
+      apiClient.post<{ account: AccountRecord }>('/api/accounts', input),
     update: (id: string, input: JsonRecord) =>
-      apiClient.patch<{ account: JsonRecord }>('/api/accounts', { id, ...input }),
+      apiClient.patch<{ account: AccountRecord }>('/api/accounts', { id, ...input }),
     remove: (id: string) =>
       apiClient.delete<{ deleted: boolean; id: string }>('/api/accounts', { id }),
   },
 
   loans: {
-    list: () => apiClient.get<{ loans: JsonRecord[]; summary: JsonRecord }>('/api/loans'),
-    create: (input: JsonRecord) => apiClient.post<{ loan: JsonRecord }>('/api/loans', input),
+    list: () => apiClient.get<{ loans: LoanRecord[]; summary: JsonRecord }>('/api/loans'),
+    create: (input: JsonRecord) => apiClient.post<{ loan: LoanRecord }>('/api/loans', input),
     update: (id: string, input: JsonRecord) =>
-      apiClient.patch<{ loan: JsonRecord }>('/api/loans', { id, ...input }),
+      apiClient.patch<{ loan: LoanRecord }>('/api/loans', { id, ...input }),
     remove: (id: string) =>
       apiClient.delete<{ deleted: boolean; id: string }>('/api/loans', { id }),
   },
@@ -94,7 +127,7 @@ export const api = {
   transactions: {
     getAll: async (params: ListParams = {}) => {
       const res = await apiClient.get<{
-        transactions: JsonRecord[];
+        transactions: TransactionRecord[];
         total: number;
         page: number;
         limit: number;
@@ -104,14 +137,14 @@ export const api = {
     },
     list: (params: ListParams = {}) =>
       apiClient.get<{
-        transactions: JsonRecord[];
+        transactions: TransactionRecord[];
         total: number;
         page: number;
         limit: number;
         hasMore: boolean;
-      }>('/api/transactions', { query: params as Record<string, any> }),
+      }>('/api/transactions', { query: params as Record<string, string | number | boolean | null | undefined> }),
     add: async (transaction: JsonRecord) => {
-      const res = await apiClient.post<{ transaction: JsonRecord; duplicate?: boolean }>(
+      const res = await apiClient.post<{ transaction: TransactionRecord; duplicate?: boolean }>(
         '/api/transactions',
         transaction
       );
@@ -121,19 +154,19 @@ export const api = {
       apiClient.post<{
         created: number;
         skipped: number;
-        transactions: JsonRecord[];
+        transactions: TransactionRecord[];
       }>('/api/transactions', { transactions }),
     update: (id: string, patch: JsonRecord) =>
-      apiClient.patch<{ transaction: JsonRecord }>('/api/transactions', { id, ...patch }),
+      apiClient.patch<{ transaction: TransactionRecord }>('/api/transactions', { id, ...patch }),
     remove: (id: string) =>
       apiClient.delete<{ deleted: boolean; id: string }>('/api/transactions', { id }),
   },
 
   splits: {
-    list: () => apiClient.get<{ splits: JsonRecord[]; summary: JsonRecord }>('/api/splits'),
-    create: (input: JsonRecord) => apiClient.post<{ split: JsonRecord }>('/api/splits', input),
+    list: () => apiClient.get<{ splits: SplitRecord[]; summary: SplitSummary }>('/api/splits'),
+    create: (input: JsonRecord) => apiClient.post<{ split: SplitRecord }>('/api/splits', input),
     update: (id: string, patch: JsonRecord) =>
-      apiClient.patch<{ split: JsonRecord }>('/api/splits', { id, ...patch }),
+      apiClient.patch<{ split: SplitRecord }>('/api/splits', { id, ...patch }),
     remove: (id: string) =>
       apiClient.delete<{ deleted: boolean; id: string }>('/api/splits', { id }),
   },
@@ -141,12 +174,12 @@ export const api = {
   budgets: {
     list: () =>
       apiClient.get<{
-        budgets: JsonRecord[];
+        budgets: BudgetRecord[];
         month: string;
-        summary: JsonRecord;
+        summary: BudgetSummary;
       }>('/api/budgets'),
     upsert: (input: JsonRecord) =>
-      apiClient.put<{ budget: JsonRecord }>('/api/budgets', input),
+      apiClient.put<{ budget: BudgetRecord }>('/api/budgets', input),
     remove: (idOrCategory: string) =>
       apiClient.delete<{ deleted: boolean }>('/api/budgets', { id: idOrCategory }),
   },
@@ -154,46 +187,46 @@ export const api = {
   recurring: {
     list: () =>
       apiClient.get<{
-        recurring: JsonRecord[];
-        detectedSubscriptions: JsonRecord[];
-        leaks: JsonRecord[];
-        summary: JsonRecord;
+        recurring: RecurringRecord[];
+        detectedSubscriptions: DetectedSubscriptionRecord[];
+        leaks: DetectedSubscriptionRecord[];
+        summary: RecurringSummary;
       }>('/api/recurring'),
     create: (input: JsonRecord) =>
-      apiClient.post<{ recurring: JsonRecord }>('/api/recurring', input),
+      apiClient.post<{ recurring: RecurringRecord }>('/api/recurring', input),
     update: (id: string, patch: JsonRecord) =>
-      apiClient.patch<{ recurring: JsonRecord }>('/api/recurring', { id, ...patch }),
+      apiClient.patch<{ recurring: RecurringRecord }>('/api/recurring', { id, ...patch }),
     remove: (id: string) =>
       apiClient.delete<{ deleted: boolean; id: string }>('/api/recurring', { id }),
   },
 
   /* ── Health, challenges, goals ─────────────────────────── */
   healthScore: {
-    get: () => apiClient.get<JsonRecord>('/api/health-score'),
+    get: () => apiClient.get<HealthScoreApiResponse>('/api/health-score'),
   },
 
   challenges: {
-    list: () => apiClient.get<{ challenges: JsonRecord[]; summary: JsonRecord }>('/api/challenges'),
+    list: () => apiClient.get<{ challenges: ChallengeRecord[]; summary: JsonRecord }>('/api/challenges'),
     create: (input: JsonRecord) =>
-      apiClient.post<{ challenge: JsonRecord }>('/api/challenges', input),
+      apiClient.post<{ challenge: ChallengeRecord }>('/api/challenges', input),
     update: (id: string, patch: JsonRecord) =>
-      apiClient.patch<{ challenge: JsonRecord }>('/api/challenges', { id, ...patch }),
+      apiClient.patch<{ challenge: ChallengeRecord }>('/api/challenges', { id, ...patch }),
   },
 
   goals: {
-    list: () => apiClient.get<{ goals: JsonRecord[]; summary: JsonRecord }>('/api/goals'),
-    create: (input: JsonRecord) => apiClient.post<{ goal: JsonRecord }>('/api/goals', input),
+    list: () => apiClient.get<{ goals: GoalRecord[]; summary: JsonRecord }>('/api/goals'),
+    create: (input: JsonRecord) => apiClient.post<{ goal: GoalRecord }>('/api/goals', input),
     update: (id: string, patch: JsonRecord) =>
-      apiClient.patch<{ goal: JsonRecord; contributed?: number }>('/api/goals', { id, ...patch }),
+      apiClient.patch<{ goal: GoalRecord; contributed?: number }>('/api/goals', { id, ...patch }),
     contribute: (id: string, amount: number) =>
-      apiClient.patch<{ goal: JsonRecord; contributed: number }>('/api/goals', { id, contribution: amount }),
+      apiClient.patch<{ goal: GoalRecord; contributed: number }>('/api/goals', { id, contribution: amount }),
     remove: (id: string) =>
       apiClient.delete<{ deleted: boolean; id: string }>('/api/goals', { id }),
   },
 
   /* ── Portfolio, watchlist, trading ──────────────────────── */
   portfolio: {
-    list: () => apiClient.get<JsonRecord>('/api/portfolio'),
+    list: () => apiClient.get<PortfolioListResponse>('/api/portfolio'),
     create: (input: JsonRecord) => apiClient.post<JsonRecord>('/api/portfolio', input),
     update: (id: string, patch: JsonRecord) =>
       apiClient.patch<JsonRecord>('/api/portfolio', { id, ...patch }),
@@ -202,9 +235,9 @@ export const api = {
   },
 
   watchlist: {
-    list: () => apiClient.get<{ watchlist: JsonRecord[]; items: JsonRecord[]; count: number }>('/api/watchlist'),
+    list: () => apiClient.get<{ watchlist: WatchlistRecord[]; items: WatchlistRecord[]; count: number }>('/api/watchlist'),
     add: (input: JsonRecord) =>
-      apiClient.post<{ item: JsonRecord; watchlistItem: JsonRecord }>('/api/watchlist', input),
+      apiClient.post<{ item: WatchlistRecord; watchlistItem: WatchlistRecord }>('/api/watchlist', input),
     remove: (idOrSymbol: string | { id?: string; symbol: string; exchange?: string }) =>
       typeof idOrSymbol === 'string'
         ? apiClient.delete<{ deleted: boolean }>('/api/watchlist', { id: idOrSymbol })
@@ -212,27 +245,27 @@ export const api = {
   },
 
   paperTrades: {
-    list: () => apiClient.get<{ trades: JsonRecord[]; expectancy: JsonRecord; summary: JsonRecord }>('/api/paper-trades'),
+    list: () => apiClient.get<{ trades: PaperTradeRecord[]; expectancy: JsonRecord; summary: PaperTradeSummary }>('/api/paper-trades'),
     create: (input: JsonRecord) =>
-      apiClient.post<{ trade: JsonRecord }>('/api/paper-trades', input),
+      apiClient.post<{ trade: PaperTradeRecord }>('/api/paper-trades', input),
     update: (id: string, patch: JsonRecord) =>
-      apiClient.patch<{ trade: JsonRecord }>('/api/paper-trades', { id, ...patch }),
+      apiClient.patch<{ trade: PaperTradeRecord }>('/api/paper-trades', { id, ...patch }),
     remove: (id: string) =>
       apiClient.delete<{ deleted: boolean }>('/api/paper-trades', { id }),
   },
 
   alerts: {
-    list: () => apiClient.get<{ alerts: JsonRecord[]; summary: JsonRecord }>('/api/alerts'),
-    create: (input: JsonRecord) => apiClient.post<{ alert: JsonRecord }>('/api/alerts', input),
+    list: () => apiClient.get<{ alerts: AlertRecord[]; summary: AlertSummary }>('/api/alerts'),
+    create: (input: JsonRecord) => apiClient.post<{ alert: AlertRecord }>('/api/alerts', input),
     update: (id: string, patch: JsonRecord) =>
-      apiClient.patch<{ alert: JsonRecord }>('/api/alerts', { id, ...patch }),
+      apiClient.patch<{ alert: AlertRecord }>('/api/alerts', { id, ...patch }),
     remove: (id: string) =>
       apiClient.delete<{ deleted: boolean }>('/api/alerts', { id }),
   },
 
   strategies: {
-    list: () => apiClient.get<{ strategies: JsonRecord[] }>('/api/strategies'),
-    save: (input: JsonRecord) => apiClient.post<{ strategy: JsonRecord }>('/api/strategies', input),
+    list: () => apiClient.get<{ strategies: SavedStrategyRecord[] }>('/api/strategies'),
+    save: (input: JsonRecord) => apiClient.post<{ strategy: SavedStrategyRecord }>('/api/strategies', input),
     remove: (id: string) =>
       apiClient.delete<{ deleted: boolean }>('/api/strategies', { id }),
   },
@@ -241,15 +274,15 @@ export const api = {
   tax: {
     records: {
       list: (financialYear?: string) =>
-        apiClient.get<{ records: JsonRecord[]; record: JsonRecord | null; financialYear: string | null }>(
+        apiClient.get<{ records: SavedTaxRecord[]; record: SavedTaxRecord | null; financialYear: string | null }>(
           '/api/tax/records',
           { query: financialYear ? { financialYear } : undefined }
         ),
       save: (input: JsonRecord) =>
-        apiClient.put<{ record: JsonRecord; financialYear: string }>('/api/tax/records', input),
+        apiClient.put<{ record: SavedTaxRecord; financialYear: string }>('/api/tax/records', input),
     },
     harvest: (financialYear?: string) =>
-      apiClient.get<JsonRecord>('/api/tax/harvest', {
+      apiClient.get<TaxHarvestResponse>('/api/tax/harvest', {
         query: financialYear ? { fy: financialYear } : undefined,
       }),
     itr: {
@@ -273,9 +306,9 @@ export const api = {
   },
 
   courses: {
-    list: () => apiClient.get<{ courses: JsonRecord[]; summary: JsonRecord }>('/api/courses'),
+    list: () => apiClient.get<{ courses: SavedCourseRecord[]; summary: JsonRecord }>('/api/courses'),
     upsert: (input: JsonRecord) =>
-      apiClient.put<{ course: JsonRecord }>('/api/courses', input),
+      apiClient.put<{ course: SavedCourseRecord }>('/api/courses', input),
     remove: (idOrTitle: string | { id?: string; title?: string }) =>
       typeof idOrTitle === 'string'
         ? apiClient.delete<{ deleted: boolean }>('/api/courses', { id: idOrTitle })
@@ -285,7 +318,7 @@ export const api = {
   chat: {
     list: (sessionId?: string) =>
       apiClient.get<{
-        messages: JsonRecord[];
+        messages: Array<{ id: string; role: string; text?: string; timestamp?: string }>;
         sessionId: string | null;
         sessions: Array<{ sessionId: string; messageCount: number; lastTimestamp: string | null; preview: string }>;
       }>('/api/chat', { query: sessionId ? { sessionId } : undefined }),
@@ -326,9 +359,9 @@ export const api = {
 
   /* ── Market & news (public) ─────────────────────────────── */
   market: {
-    indices: () => apiClient.get<JsonRecord>('/api/market/indices', { auth: false }),
+    indices: () => apiClient.get<MarketIndicesResponse>('/api/market/indices', { auth: false }),
     quote: (symbols: string | string[]) =>
-      apiClient.get<{ quotes: JsonRecord[]; asOf: string | null; isStale: boolean }>(
+      apiClient.get<{ quotes: QuoteSummary[]; asOf: string | null; isStale: boolean }>(
         '/api/market/quote',
         {
           auth: false,
@@ -336,12 +369,12 @@ export const api = {
         }
       ),
     history: (symbol: string, period = '1y', interval = '1d') =>
-      apiClient.get<JsonRecord>('/api/market/history', {
+      apiClient.get<MarketHistoryResponse>('/api/market/history', {
         auth: false,
         query: { symbol, period, interval },
       }),
     actions: (symbols: string | string[]) =>
-      apiClient.get<{ actions: JsonRecord[]; asOf: string | null; isStale: boolean }>(
+      apiClient.get<{ actions: CorporateActionsData[]; asOf: string | null; isStale: boolean }>(
         '/api/market/actions',
         {
           auth: false,
@@ -349,18 +382,18 @@ export const api = {
         }
       ),
     search: (q: string) =>
-      apiClient.get<JsonRecord>('/api/market/search', { auth: false, query: { q } }),
+      apiClient.get<MarketSearchResponse>('/api/market/search', { auth: false, query: { q } }),
   },
 
   mf: {
     search: (q: string) =>
-      apiClient.get<JsonRecord>('/api/mf/search', { auth: false, query: { q } }),
+      apiClient.get<MfSearchResponse>('/api/mf/search', { auth: false, query: { q } }),
     get: (code: string | number) =>
-      apiClient.get<JsonRecord>(`/api/mf/${encodeURIComponent(String(code))}`, { auth: false }),
+      apiClient.get<MutualFundDetailResponse>(`/api/mf/${encodeURIComponent(String(code))}`, { auth: false }),
   },
 
   news: {
-    get: () => apiClient.get<{ items: JsonRecord[]; sources?: string[]; fetchedAt?: string; status?: string; isStale: boolean }>('/api/news', { auth: false }),
+    get: () => apiClient.get<{ items: NewsFeedItem[]; sources?: string[]; fetchedAt?: string; status?: string; isStale: boolean }>('/api/news', { auth: false }),
   },
 };
 

@@ -13,7 +13,7 @@ import {
 import { asNumber } from '../_lib/rest';
 import type { TransactionRow } from '../../lib/mappers';
 
-type Row = Record<string, any>;
+type Row = Record<string, unknown>;
 
 function mapSnapshotRow(row: Row | null) {
   if (!row) return null;
@@ -108,7 +108,7 @@ export default withHandler(async (req, _res) => {
   ];
 
   const profile = mapProfileView(
-    (profileRows[0] ?? {
+    profileRows[0] ?? {
       id: userId,
       primary_goal: 'wealth',
       experience_level: 'beginner',
@@ -118,10 +118,10 @@ export default withHandler(async (req, _res) => {
       default_regime: 'auto',
       onboarding_completed: false,
       is_sample_seeded: false,
-    }) as any
+    }
   );
   const preferences = mapPreferenceView(
-    (prefRows[0] ?? { user_id: userId }) as any
+    prefRows[0] ?? { user_id: userId }
   );
 
   const accounts = accountRows.map(mapAccountRow);

@@ -10,7 +10,7 @@ import { searchAll } from '../../_lib/marketProviders';
 
 export default withHandler(async (req, res) => {
   requireMethod(req, 'GET');
-  enforcePublicRateLimit(req, res, 'market:search', 60, 60);
+  await enforcePublicRateLimit(req, res, 'market:search', 60, 60);
 
   const raw = (getQueryParam(req, 'q') ?? getQueryParam(req, 'query') ?? '').trim();
   if (raw.length < 1 || raw.length > 40) {

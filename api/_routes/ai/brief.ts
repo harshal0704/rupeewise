@@ -9,7 +9,7 @@ import { getQueryParam, requireMethod, withHandler } from '../../_lib/http';
 import { asNumber, toIsoDate, yahooSymbol } from '../../_lib/rest';
 import { getISTParts } from '../../../lib/format';
 
-type Row = Record<string, any>;
+type Row = Record<string, unknown>;
 
 const AI_BRIEF_CACHE_TTL_SEC = 2 * 60 * 60;
 const RULES_BRIEF_CACHE_TTL_SEC = 30 * 60;
@@ -68,21 +68,41 @@ export default withHandler(async (req, res) => {
   const stockQuotesPromise: Promise<Awaited<ReturnType<typeof getQuotes>>> = stockSymbols.length
     ? getQuotes(stockSymbols, {}).catch(() => [])
     : Promise.resolve([]);
-  const fundMoversPromise: Promise<any[]> = Promise.all(
+  interface FundMoverItem {
+    symbol: string;
+    name: string | null;
+    price: number | null;
+    changePercent: number | null;
+    isStale: boolean;
+    status: string;
+    asOf: string | null;
+    currency: string;
+  }
+  const fundMoversPromise: Promise<FundMoverItem[]> = Promise.all(
     mfSymbols.map(async (code) => {
       try {
         const fund = await getMutualFund(code, {});
         return {
           symbol: code,
-          name: fund.schemeName,
+          name: fund.schemeName ?? null,
           price: fund.nav,
+          changePercent: null,
           isStale: fund.isStale,
           status: fund.status,
           asOf: fund.navDate,
           currency: 'INR',
         };
       } catch {
-        return { symbol: code, price: null, isStale: true, status: 'unavailable', asOf: null, currency: 'INR' };
+        return {
+          symbol: code,
+          name: null,
+          price: null,
+          changePercent: null,
+          isStale: true,
+          status: 'unavailable',
+          asOf: null,
+          currency: 'INR',
+        };
       }
     })
   );
@@ -100,16 +120,28 @@ export default withHandler(async (req, res) => {
     newsPromise,
   ]);
 
-  const movers = stockQuotes.map((q) => ({
-    symbol: q.symbol,
-    name: q.name,
-    price: q.price,
-    changePercent: q.changePercent,
-    isStale: q.isStale,
-    status: q.status,
-    asOf: q.asOf,
-    currency: q.currency,
-  })).concat(fundMovers);
+  const movers: Array<{
+    symbol: string;
+    name: string | null;
+    price: number | null;
+    changePercent: number | null;
+    isStale: boolean;
+    status: string;
+    asOf: string | null;
+    currency: string;
+  }> = [
+    ...stockQuotes.map((q) => ({
+      symbol: q.symbol,
+      name: q.name,
+      price: q.price,
+      changePercent: q.changePercent,
+      isStale: q.isStale,
+      status: String(q.status),
+      asOf: q.asOf,
+      currency: q.currency,
+    })),
+    ...fundMovers,
+  ];
 
   const triggeredAlerts = alerts.map((a) => ({
     id: String(a.id),

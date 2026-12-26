@@ -5,7 +5,7 @@ import { mapPreferenceView } from '../_lib/rowMappers';
 import { asBoolean, asNumber, asString } from '../_lib/rest';
 import { preferencesInputSchema } from '../../lib/validators';
 
-type Row = Record<string, any>;
+type Row = Record<string, unknown>;
 
 function defaultPreferenceRow(userId: string): Row {
   return {
@@ -36,7 +36,7 @@ export default withHandler(async (req, _res) => {
 
   if (method === 'GET') {
     return {
-      preferences: mapPreferenceView((existing ?? defaultPreferenceRow(userId)) as any),
+      preferences: mapPreferenceView(existing ?? defaultPreferenceRow(userId)),
     };
   }
 
@@ -106,6 +106,6 @@ export default withHandler(async (req, _res) => {
   `) as Row[];
 
   return {
-    preferences: mapPreferenceView((saved[0] ?? { user_id: userId, ...merged }) as any),
+    preferences: mapPreferenceView(saved[0] ?? { user_id: userId, ...merged }),
   };
 });

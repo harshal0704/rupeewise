@@ -12,7 +12,7 @@ const MAX_SYMBOLS = 10;
 
 export default withHandler(async (req, res) => {
   requireMethod(req, 'GET');
-  enforcePublicRateLimit(req, res, 'market:actions', 60, 60);
+  await enforcePublicRateLimit(req, res, 'market:actions', 60, 60);
 
   const raw = getQueryParam(req, 'symbols') ?? getQueryParam(req, 'symbol');
   if (!raw || !raw.trim()) {

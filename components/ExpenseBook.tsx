@@ -20,6 +20,18 @@ import {
   X,
 } from 'lucide-react';
 import { api } from '../services/api';
+import type {
+  BudgetRecord,
+  BudgetSummary,
+  DetectedSubscriptionRecord,
+  PaymentMethodCode,
+  RecurringRecord,
+  RecurringSummary,
+  SplitRecord,
+  SplitSummary,
+  TransactionRecord,
+  TxDirection,
+} from '../lib/uiTypes';
 import { aiClient } from '../services/aiClient';
 import { useDialog } from '../context/DialogContext';
 import { todayIST } from '../lib/format';
@@ -56,17 +68,17 @@ const ExpenseBook: React.FC = () => {
 
   const [tab, setTab] = useState<TabId>(hasDeepFilter ? 'transactions' : 'overview');
   const [loading, setLoading] = useState(true);
-  const [transactions, setTransactions] = useState<any[]>([]);
-  const [budgets, setBudgets] = useState<any[]>([]);
-  const [budgetSummary, setBudgetSummary] = useState<any>(null);
+  const [transactions, setTransactions] = useState<TransactionRecord[]>([]);
+  const [budgets, setBudgets] = useState<BudgetRecord[]>([]);
+  const [budgetSummary, setBudgetSummary] = useState<BudgetSummary | null>(null);
   const [recurringData, setRecurringData] = useState<{
-    recurring: any[];
-    detectedSubscriptions: any[];
-    leaks: any[];
-    summary: any;
+    recurring: RecurringRecord[];
+    detectedSubscriptions: DetectedSubscriptionRecord[];
+    leaks: DetectedSubscriptionRecord[];
+    summary: RecurringSummary | null;
   }>({ recurring: [], detectedSubscriptions: [], leaks: [], summary: null });
-  const [splits, setSplits] = useState<any[]>([]);
-  const [splitSummary, setSplitSummary] = useState<any>(null);
+  const [splits, setSplits] = useState<SplitRecord[]>([]);
+  const [splitSummary, setSplitSummary] = useState<SplitSummary | null>(null);
 
   const [search, setSearch] = useState(initialQuery);
   const [filterType, setFilterType] = useState<'all' | 'debit' | 'credit'>('all');
@@ -193,7 +205,7 @@ const ExpenseBook: React.FC = () => {
     setFormOpen(true);
   };
 
-  const openEdit = (tx: any) => {
+  const openEdit = (tx: TransactionRecord) => {
     setForm({
       id: tx.id,
       merchant: tx.merchant ?? '',
@@ -201,7 +213,11 @@ const ExpenseBook: React.FC = () => {
       date: String(tx.date ?? todayIST()).slice(0, 10),
       type: tx.type === 'credit' ? 'credit' : 'debit',
       category: tx.category ?? 'Other',
-      paymentMethod: tx.paymentMethod ?? 'UPI',
+      paymentMethod: (
+        ['UPI', 'Card', 'Cash', 'NetBanking', 'Other'].includes(String(tx.paymentMethod))
+          ? tx.paymentMethod
+          : 'UPI'
+      ) as PaymentMethodCode,
       notes: tx.notes ?? '',
     });
     setFormError('');
@@ -268,7 +284,7 @@ const ExpenseBook: React.FC = () => {
     }
   };
 
-  const deleteTransaction = async (tx: any) => {
+  const deleteTransaction = async (tx: TransactionRecord) => {
     const ok = await confirmAction({
       title: 'Delete transaction?',
       message: `${tx.merchant} · ₹${Number(tx.amount).toLocaleString('en-IN')}`,
@@ -351,7 +367,7 @@ const ExpenseBook: React.FC = () => {
     }
   };
 
-  const deleteBudget = async (budget: any) => {
+  const deleteBudget = async (budget: BudgetRecord) => {
     const ok = await confirmAction({
       title: `Delete ${budget.category} budget?`,
       confirmLabel: 'Delete',
@@ -397,7 +413,7 @@ const ExpenseBook: React.FC = () => {
     }
   };
 
-  const deleteRecurring = async (item: any) => {
+  const deleteRecurring = async (item: RecurringRecord) => {
     const ok = await confirmAction({
       title: `Delete ${item.merchant}?`,
       confirmLabel: 'Delete',
@@ -451,7 +467,9 @@ const ExpenseBook: React.FC = () => {
       const res = await aiClient.parseDocument({ kind: 'bank_statement', text: aiText });
       const list = Array.isArray(res.data?.transactions) ? res.data.transactions : [];
       const parsed: ParsedImportRow[] = list
-        .map((item: any) => ({
+        .map((raw) => {
+          const item = raw as Record<string, unknown>;
+          return {
           date: String(item.date ?? '').slice(0, 10),
           merchant: String(item.merchant ?? '').trim(),
           amount: Math.abs(Number(item.amount) || 0),
@@ -459,7 +477,8 @@ const ExpenseBook: React.FC = () => {
             ? ('credit' as const)
             : ('debit' as const),
           category: 'Other',
-        }))
+          };
+        })
         .filter((row: ParsedImportRow) => row.date && row.merchant && row.amount > 0);
       setAiPreview(parsed);
       if (parsed.length === 0) toast('No transactions found in that text.', 'warning');
@@ -827,9 +846,9 @@ const ExpenseBook: React.FC = () => {
                   </div>
                 ) : (
                   <ul className="mt-2 divide-y divide-surface-3/70">
-                    {overview.recentTransactions.map((tx: any) => (
+                    {overview.recentTransactions.map((tx) => (
                       <li
-                        key={tx.id ?? `${tx.date}-${tx.merchant}`}
+                        key={String(tx.id ?? `${tx.date}-${tx.merchant}`)}
                         className="flex items-center justify-between gap-3 py-3"
                       >
                         <div className="flex min-w-0 items-center gap-3">
@@ -891,7 +910,7 @@ const ExpenseBook: React.FC = () => {
                 </div>
                 <select
                   value={filterType}
-                  onChange={(e) => setFilterType(e.target.value as any)}
+                  onChange={(e) => setFilterType(e.target.value as 'all' | TxDirection)}
                   className="rounded-2xl border border-surface-3 bg-surface-1 px-3 py-2.5 text-sm outline-none"
                 >
                   <option value="all">All types</option>
@@ -1397,7 +1416,7 @@ const ExpenseBook: React.FC = () => {
               <label className="block text-xs font-medium text-text-muted mb-1">Type</label>
               <select
                 value={form.type}
-                onChange={(e) => setForm({ ...form, type: e.target.value as any })}
+                onChange={(e) => setForm({ ...form, type: e.target.value as TxDirection })}
                 className="w-full rounded-xl border border-surface-3 bg-surface-2 px-3 py-2.5 text-sm outline-none"
               >
                 <option value="debit">Debit (spent)</option>
@@ -1408,7 +1427,7 @@ const ExpenseBook: React.FC = () => {
               <label className="block text-xs font-medium text-text-muted mb-1">Payment method</label>
               <select
                 value={form.paymentMethod}
-                onChange={(e) => setForm({ ...form, paymentMethod: e.target.value as any })}
+                onChange={(e) => setForm({ ...form, paymentMethod: e.target.value as PaymentMethodCode })}
                 className="w-full rounded-xl border border-surface-3 bg-surface-2 px-3 py-2.5 text-sm outline-none"
               >
                 {PAYMENT_METHODS.map((method) => (
@@ -1476,7 +1495,7 @@ const ExpenseBook: React.FC = () => {
                   />
                   <select
                     value={splitDirection}
-                    onChange={(e) => setSplitDirection(e.target.value as any)}
+                    onChange={(e) => setSplitDirection(e.target.value as 'owed_to_me' | 'i_owe')}
                     className="col-span-2 rounded-xl border border-surface-3 bg-surface-1 px-3 py-2 text-xs outline-none"
                   >
                     <option value="owed_to_me">They owe me</option>
@@ -1586,7 +1605,7 @@ const ExpenseBook: React.FC = () => {
             />
             <select
               value={recurringForm.kind}
-              onChange={(e) => setRecurringForm({ ...recurringForm, kind: e.target.value as any })}
+              onChange={(e) => setRecurringForm({ ...recurringForm, kind: e.target.value as 'sip' | 'emi' | 'bill' | 'subscription' | 'salary' })}
               className="rounded-xl border border-surface-3 bg-surface-2 px-3 py-2.5 text-sm outline-none"
             >
               {['sip', 'emi', 'bill', 'subscription', 'salary'].map((kind) => (
@@ -1597,7 +1616,7 @@ const ExpenseBook: React.FC = () => {
           <div className="grid grid-cols-2 gap-3">
             <select
               value={recurringForm.frequency}
-              onChange={(e) => setRecurringForm({ ...recurringForm, frequency: e.target.value as any })}
+              onChange={(e) => setRecurringForm({ ...recurringForm, frequency: e.target.value as 'weekly' | 'monthly' | 'quarterly' | 'yearly' })}
               className="rounded-xl border border-surface-3 bg-surface-2 px-3 py-2.5 text-sm outline-none"
             >
               {['weekly', 'monthly', 'quarterly', 'yearly'].map((freq) => (

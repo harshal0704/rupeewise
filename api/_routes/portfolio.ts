@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { requireAuth } from '../_lib/auth';
 import { getDb } from '../_lib/db';
 import { HttpError, parseBody, requireMethod, withHandler } from '../_lib/http';
-import { getMutualFund, getQuotes } from '../_lib/marketProviders';
+import { getMutualFund, getQuotes, type MarketQuote } from '../_lib/marketProviders';
 import { mapHoldingView } from '../_lib/rowMappers';
 import {
   asNumber,
@@ -18,7 +18,7 @@ import {
 } from '../../lib/portfolioMath';
 import { holdingInputSchema, holdingPatchSchema } from '../../lib/validators';
 
-type Row = Record<string, any>;
+type Row = Record<string, unknown>;
 
 const patchSchema = holdingPatchSchema.extend({ id: z.string().uuid() });
 
@@ -89,7 +89,9 @@ export default withHandler(async (req, _res) => {
       ),
     ]);
 
-    const quoteBySymbol = new Map<string, any>(quotes.map((q: any) => [q.symbol, q] as [string, any]));
+    const quoteBySymbol = new Map<string, MarketQuote>(
+      quotes.map((q) => [q.symbol, q])
+    );
     let isStale = false;
     const asOfCandidates: string[] = [];
     const cashflows: Array<{ amount: number; date: Date }> = [];
@@ -339,7 +341,7 @@ export default withHandler(async (req, _res) => {
         (input.type === 'mutual_fund' && existing.exchange !== 'AMFI'
           ? 'AMFI'
           : existing.exchange ??
-            defaultExchange(input.type ?? existing.type ?? 'stock', null)),
+            defaultExchange(String(input.type ?? existing.type ?? 'stock'), null)),
       scheme_code:
         input.schemeCode !== undefined
           ? input.schemeCode

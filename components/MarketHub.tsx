@@ -14,6 +14,14 @@ import {
   Wallet,
 } from 'lucide-react';
 import { api } from '../services/api';
+import type {
+  MutualFundDetailResponse,
+  MutualFundResult,
+  NewsFeedItem,
+  QuoteSummary,
+  RouteLocationState,
+  SearchResultItem,
+} from '../lib/uiTypes';
 import { aiClient, type AiScreenerResponse } from '../services/aiClient';
 import { useDialog } from '../context/DialogContext';
 import { listHolidaysForYear } from '../lib/holidays';
@@ -69,17 +77,17 @@ const MarketHub: React.FC = () => {
   const { toast } = useDialog();
 
   const [tab, setTab] = useState<TabId>('overview');
-  const [indices, setIndices] = useState<any[]>([]);
+  const [indices, setIndices] = useState<QuoteSummary[]>([]);
   const [indicesLoading, setIndicesLoading] = useState(true);
   const [indicesError, setIndicesError] = useState('');
-  const [news, setNews] = useState<any[]>([]);
+  const [news, setNews] = useState<NewsFeedItem[]>([]);
   const [newsLoading, setNewsLoading] = useState(true);
-  const [popularQuotes, setPopularQuotes] = useState<any[]>([]);
+  const [popularQuotes, setPopularQuotes] = useState<QuoteSummary[]>([]);
   const [popularLoading, setPopularLoading] = useState(true);
   const [popularError, setPopularError] = useState('');
 
   const [searchQuery, setSearchQuery] = useState(searchParams.get('search') ?? '');
-  const [searchResults, setSearchResults] = useState<any[]>([]);
+  const [searchResults, setSearchResults] = useState<SearchResultItem[]>([]);
   const [searching, setSearching] = useState(false);
 
   const [holidaysOpen, setHolidaysOpen] = useState(false);
@@ -88,9 +96,9 @@ const MarketHub: React.FC = () => {
 
   // Mutual funds
   const [mfQuery, setMfQuery] = useState('');
-  const [mfResults, setMfResults] = useState<any[]>([]);
+  const [mfResults, setMfResults] = useState<MutualFundResult[]>([]);
   const [mfSearching, setMfSearching] = useState(false);
-  const [mfDetail, setMfDetail] = useState<any | null>(null);
+  const [mfDetail, setMfDetail] = useState<MutualFundDetailResponse | null>(null);
   const [mfLoading, setMfLoading] = useState(false);
   const [mfError, setMfError] = useState('');
 
@@ -112,7 +120,7 @@ const MarketHub: React.FC = () => {
   // Compare
   const [compareA, setCompareA] = useState('RELIANCE.NS');
   const [compareB, setCompareB] = useState('TCS.NS');
-  const [compareQuotes, setCompareQuotes] = useState<any[]>([]);
+  const [compareQuotes, setCompareQuotes] = useState<QuoteSummary[]>([]);
   const [comparing, setComparing] = useState(false);
 
   // Screener
@@ -184,8 +192,8 @@ const MarketHub: React.FC = () => {
 
   // Read incoming search / ticker state.
   useEffect(() => {
-    const stateSearch = (location.state as any)?.search;
-    const stateTicker = (location.state as any)?.ticker;
+    const stateSearch = (location.state as RouteLocationState)?.search;
+    const stateTicker = (location.state as RouteLocationState)?.ticker;
     if (stateSearch) {
       setSearchQuery(String(stateSearch));
       setTab('overview');
@@ -225,7 +233,7 @@ const MarketHub: React.FC = () => {
     };
   }, [searchQuery]);
 
-  const openSearchResult = (item: any) => {
+  const openSearchResult = (item: SearchResultItem) => {
     if (item.schemeCode || item.type === 'MUTUAL_FUND' || item.type === 'mf') {
       setTab('funds');
       setMfDetail(null);
@@ -285,7 +293,7 @@ const MarketHub: React.FC = () => {
     try {
       const res = await api.market.quote(symbols);
       setCompareQuotes(res.quotes ?? []);
-      if ((res.quotes ?? []).every((q: any) => q.price === null)) {
+      if ((res.quotes ?? []).every((q) => q.price === null)) {
         toast('Quotes unavailable right now — try again after a moment.', 'warning');
       }
     } catch (err) {

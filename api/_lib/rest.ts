@@ -2,6 +2,14 @@ import { getQueryParam, HttpError, type ApiRequest } from './http';
 export { getQueryParam };
 import { getISTParts } from '../../lib/format';
 
+export type DbRow = Record<string, unknown>;
+
+export function asRecord(value: unknown): DbRow {
+  return value && typeof value === 'object' && !Array.isArray(value)
+    ? (value as DbRow)
+    : {};
+}
+
 export const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 

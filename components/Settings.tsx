@@ -21,6 +21,7 @@ import { useAuth } from '../context/AuthContext';
 import { useTheme, type DisplayMode, type Theme } from '../context/ThemeContext';
 import { useDialog } from '../context/DialogContext';
 import { api } from '../services/api';
+import type { AccountRecord } from '../lib/uiTypes';
 import { aiClient } from '../services/aiClient';
 import { clearDraftKeys } from '../services/authClient';
 import { AmountText } from './ui/AmountText';
@@ -92,7 +93,7 @@ const Settings: React.FC = () => {
   const [savingProfile, setSavingProfile] = useState(false);
   const [avatarUploading, setAvatarUploading] = useState(false);
   const avatarInputRef = useRef<HTMLInputElement | null>(null);
-  const [accounts, setAccounts] = useState<any[]>([]);
+  const [accounts, setAccounts] = useState<AccountRecord[]>([]);
   const [accountForm, setAccountForm] = useState({
     name: '',
     institution: '',
@@ -202,7 +203,7 @@ const Settings: React.FC = () => {
     }
   };
 
-  const deleteAccount = async (account: any) => {
+  const deleteAccount = async (account: AccountRecord) => {
     const ok = await confirmAction({
       title: `Delete ${account.name}?`,
       confirmLabel: 'Delete',

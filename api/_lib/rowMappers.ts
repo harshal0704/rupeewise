@@ -21,16 +21,16 @@ import {
   toIsoDateTime,
 } from './rest';
 
-type Row = Record<string, any>;
+type Row = Record<string, unknown>;
 
 export function mapAccountRow(row: Row) {
   const r = mapRowKeys<Row>(row);
   return {
-    id: r.id,
-    userId: r.userId,
-    name: r.name,
-    institution: r.institution ?? 'Manual',
-    accountType: r.accountType ?? 'savings',
+    id: String(r.id ?? ''),
+    userId: String(r.userId ?? ''),
+    name: String(r.name ?? ''),
+    institution: String(r.institution ?? 'Manual'),
+    accountType: String(r.accountType ?? 'savings'),
     balance: asNumber(r.balance),
     isSample: asBoolean(r.isSample),
     lastSyncedAt: toIsoDateTime(r.lastSyncedAt),
@@ -82,9 +82,9 @@ export function mapSplitRow(row: Row) {
 export function mapBudgetRow(row: Row) {
   const r = mapRowKeys<Row>(row);
   return {
-    id: r.id,
-    userId: r.userId,
-    category: r.category,
+    id: String(r.id ?? ''),
+    userId: String(r.userId ?? ''),
+    category: String(r.category ?? 'Other'),
     monthlyLimit: asNumber(r.monthlyLimit),
     isSample: asBoolean(r.isSample),
     createdAt: toIsoDateTime(r.createdAt),
@@ -95,15 +95,15 @@ export function mapBudgetRow(row: Row) {
 export function mapRecurringRow(row: Row) {
   const r = mapRowKeys<Row>(row);
   return {
-    id: r.id,
-    userId: r.userId,
-    merchant: r.merchant,
+    id: String(r.id ?? ''),
+    userId: String(r.userId ?? ''),
+    merchant: String(r.merchant ?? ''),
     amount: asNumber(r.amount),
-    category: r.category ?? 'Other',
-    type: r.type ?? 'debit',
-    frequency: r.frequency ?? 'monthly',
+    category: String(r.category ?? 'Other'),
+    type: String(r.type ?? 'debit'),
+    frequency: String(r.frequency ?? 'monthly'),
     nextDueDate: toIsoDate(r.nextDueDate),
-    kind: r.kind ?? 'bill',
+    kind: String(r.kind ?? 'bill'),
     isActive: r.isActive !== false,
     isSample: asBoolean(r.isSample),
     createdAt: toIsoDateTime(r.createdAt),
@@ -319,11 +319,11 @@ export function mapCourseRow(row: Row) {
 export function mapChatMessageRow(row: Row) {
   const r = mapRowKeys<Row>(row);
   return {
-    id: r.id,
-    userId: r.userId,
-    sessionId: r.sessionId,
-    role: r.role,
-    text: r.text,
+    id: String(r.id ?? ''),
+    userId: String(r.userId ?? ''),
+    sessionId: String(r.sessionId ?? ''),
+    role: String(r.role ?? 'user'),
+    text: String(r.text ?? ''),
     timestamp: toIsoDateTime(r.timestamp),
   };
 }

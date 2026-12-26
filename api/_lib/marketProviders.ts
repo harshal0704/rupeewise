@@ -1319,7 +1319,11 @@ function parseFeed(xml: string, source: string): NewsItem[] | null {
     return null;
   }
   if (!doc || typeof doc !== 'object') return null;
-  const root = doc as Record<string, any>;
+  const root = doc as {
+    rss?: { channel?: { item?: unknown } };
+    feed?: { entry?: unknown };
+    channel?: { item?: unknown };
+  };
   let rawItems: unknown[] | null = null;
   if (root.rss && typeof root.rss === 'object') {
     const channel = root.rss.channel;

@@ -2,22 +2,21 @@ import { z } from 'zod';
 import { requireAuth } from '../_lib/auth';
 import { getDb } from '../_lib/db';
 import { HttpError, parseBody, requireMethod, withHandler } from '../_lib/http';
+import { enforceWriteRateLimit } from '../_lib/rateLimit';
 import { mapBudgetRow } from '../_lib/rowMappers';
 import {
+  type DbRow,
   getQueryParam,
   istMonthRange,
   readOptionalJsonObject,
-  resolveIdFromRequest,
 } from '../_lib/rest';
 import { budgetInputSchema } from '../../lib/validators';
-
-type Row = Record<string, any>;
 
 function round2(value: number): number {
   return Math.round((value + Number.EPSILON) * 100) / 100;
 }
 
-export default withHandler(async (req, _res) => {
+export default withHandler(async (req, res) => {
   const method = requireMethod(req, 'GET', 'PUT', 'DELETE');
   const { userId } = await requireAuth(req);
   const sql = getDb();
@@ -29,14 +28,14 @@ export default withHandler(async (req, _res) => {
       select * from public.budgets
       where user_id = ${userId}
       order by category asc
-    `) as Row[];
+    `) as DbRow[];
     const txRows = (await sql`
       select category, amount from public.transactions
       where user_id = ${userId}
         and type = 'debit'
         and date >= ${month.start}::date
         and date <= ${month.end}::date
-    `) as Row[];
+    `) as DbRow[];
 
     const spentByCategory = new Map<string, number>();
     for (const row of txRows) {
@@ -89,6 +88,12 @@ export default withHandler(async (req, _res) => {
   }
 
   if (method === 'PUT') {
+    await enforceWriteRateLimit(res, {
+      userId,
+      endpoint: 'write:budgets',
+      limit: 60,
+      windowSeconds: 60,
+    });
     const input = await parseBody(req, budgetInputSchema);
     const rows = (await sql`
       insert into public.budgets (user_id, category, monthly_limit)
@@ -97,11 +102,17 @@ export default withHandler(async (req, _res) => {
         monthly_limit = excluded.monthly_limit,
         updated_at = now()
       returning *
-    `) as Row[];
+    `) as DbRow[];
     return { budget: mapBudgetRow(rows[0]) };
   }
 
   // DELETE by ?id= or ?category= (or JSON body)
+  await enforceWriteRateLimit(res, {
+    userId,
+    endpoint: 'write:budgets',
+    limit: 60,
+    windowSeconds: 60,
+  });
   const rawBody = await readOptionalJsonObject(req);
   const rawId =
     getQueryParam(req, 'id') ??
@@ -111,7 +122,7 @@ export default withHandler(async (req, _res) => {
       delete from public.budgets
       where id = ${rawId} and user_id = ${userId}
       returning id
-    `) as Row[];
+    `) as DbRow[];
     if (!deleted[0]) throw new HttpError(404, 'Budget not found', 'NOT_FOUND');
     return { deleted: true, id: rawId };
   }
@@ -126,7 +137,7 @@ export default withHandler(async (req, _res) => {
     delete from public.budgets
     where user_id = ${userId} and lower(category) = ${category.trim().toLowerCase()}
     returning id
-  `) as Row[];
+  `) as DbRow[];
   if (!deleted[0]) throw new HttpError(404, 'Budget not found', 'NOT_FOUND');
   return { deleted: true };
 });

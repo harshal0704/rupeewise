@@ -13,7 +13,7 @@ import { mapCourseRow } from '../_lib/rowMappers';
 import { asNumber, parseJsonArray } from '../_lib/rest';
 import { courseInputSchema } from '../../lib/validators';
 
-type Row = Record<string, any>;
+type Row = Record<string, unknown>;
 
 const deleteSchema = z
   .object({

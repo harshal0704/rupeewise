@@ -5,7 +5,7 @@ import { mapStrategyRow } from '../_lib/rowMappers';
 import { resolveIdFromRequest } from '../_lib/rest';
 import { strategyInputSchema } from '../../lib/validators';
 
-type Row = Record<string, any>;
+type Row = Record<string, unknown>;
 
 export default withHandler(async (req, _res) => {
   const method = requireMethod(req, 'GET', 'POST', 'DELETE');

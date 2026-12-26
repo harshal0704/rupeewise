@@ -11,7 +11,7 @@
 
 RupeeWise v2 is a mobile-first Indian personal-finance app backed by **Neon Postgres**, **Neon Auth (managed Better Auth)** and **Vercel Serverless Functions (`/api/*`)**.
 
-All provider secrets (AI, market data, uploads, Neon admin) live only in server environment variables. Browser bundles contain no API keys and no public CORS proxies. Deterministic financial maths lives in tested `lib/` modules; AI explains, advises and parses — it never invents prices or numeric truth.
+All provider secrets (AI, market data, uploads, Neon admin) live only in server environment variables. Browser bundles contain no API keys and no public CORS proxies. Deterministic financial maths lives in tested `lib/` modules; AI explains, summarizes, and parses — never gives investment advice and never invents prices or numeric truth.
 
 > **Honest positioning:** RupeeWise is an AI financial intelligence, wealth-tracking, tax-planning and trading-simulation tool for India. It is **not** a bank, broker or SEBI-registered investment adviser, does not execute real trades and does not hold your money. Market prices may be delayed or cached and always show a freshness badge / as-of timestamp. Tax results are educational estimates — consult a Chartered Accountant before filing.
 
@@ -131,7 +131,7 @@ vercel.json           SPA rewrites, security headers, cron schedules
 | Backend | Vercel Serverless Functions, `@neondatabase/serverless`, `zod`, `fast-xml-parser`, `@vercel/blob` |
 | Database | Neon Postgres with RLS (`auth.uid()`), ordered SQL migrations |
 | PWA / Native | `vite-plugin-pwa@2` (Workbox), Capacitor 9.2 (`core`, `cli`, `android`, `ios`, `app`, `browser`, `status-bar`, `splash-screen`, `haptics`, `preferences`) |
-| Testing | Vitest 5 (285+ tests covering tax, wealth tools, math, parsers, mappers, guards, API security, private blob read, bootstrap, paper trades, client retries/timeouts, cron integrity, native bridge) |
+| Testing | Vitest 5 (325+ tests across 37+ suites covering tax, wealth tools, math, parsers, mappers, guards, API security, AI guardrails, idempotency, rate limits, private blob read, bootstrap, paper trades, client retries/timeouts, cron integrity, native bridge) |
 
 ---
 

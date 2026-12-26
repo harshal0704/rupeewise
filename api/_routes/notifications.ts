@@ -13,7 +13,7 @@ import { mapNotificationRow } from '../_lib/rowMappers';
 import { getQueryInt } from '../_lib/rest';
 import { notificationPatchSchema } from '../../lib/validators';
 
-type Row = Record<string, any>;
+type Row = Record<string, unknown>;
 
 const patchBodySchema = notificationPatchSchema.extend({
   id: z.string().uuid().optional(),

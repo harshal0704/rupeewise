@@ -16,7 +16,7 @@ import {
 
 export default withHandler(async (req, res) => {
   requireMethod(req, 'GET');
-  enforcePublicRateLimit(req, res, 'market:history', 60, 60);
+  await enforcePublicRateLimit(req, res, 'market:history', 60, 60);
 
   const rawSymbol = getQueryParam(req, 'symbol');
   const symbol = normalizeSymbol(rawSymbol ?? '');

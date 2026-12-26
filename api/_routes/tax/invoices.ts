@@ -6,12 +6,14 @@ import {
   deleteBlobKeys,
   isOwnedBlobKey,
 } from '../../_lib/blobs';
+import { enforceWriteRateLimit } from '../../_lib/rateLimit';
 import { getDb } from '../../_lib/db';
 import { HttpError, parseBody, requireMethod, withHandler } from '../../_lib/http';
 import { mapInvoiceRow } from '../../_lib/rowMappers';
 import {
   asBoolean,
   asNullableNumber,
+  type DbRow,
   parseJsonArray,
   resolveIdFromRequest,
   toIsoDate,
@@ -19,12 +21,11 @@ import {
 import { invoicePatchSchema } from '../../../lib/taxSchemas';
 import { invoiceInputSchema } from '../../../lib/validators';
 
-type Row = Record<string, any>;
 export const invoicePatchBodySchema = invoicePatchSchema.extend({
   id: z.string().uuid(),
 });
 
-export default withHandler(async (req, _res) => {
+export default withHandler(async (req, res) => {
   const method = requireMethod(req, 'GET', 'POST', 'PATCH', 'DELETE');
   const { userId } = await requireAuth(req);
   const sql = getDb();
@@ -34,7 +35,7 @@ export default withHandler(async (req, _res) => {
       select * from public.invoices
       where user_id = ${userId}
       order by created_at desc
-    `) as Row[];
+    `) as DbRow[];
     const invoices = rows.map(mapInvoiceRow);
     const totalAmount = invoices.reduce(
       (sum, invoice) => sum + (invoice.totalAmount ?? 0),
@@ -58,6 +59,12 @@ export default withHandler(async (req, _res) => {
   }
 
   if (method === 'POST') {
+    await enforceWriteRateLimit(res, {
+      userId,
+      endpoint: 'write:tax:invoices',
+      limit: 40,
+      windowSeconds: 60,
+    });
     const input = await parseBody(req, invoiceInputSchema);
     const fileUrl = assertSafeDocumentUrl(input.fileUrl);
     const blobKey = assertOwnedBlobKey(input.blobKey, 'invoice', userId);
@@ -85,11 +92,17 @@ export default withHandler(async (req, _res) => {
         ${input.anomalyReason ?? null}
       )
       returning *
-    `) as Row[];
+    `) as DbRow[];
     return { invoice: mapInvoiceRow(rows[0]) };
   }
 
   if (method === 'PATCH') {
+    await enforceWriteRateLimit(res, {
+      userId,
+      endpoint: 'write:tax:invoices',
+      limit: 40,
+      windowSeconds: 60,
+    });
     const input = await parseBody(req, invoicePatchBodySchema);
     const fileUrl =
       input.fileUrl !== undefined ? assertSafeDocumentUrl(input.fileUrl) : undefined;
@@ -101,7 +114,7 @@ export default withHandler(async (req, _res) => {
       select * from public.invoices
       where id = ${input.id} and user_id = ${userId}
       limit 1
-    `) as Row[];
+    `) as DbRow[];
     const existing = existingRows[0];
     if (!existing) throw new HttpError(404, 'Invoice not found', 'NOT_FOUND');
 
@@ -182,20 +195,27 @@ export default withHandler(async (req, _res) => {
           updated_at = now()
       where id = ${input.id} and user_id = ${userId}
       returning *
-    `) as Row[];
+    `) as DbRow[];
     if (!rows[0]) throw new HttpError(404, 'Invoice not found', 'NOT_FOUND');
     return { invoice: mapInvoiceRow(rows[0]) };
   }
 
+  await enforceWriteRateLimit(res, {
+    userId,
+    endpoint: 'write:tax:invoices',
+    limit: 40,
+    windowSeconds: 60,
+  });
   const id = await resolveIdFromRequest(req);
   const deleted = (await sql`
     delete from public.invoices
     where id = ${id} and user_id = ${userId}
     returning id, blob_key
-  `) as Row[];
+  `) as DbRow[];
   if (!deleted[0]) throw new HttpError(404, 'Invoice not found', 'NOT_FOUND');
-  if (isOwnedBlobKey(deleted[0].blob_key, 'invoice', userId)) {
-    await deleteBlobKeys([deleted[0].blob_key]);
+  const deletedBlobKey = typeof deleted[0].blob_key === 'string' ? deleted[0].blob_key : null;
+  if (isOwnedBlobKey(deletedBlobKey, 'invoice', userId)) {
+    await deleteBlobKeys([deletedBlobKey]);
   }
   return { deleted: true, id };
 });

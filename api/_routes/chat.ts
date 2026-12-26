@@ -14,7 +14,7 @@ import { mapChatMessageRow } from '../_lib/rowMappers';
 import { getQueryInt } from '../_lib/rest';
 import { chatInputSchema } from '../../lib/validators';
 
-type Row = Record<string, any>;
+type Row = Record<string, unknown>;
 
 const uuidSchema = z.string().uuid();
 

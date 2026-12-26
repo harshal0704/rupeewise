@@ -8,6 +8,7 @@ import {
   TrendingUp,
 } from 'lucide-react';
 import { api } from '../services/api';
+import type { CandlePoint, CorporateActionsData, QuoteSummary } from '../lib/uiTypes';
 import { aiClient, type AiScreenerResponse } from '../services/aiClient';
 import { useDialog } from '../context/DialogContext';
 import { AmountText } from './ui/AmountText';
@@ -28,9 +29,9 @@ const StockDetails: React.FC = () => {
   const { toast } = useDialog();
   const symbol = useMemo(() => toYahooSymbol(decodeURIComponent(rawSymbol)), [rawSymbol]);
 
-  const [quote, setQuote] = useState<any | null>(null);
-  const [candles, setCandles] = useState<any[]>([]);
-  const [actions, setActions] = useState<any | null>(null);
+  const [quote, setQuote] = useState<QuoteSummary | null>(null);
+  const [candles, setCandles] = useState<CandlePoint[]>([]);
+  const [actions, setActions] = useState<CorporateActionsData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [period, setPeriod] = useState('6mo');
@@ -310,7 +311,7 @@ const StockDetails: React.FC = () => {
                 </p>
               ) : (
                 <ul className="mt-3 space-y-2">
-                  {(actions.dividends ?? []).slice(0, 6).map((div: any) => (
+                  {(actions.dividends ?? []).slice(0, 6).map((div) => (
                     <li
                       key={`div-${div.date}-${div.amount}`}
                       className="flex items-center justify-between rounded-xl bg-surface-2 px-3 py-2 text-xs"
@@ -321,7 +322,7 @@ const StockDetails: React.FC = () => {
                       </span>
                     </li>
                   ))}
-                  {(actions.splits ?? []).slice(0, 6).map((split: any) => (
+                  {(actions.splits ?? []).slice(0, 6).map((split) => (
                     <li
                       key={`split-${split.date}-${split.ratio}`}
                       className="flex items-center justify-between rounded-xl bg-surface-2 px-3 py-2 text-xs"

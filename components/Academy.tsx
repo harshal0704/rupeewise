@@ -24,6 +24,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { api } from '../services/api';
+import type { SavedCourseRecord } from '../lib/uiTypes';
 import { ApiError } from '../services/apiClient';
 import { aiClient, type AiQuizQuestion } from '../services/aiClient';
 import { useDialog } from '../context/DialogContext';
@@ -355,12 +356,14 @@ function normalizeLessons(raw: unknown, fallbackContent?: string): CourseLesson[
   });
 }
 
-function mapSavedCourse(raw: any, fallback?: Omit<CourseModule, 'progress' | 'isCompleted'>): CourseModule {
+function mapSavedCourse(raw: SavedCourseRecord, fallback?: Omit<CourseModule, 'progress' | 'isCompleted'>): CourseModule {
+  const contentObj =
+    raw?.content && typeof raw.content === 'object' ? raw.content : null;
   const legacyContent =
     typeof raw?.content === 'string'
       ? raw.content
-      : typeof raw?.content?.content === 'string'
-        ? raw.content.content
+      : typeof contentObj?.content === 'string'
+        ? contentObj.content
         : undefined;
   const savedLessons = normalizeLessons(raw?.lessons, legacyContent);
   const fallbackLessons = fallback?.lessons ?? [];
@@ -383,14 +386,14 @@ function mapSavedCourse(raw: any, fallback?: Omit<CourseModule, 'progress' | 'is
     lessons,
     progress,
     isCompleted,
-    aiGenerated: Boolean(raw?.content?.aiGenerated) || (!fallback && Boolean(raw?.title)),
-    badge: typeof raw?.content?.badge === 'string' ? raw.content.badge : undefined,
+    aiGenerated: Boolean(contentObj?.aiGenerated) || (!fallback && Boolean(raw?.title)),
+    badge: typeof contentObj?.badge === 'string' ? contentObj.badge : undefined,
   };
 }
 
-function buildModules(saved: any[]): CourseModule[] {
+function buildModules(saved: SavedCourseRecord[]): CourseModule[] {
   const defaultsByTitle = new Map(DEFAULT_COURSES.map((course) => [course.title, course]));
-  const savedByTitle = new Map<string, any>();
+  const savedByTitle = new Map<string, SavedCourseRecord>();
   for (const course of saved) {
     if (course?.title) savedByTitle.set(String(course.title), course);
   }

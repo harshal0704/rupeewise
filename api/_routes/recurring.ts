@@ -8,7 +8,7 @@ import { detectSubscriptions } from '../../lib/expenseParser';
 import { recurringInputSchema, recurringPatchSchema } from '../../lib/validators';
 import type { TransactionRow } from '../../lib/mappers';
 
-type Row = Record<string, any>;
+type Row = Record<string, unknown>;
 const patchSchema = recurringPatchSchema.extend({ id: z.string().uuid() });
 
 const FREQUENCY_PER_MONTH: Record<string, number> = {
@@ -46,7 +46,15 @@ export default withHandler(async (req, _res) => {
       limit 2000
     `) as TransactionRow[];
     const detectedSubscriptions = detectSubscriptions(
-      txRows.map((row) => mapTransactionRow(row) as unknown as any)
+      txRows.map((row) => {
+        const mapped = mapTransactionRow(row);
+        const pm = mapped.paymentMethod;
+        const normalizedPm: 'UPI' | 'Card' | 'Cash' | 'NetBanking' | 'Other' =
+          pm === 'UPI' || pm === 'Card' || pm === 'Cash' || pm === 'NetBanking'
+            ? pm
+            : 'Other';
+        return { ...mapped, paymentMethod: normalizedPm };
+      })
     );
 
     const today = toIsoDate(now) ?? '';

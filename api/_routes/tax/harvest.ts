@@ -25,7 +25,7 @@ import {
   type TLHHoldingInput,
 } from '../../../lib/taxEngine';
 
-type Row = Record<string, any>;
+type Row = Record<string, unknown>;
 
 function yahooSymbol(symbol: string, exchange: string | null): string {
   const raw = symbol.trim().toUpperCase();

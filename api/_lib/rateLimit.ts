@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { getDb } from './db';
 import { HttpError, type ApiRequest, type ApiResponse } from './http';
 
@@ -147,14 +148,151 @@ export function resetPublicRateLimitsForTests(): void {
   publicWindows.clear();
 }
 
-/** Throw a 429 HttpError (with Retry-After header) when a public IP exceeds its window. */
-export function enforcePublicRateLimit(
+export function hashIpForRateLimit(ip: string): string {
+  const salt = process.env.RATE_LIMIT_SALT?.trim() || 'rupeewise-v2-rl';
+  return createHash('sha256').update(`${salt}:${ip}`).digest('hex').slice(0, 24);
+}
+
+async function incrementDbBucket(
+  bucketKey: string,
+  windowSeconds: number,
+  timeoutMs = 200
+): Promise<{ count: number; resetAt: Date }> {
+  const safeWindow = Math.max(1, Math.ceil(windowSeconds));
+  const nowMs = Date.now();
+  const windowMs = safeWindow * 1000;
+  const windowStartMs = Math.floor(nowMs / windowMs) * windowMs;
+  const windowStartIso = new Date(windowStartMs).toISOString();
+  const expiresAtIso = new Date(windowStartMs + windowMs * 2).toISOString();
+  const resetAt = new Date(windowStartMs + windowMs);
+
+  const sql = getDb();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const queryPromise = sql`
+    insert into public.rate_limit_buckets (bucket_key, window_start, hit_count, expires_at)
+    values (${bucketKey}, ${windowStartIso}::timestamptz, 1, ${expiresAtIso}::timestamptz)
+    on conflict (bucket_key, window_start) do update
+      set hit_count = public.rate_limit_buckets.hit_count + 1
+    returning hit_count
+  ` as Promise<Array<{ hit_count?: number | string }>>;
+
+  const rows = timeoutMs > 0
+    ? await Promise.race([
+        queryPromise,
+        new Promise<never>((_, reject) => {
+          timer = setTimeout(() => reject(new Error('rate limit db timeout')), timeoutMs);
+        }),
+      ]).finally(() => {
+        if (timer) clearTimeout(timer);
+      })
+    : await queryPromise;
+
+  const count = Number(rows[0]?.hit_count ?? 1);
+  if (Math.random() < 0.005) {
+    void sql`delete from public.rate_limit_buckets where expires_at < now()`.catch(() => {});
+  }
+  return { count, resetAt };
+}
+
+async function incrementUpstashBucket(
+  bucketKey: string,
+  windowSeconds: number
+): Promise<{ count: number; resetAt: Date } | null> {
+  const url = process.env.UPSTASH_REDIS_REST_URL?.trim();
+  const token = process.env.UPSTASH_REDIS_REST_TOKEN?.trim();
+  if (!url || !token) return null;
+
+  const safeWindow = Math.max(1, Math.ceil(windowSeconds));
+  const nowMs = Date.now();
+  const windowMs = safeWindow * 1000;
+  const windowIdx = Math.floor(nowMs / windowMs);
+  const key = `rw:rl:${bucketKey}:${windowIdx}`;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 250);
+  try {
+    const response = await fetch(`${url.replace(/\/+$/, '')}/pipeline`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${token}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify([
+        ['INCR', key],
+        ['EXPIRE', key, safeWindow * 2],
+      ]),
+      signal: controller.signal,
+    });
+    if (!response.ok) return null;
+    const data = (await response.json()) as Array<{ result?: number | string }>;
+    const count = Number(data[0]?.result ?? 0);
+    if (!Number.isFinite(count) || count <= 0) return null;
+    return { count, resetAt: new Date((windowIdx + 1) * windowMs) };
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export interface WriteRateLimitInput {
+  userId: string;
+  endpoint: string;
+  limit: number;
+  windowSeconds: number;
+}
+
+/**
+ * Atomic per-user write rate limiter backed by public.rate_limit_buckets (O(1) upsert).
+ */
+export async function enforceWriteRateLimit(
+  res: ApiResponse,
+  input: WriteRateLimitInput
+): Promise<void> {
+  const limit = Math.max(1, Math.floor(input.limit));
+  const windowSeconds = Math.max(1, Math.ceil(input.windowSeconds));
+  const bucketKey = `${input.endpoint}:${input.userId}`;
+  const { count, resetAt } = await incrementDbBucket(bucketKey, windowSeconds, 1500);
+  if (count <= limit) return;
+  const retryAfterSec = Math.max(1, Math.ceil((resetAt.getTime() - Date.now()) / 1000));
+  res.setHeader('Retry-After', String(retryAfterSec));
+  throw new HttpError(429, 'Too many write requests', 'RATE_LIMITED', { retryAfterSec });
+}
+
+/**
+ * Throw a 429 HttpError (with Retry-After header) when a public IP exceeds its window.
+ * Uses optional Upstash REST -> Neon shared bucket (SHA-256 hashed IP, 200ms timeout) ->
+ * in-memory fallback so public market reads stay protected without single-instance blind spots.
+ */
+export async function enforcePublicRateLimit(
   req: ApiRequest,
   res: ApiResponse,
   bucket: string,
   limit = 120,
   windowSeconds = 60
-): void {
+): Promise<void> {
+  const ipHash = hashIpForRateLimit(getClientIp(req));
+  const sharedKey = `pub:${bucket}:${ipHash}`;
+
+  let shared: { count: number; resetAt: Date } | null = null;
+  try {
+    shared = await incrementUpstashBucket(sharedKey, windowSeconds);
+    if (!shared) {
+      shared = await incrementDbBucket(sharedKey, windowSeconds, 200);
+    }
+  } catch {
+    shared = null;
+  }
+
+  if (shared) {
+    if (shared.count <= limit) return;
+    const retryAfterSec = Math.max(
+      1,
+      Math.ceil((shared.resetAt.getTime() - Date.now()) / 1000)
+    );
+    res.setHeader('Retry-After', String(retryAfterSec));
+    throw new HttpError(429, 'Too many requests', 'RATE_LIMITED', { retryAfterSec });
+  }
+
   const result = checkPublicRateLimit(req, bucket, limit, windowSeconds);
   if (result.allowed) return;
   const retryAfterSec = Math.max(

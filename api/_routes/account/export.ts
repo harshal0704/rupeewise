@@ -4,7 +4,7 @@ import { HttpError, requireMethod, withHandler } from '../../_lib/http';
 import { checkRateLimit } from '../../_lib/rateLimit';
 import { mapRowKeys } from '../../../lib/mappers';
 
-type Row = Record<string, any>;
+type Row = Record<string, unknown>;
 
 export default withHandler(async (req, res) => {
   requireMethod(req, 'GET');

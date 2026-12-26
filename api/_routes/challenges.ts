@@ -6,7 +6,7 @@ import { mapChallengeRow } from '../_lib/rowMappers';
 import { asNumber } from '../_lib/rest';
 import { challengeInputSchema } from '../../lib/validators';
 
-type Row = Record<string, any>;
+type Row = Record<string, unknown>;
 const patchSchema = z.object({
   id: z.string().uuid(),
   progressValue: z.coerce.number().min(0).optional(),

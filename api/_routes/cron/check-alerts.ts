@@ -4,7 +4,7 @@ import { getMutualFund, getQuotes } from '../../_lib/marketProviders';
 import { withHandler } from '../../_lib/http';
 import { asNumber } from '../../_lib/rest';
 
-type Row = Record<string, any>;
+type Row = Record<string, unknown>;
 
 export default withHandler(async (req, _res) => {
   requireCronAuth(req);

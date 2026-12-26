@@ -4,7 +4,7 @@ import { getIndices, quoteTtlSeconds } from '../../_lib/marketProviders';
 
 export default withHandler(async (req, res) => {
   requireMethod(req, 'GET');
-  enforcePublicRateLimit(req, res, 'market:indices', 120, 60);
+  await enforcePublicRateLimit(req, res, 'market:indices', 120, 60);
 
   const now = new Date();
   const payload = await getIndices({ now });

@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { BellRing, Plus, RefreshCw, Trash2 } from 'lucide-react';
 import { api } from '../services/api';
+import type { AlertCondition, AlertRecord, AlertSummary } from '../lib/uiTypes';
 import { useDialog } from '../context/DialogContext';
 import { AmountText } from './ui/AmountText';
 import { EmptyState } from './ui/EmptyState';
@@ -22,8 +23,8 @@ const emptyForm = {
 const PriceAlertManager: React.FC = () => {
   const { toast, confirm: confirmAction } = useDialog();
   const [loading, setLoading] = useState(true);
-  const [alerts, setAlerts] = useState<any[]>([]);
-  const [summary, setSummary] = useState<any>(null);
+  const [alerts, setAlerts] = useState<AlertRecord[]>([]);
+  const [summary, setSummary] = useState<AlertSummary | null>(null);
 
   const [formOpen, setFormOpen] = useState(false);
   const [form, setForm] = useState(emptyForm);
@@ -100,7 +101,7 @@ const PriceAlertManager: React.FC = () => {
     }
   };
 
-  const toggleActive = async (alert: any) => {
+  const toggleActive = async (alert: AlertRecord) => {
     try {
       const res = await api.alerts.update(alert.id, { isActive: !alert.isActive });
       setAlerts((prev) => prev.map((a) => (a.id === alert.id ? res.alert : a)));
@@ -109,7 +110,7 @@ const PriceAlertManager: React.FC = () => {
     }
   };
 
-  const deleteAlert = async (alert: any) => {
+  const deleteAlert = async (alert: AlertRecord) => {
     const ok = await confirmAction({
       title: `Delete alert for ${alert.symbol}?`,
       confirmLabel: 'Delete',
@@ -269,7 +270,7 @@ const PriceAlertManager: React.FC = () => {
               <label className={labelClass}>Exchange</label>
               <select
                 value={form.exchange}
-                onChange={(e) => setForm({ ...form, exchange: e.target.value as any })}
+                onChange={(e) => setForm({ ...form, exchange: e.target.value as 'NSE' | 'BSE' | 'US' })}
                 className={inputClass}
               >
                 <option value="NSE">NSE</option>
@@ -328,7 +329,7 @@ const PriceAlertManager: React.FC = () => {
               <label className={labelClass}>Condition</label>
               <select
                 value={form.condition}
-                onChange={(e) => setForm({ ...form, condition: e.target.value as any })}
+                onChange={(e) => setForm({ ...form, condition: e.target.value as AlertCondition })}
                 className={inputClass}
               >
                 <option value="above">Goes above</option>

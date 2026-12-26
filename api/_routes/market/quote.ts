@@ -18,7 +18,7 @@ function invalidSymbols(message: string, field = 'symbols'): HttpError {
 
 export default withHandler(async (req, res) => {
   requireMethod(req, 'GET');
-  enforcePublicRateLimit(req, res, 'market:quote', 120, 60);
+  await enforcePublicRateLimit(req, res, 'market:quote', 120, 60);
 
   const raw = getQueryParam(req, 'symbols') ?? getQueryParam(req, 'symbol');
   if (!raw || !raw.trim()) {

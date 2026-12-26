@@ -23,7 +23,7 @@ function schemeCodeFromPath(req: { url?: string }): string | undefined {
 
 export default withHandler(async (req, res) => {
   requireMethod(req, 'GET');
-  enforcePublicRateLimit(req, res, 'mf:detail', 120, 60);
+  await enforcePublicRateLimit(req, res, 'mf:detail', 120, 60);
 
   const raw = getQueryParam(req, 'code') ?? schemeCodeFromPath(req as { url?: string });
   const code = normalizeSchemeCode(raw);

@@ -10,6 +10,7 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import { api } from '../services/api';
+import type { SavedTaxRecord, TaxHarvestCandidate } from '../lib/uiTypes';
 import { useDialog } from '../context/DialogContext';
 import {
   calculateHRAExemption,
@@ -99,7 +100,18 @@ const TaxSimplifier: React.FC = () => {
     savingsInterest80TTA: '',
   });
 
-  const [harvest, setHarvest] = useState<any | null>(null);
+  const [harvest, setHarvest] = useState<{
+    candidates?: TaxHarvestCandidate[];
+    ltcgExemptionLimit?: number;
+    ltcgExemptionUsed?: number;
+    ltcgRoomRemaining?: number;
+    totalPotentialSavings?: number;
+    realizedLtcgYtd?: number;
+    holdingsScanned?: number;
+    pricedHoldings?: number;
+    unpricedHoldings?: string[];
+    isStale?: boolean;
+  } | null>(null);
   const [harvestLoading, setHarvestLoading] = useState(false);
 
   const [hraForm, setHraForm] = useState({
@@ -124,7 +136,7 @@ const TaxSimplifier: React.FC = () => {
     setLoadingRecord(true);
     try {
       const res = await api.tax.records.list(year);
-      const record: any = res.record;
+      const record = res.record as SavedTaxRecord | null | undefined;
       if (record) {
         const inc = record.income ?? {};
         const cg = inc.capitalGains ?? {};
@@ -672,7 +684,7 @@ const TaxSimplifier: React.FC = () => {
                           </tr>
                         </thead>
                         <tbody className="divide-y divide-surface-3">
-                          {harvest.candidates.map((candidate: any) => (
+                          {(harvest.candidates ?? []).map((candidate) => (
                             <tr key={candidate.symbol}>
                               <td className="px-4 py-2.5 font-semibold">{candidate.symbol}</td>
                               <td className="px-4 py-2.5 text-xs text-text-muted">{candidate.holdingTerm}</td>
@@ -712,7 +724,7 @@ const TaxSimplifier: React.FC = () => {
                     <input
                       type="number"
                       min={0}
-                      value={(hraForm as any)[key]}
+                      value={String(hraForm[key as keyof typeof hraForm])}
                       onChange={(e) => setHraForm({ ...hraForm, [key]: e.target.value })}
                       className={inputClass}
                     />

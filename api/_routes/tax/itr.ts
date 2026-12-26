@@ -6,18 +6,18 @@ import {
   deleteBlobKeys,
   isOwnedBlobKey,
 } from '../../_lib/blobs';
+import { enforceWriteRateLimit } from '../../_lib/rateLimit';
 import { getDb } from '../../_lib/db';
 import { HttpError, parseBody, requireMethod, withHandler } from '../../_lib/http';
 import { mapItrDocumentRow } from '../../_lib/rowMappers';
-import { parseJsonObject, resolveIdFromRequest } from '../../_lib/rest';
+import { type DbRow, parseJsonObject, resolveIdFromRequest } from '../../_lib/rest';
 import { mapExtractedItrData } from '../../../lib/mappers';
 import { itrDocumentPatchSchema } from '../../../lib/taxSchemas';
 import { itrDocumentInputSchema } from '../../../lib/validators';
 
-type Row = Record<string, any>;
 export const itrPatchBodySchema = itrDocumentPatchSchema.extend({ id: z.string().uuid() });
 
-export default withHandler(async (req, _res) => {
+export default withHandler(async (req, res) => {
   const method = requireMethod(req, 'GET', 'POST', 'PATCH', 'DELETE');
   const { userId } = await requireAuth(req);
   const sql = getDb();
@@ -27,12 +27,18 @@ export default withHandler(async (req, _res) => {
       select * from public.itr_documents
       where user_id = ${userId}
       order by created_at desc
-    `) as Row[];
+    `) as DbRow[];
     const documents = rows.map(mapItrDocumentRow);
     return { documents, itrDocuments: documents };
   }
 
   if (method === 'POST') {
+    await enforceWriteRateLimit(res, {
+      userId,
+      endpoint: 'write:tax:itr',
+      limit: 40,
+      windowSeconds: 60,
+    });
     const input = await parseBody(req, itrDocumentInputSchema);
     const fileUrl = assertSafeDocumentUrl(input.fileUrl);
     const blobKey = assertOwnedBlobKey(input.blobKey, 'itr', userId);
@@ -51,11 +57,17 @@ export default withHandler(async (req, _res) => {
         ${JSON.stringify(extracted)}::jsonb, ${input.aiSummary ?? null}
       )
       returning *
-    `) as Row[];
+    `) as DbRow[];
     return { document: mapItrDocumentRow(rows[0]) };
   }
 
   if (method === 'PATCH') {
+    await enforceWriteRateLimit(res, {
+      userId,
+      endpoint: 'write:tax:itr',
+      limit: 40,
+      windowSeconds: 60,
+    });
     const input = await parseBody(req, itrPatchBodySchema);
     const fileUrl =
       input.fileUrl !== undefined ? assertSafeDocumentUrl(input.fileUrl) : undefined;
@@ -65,7 +77,7 @@ export default withHandler(async (req, _res) => {
       select * from public.itr_documents
       where id = ${input.id} and user_id = ${userId}
       limit 1
-    `) as Row[];
+    `) as DbRow[];
     const existing = existingRows[0];
     if (!existing) throw new HttpError(404, 'ITR document not found', 'NOT_FOUND');
 
@@ -103,20 +115,27 @@ export default withHandler(async (req, _res) => {
           updated_at = now()
       where id = ${input.id} and user_id = ${userId}
       returning *
-    `) as Row[];
+    `) as DbRow[];
     if (!rows[0]) throw new HttpError(404, 'ITR document not found', 'NOT_FOUND');
     return { document: mapItrDocumentRow(rows[0]) };
   }
 
+  await enforceWriteRateLimit(res, {
+    userId,
+    endpoint: 'write:tax:itr',
+    limit: 40,
+    windowSeconds: 60,
+  });
   const id = await resolveIdFromRequest(req);
   const deleted = (await sql`
     delete from public.itr_documents
     where id = ${id} and user_id = ${userId}
     returning id, blob_key
-  `) as Row[];
+  `) as DbRow[];
   if (!deleted[0]) throw new HttpError(404, 'ITR document not found', 'NOT_FOUND');
-  if (isOwnedBlobKey(deleted[0].blob_key, 'itr', userId)) {
-    await deleteBlobKeys([deleted[0].blob_key]);
+  const deletedBlobKey = typeof deleted[0].blob_key === 'string' ? deleted[0].blob_key : null;
+  if (isOwnedBlobKey(deletedBlobKey, 'itr', userId)) {
+    await deleteBlobKeys([deletedBlobKey]);
   }
   return { deleted: true, id };
 });

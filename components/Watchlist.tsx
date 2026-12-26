@@ -9,8 +9,9 @@ import { EmptyState } from './ui/EmptyState';
 import { Sheet } from './ui/Sheet';
 import { SkeletonCard } from './ui/Skeleton';
 import { PageHeader } from './ui/PageHeader';
+import type { AlertCondition, CandlePoint, SearchResultItem, WatchlistRecord } from '../lib/uiTypes';
 
-function Sparkline({ candles }: { candles: any[] }) {
+function Sparkline({ candles }: { candles: CandlePoint[] }) {
   const points = useMemo(() => {
     if (!Array.isArray(candles) || candles.length < 2) return '';
     const closes = candles.map((c) => Number(c.close)).filter(Number.isFinite);
@@ -48,13 +49,13 @@ const Watchlist: React.FC = () => {
   const { toast, confirm: confirmAction } = useDialog();
   const navigate = useNavigate();
   const [loading, setLoading] = useState(true);
-  const [items, setItems] = useState<any[]>([]);
-  const [sparklines, setSparklines] = useState<Record<string, any[]>>({});
+  const [items, setItems] = useState<WatchlistRecord[]>([]);
+  const [sparklines, setSparklines] = useState<Record<string, CandlePoint[]>>({});
 
   const [addOpen, setAddOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [searching, setSearching] = useState(false);
-  const [searchResults, setSearchResults] = useState<any[]>([]);
+  const [searchResults, setSearchResults] = useState<SearchResultItem[]>([]);
   const [adding, setAdding] = useState(false);
 
   const [alertTarget, setAlertTarget] = useState<any | null>(null);
@@ -70,10 +71,10 @@ const Watchlist: React.FC = () => {
 
       // Load tiny sparklines for equity symbols (best effort, limited to 6).
       const equities = list
-        .filter((item: any) => item.exchange !== 'AMFI' && item.assetType !== 'mf')
+        .filter((item) => item.exchange !== 'AMFI' && item.assetType !== 'mf')
         .slice(0, 6);
       const results = await Promise.all(
-        equities.map(async (item: any) => {
+        equities.map(async (item) => {
           try {
             const raw = String(item.symbol ?? '').trim().toUpperCase();
             const historySymbol =
@@ -91,7 +92,7 @@ const Watchlist: React.FC = () => {
           }
         })
       );
-      const map: Record<string, any[]> = {};
+      const map: Record<string, CandlePoint[]> = {};
       results.forEach((r) => {
         map[r.symbol] = r.candles;
       });
@@ -131,7 +132,7 @@ const Watchlist: React.FC = () => {
     };
   }, [query]);
 
-  const addItem = async (result: any) => {
+  const addItem = async (result: SearchResultItem) => {
     setAdding(true);
     try {
       const isFund = result.source === 'amfi' || result.schemeCode;
@@ -153,7 +154,7 @@ const Watchlist: React.FC = () => {
     }
   };
 
-  const removeItem = async (item: any) => {
+  const removeItem = async (item: WatchlistRecord) => {
     const ok = await confirmAction({
       title: `Remove ${item.symbol}?`,
       confirmLabel: 'Remove',
@@ -398,7 +399,7 @@ const Watchlist: React.FC = () => {
             <label className="block text-xs font-medium text-text-muted mb-1.5">Condition</label>
             <select
               value={alertForm.condition}
-              onChange={(e) => setAlertForm({ ...alertForm, condition: e.target.value as any })}
+              onChange={(e) => setAlertForm({ ...alertForm, condition: e.target.value as AlertCondition })}
               className="w-full rounded-xl border border-surface-3 bg-surface-2 px-3 py-2.5 text-sm outline-none"
             >
               <option value="above">Price goes above</option>

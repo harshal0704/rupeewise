@@ -5,7 +5,7 @@ import { withHandler } from '../../_lib/http';
 import { asNumber, yahooSymbol } from '../../_lib/rest';
 import { getISTParts } from '../../../lib/format';
 
-type Row = Record<string, any>;
+type Row = Record<string, unknown>;
 
 export default withHandler(async (req, _res) => {
   requireCronAuth(req);

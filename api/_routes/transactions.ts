@@ -1,7 +1,8 @@
 import { z } from 'zod';
 import { requireAuth } from '../_lib/auth';
-import { enforceAiRateLimit } from '../_lib/ai';
 import { getDb } from '../_lib/db';
+import { withIdempotency } from '../_lib/idempotency';
+import { enforceWriteRateLimit } from '../_lib/rateLimit';
 import {
   HttpError,
   parseBody,
@@ -159,138 +160,162 @@ export default withHandler(async (req, res) => {
   }
 
   if (method === 'POST') {
-    await enforceAiRateLimit(res, {
+    await enforceWriteRateLimit(res, {
       userId,
-      endpoint: 'transactions-write',
-      limit: 200,
-      windowSeconds: 3600,
+      endpoint: 'write:transactions',
+      limit: 120,
+      windowSeconds: 60,
     });
     const body = await parseBody(req, createSchema);
-    const isBulk = Array.isArray(body) || 'transactions' in body;
-    const inputs: TransactionWriteInput[] = Array.isArray(body)
-      ? body
-      : 'transactions' in body
-        ? body.transactions
-        : [body];
+    return withIdempotency<Record<string, unknown>>(
+      req,
+      res,
+      { userId, endpoint: 'transactions:POST', payload: body },
+      async () => {
+        const isBulk = Array.isArray(body) || 'transactions' in body;
+        const inputs: TransactionWriteInput[] = Array.isArray(body)
+          ? body
+          : 'transactions' in body
+            ? body.transactions
+            : [body];
 
-    const prepared = inputs.map((input) => prepareTransaction(input));
-    await assertOwnedAccountIds(
-      sql,
-      userId,
-      prepared.map((row) => row.accountId)
-    );
+        const prepared = inputs.map((input) => prepareTransaction(input));
+        await assertOwnedAccountIds(
+          sql,
+          userId,
+          prepared.map((row) => row.accountId)
+        );
 
-    if (!isBulk) {
-      const inserted = await insertTransactionsBatch(sql, userId, prepared);
-      if (inserted.length > 0) {
-        return { transaction: inserted[0] };
+        if (!isBulk) {
+          const inserted = await insertTransactionsBatch(sql, userId, prepared);
+          if (inserted.length > 0) {
+            return { body: { transaction: inserted[0] } };
+          }
+          // Idempotent import: return the existing row matched by external_hash.
+          const existing = (await sql`
+            select * from public.transactions
+            where user_id = ${userId}
+              and external_hash = ${prepared[0].externalHash}
+            limit 1
+          `) as TransactionRow[];
+          return {
+            body: {
+              transaction: existing[0] ? mapTransactionRow(existing[0]) : null,
+              duplicate: true,
+            },
+          };
+        }
+
+        const existingHashes = await findExistingExternalHashes(
+          sql,
+          userId,
+          [...new Set(prepared.map((row) => row.externalHash))]
+        );
+        const seen = new Set<string>();
+        const toInsert: PreparedTransaction[] = [];
+        for (const row of prepared) {
+          if (existingHashes.has(row.externalHash) || seen.has(row.externalHash)) {
+            continue;
+          }
+          seen.add(row.externalHash);
+          toInsert.push(row);
+        }
+
+        const inserted = await insertTransactionsBatch(sql, userId, toInsert);
+        const created = inserted.length;
+        const skipped = prepared.length - created;
+        return {
+          body: {
+            created,
+            inserted: created,
+            skipped,
+            transactions: inserted,
+          },
+        };
       }
-      // Idempotent import: return the existing row matched by external_hash.
-      const existing = (await sql`
-        select * from public.transactions
-        where user_id = ${userId}
-          and external_hash = ${prepared[0].externalHash}
-        limit 1
-      `) as TransactionRow[];
-      return {
-        transaction: existing[0] ? mapTransactionRow(existing[0]) : null,
-        duplicate: true,
-      };
-    }
-
-    const existingHashes = await findExistingExternalHashes(
-      sql,
-      userId,
-      [...new Set(prepared.map((row) => row.externalHash))]
     );
-    const seen = new Set<string>();
-    const toInsert: PreparedTransaction[] = [];
-    for (const row of prepared) {
-      if (existingHashes.has(row.externalHash) || seen.has(row.externalHash)) {
-        continue;
-      }
-      seen.add(row.externalHash);
-      toInsert.push(row);
-    }
-
-    const inserted = await insertTransactionsBatch(sql, userId, toInsert);
-    const created = inserted.length;
-    const skipped = prepared.length - created;
-    return {
-      created,
-      inserted: created,
-      skipped,
-      transactions: inserted,
-    };
   }
 
   if (method === 'PATCH') {
-    await enforceAiRateLimit(res, {
+    await enforceWriteRateLimit(res, {
       userId,
-      endpoint: 'transactions-write',
-      limit: 200,
-      windowSeconds: 3600,
+      endpoint: 'write:transactions',
+      limit: 120,
+      windowSeconds: 60,
     });
     const body = await parseBody(req, patchSchema);
-    const existingRows = (await sql`
-      select * from public.transactions
-      where id = ${body.id} and user_id = ${userId}
-      limit 1
-    `) as TransactionRow[];
-    const existing = existingRows[0];
-    if (!existing) {
-      throw new HttpError(404, 'Transaction not found', 'NOT_FOUND');
-    }
-    const current = rowToPrepared(existing);
-    const patch = body as Partial<typeof body>;
-    if (patch.accountId) {
-      await assertOwnedAccountIds(sql, userId, [patch.accountId]);
-    }
-    const merged: PreparedTransaction = prepareTransaction({
-      date: patch.date ?? current.date,
-      merchant: patch.merchant ?? current.merchant,
-      amount: patch.amount !== undefined ? patch.amount : current.amount,
-      category: patch.category ?? current.category,
-      type: patch.type ?? current.type,
-      paymentMethod: patch.paymentMethod ?? current.paymentMethod,
-      notes: patch.notes !== undefined ? patch.notes : current.notes,
-      accountId:
-        patch.accountId !== undefined ? patch.accountId : current.accountId,
-      isRecurring:
-        patch.isRecurring !== undefined
-          ? patch.isRecurring
-          : current.isRecurring,
-      isSample:
-        patch.isSample !== undefined ? patch.isSample : current.isSample,
-      externalHash:
-        patch.externalHash !== undefined
-          ? patch.externalHash
-          : existing.external_hash ?? current.externalHash,
-    });
+    return withIdempotency(
+      req,
+      res,
+      { userId, endpoint: 'transactions:PATCH', payload: body },
+      async () => {
+        const existingRows = (await sql`
+          select * from public.transactions
+          where id = ${body.id} and user_id = ${userId}
+          limit 1
+        `) as TransactionRow[];
+        const existing = existingRows[0];
+        if (!existing) {
+          throw new HttpError(404, 'Transaction not found', 'NOT_FOUND');
+        }
+        const current = rowToPrepared(existing);
+        const patch = body as Partial<typeof body>;
+        if (patch.accountId) {
+          await assertOwnedAccountIds(sql, userId, [patch.accountId]);
+        }
+        const merged: PreparedTransaction = prepareTransaction({
+          date: patch.date ?? current.date,
+          merchant: patch.merchant ?? current.merchant,
+          amount: patch.amount !== undefined ? patch.amount : current.amount,
+          category: patch.category ?? current.category,
+          type: patch.type ?? current.type,
+          paymentMethod: patch.paymentMethod ?? current.paymentMethod,
+          notes: patch.notes !== undefined ? patch.notes : current.notes,
+          accountId:
+            patch.accountId !== undefined ? patch.accountId : current.accountId,
+          isRecurring:
+            patch.isRecurring !== undefined
+              ? patch.isRecurring
+              : current.isRecurring,
+          isSample:
+            patch.isSample !== undefined ? patch.isSample : current.isSample,
+          externalHash:
+            patch.externalHash !== undefined
+              ? patch.externalHash
+              : existing.external_hash ?? current.externalHash,
+        });
 
-    const updated = (await sql`
-      update public.transactions
-      set account_id = ${merged.accountId ?? null},
-          date = ${merged.date}::date,
-          merchant = ${merged.merchant},
-          amount = ${merged.amount},
-          category = ${merged.category},
-          type = ${merged.type},
-          payment_method = ${merged.paymentMethod},
-          notes = ${merged.notes ?? null},
-          is_recurring = ${Boolean(merged.isRecurring)},
-          is_sample = ${Boolean(merged.isSample)},
-          external_hash = ${merged.externalHash}
-      where id = ${body.id} and user_id = ${userId}
-      returning *
-    `) as TransactionRow[];
-    if (!updated[0]) {
-      throw new HttpError(404, 'Transaction not found', 'NOT_FOUND');
-    }
-    return { transaction: mapTransactionRow(updated[0]) };
+        const updated = (await sql`
+          update public.transactions
+          set account_id = ${merged.accountId ?? null},
+              date = ${merged.date}::date,
+              merchant = ${merged.merchant},
+              amount = ${merged.amount},
+              category = ${merged.category},
+              type = ${merged.type},
+              payment_method = ${merged.paymentMethod},
+              notes = ${merged.notes ?? null},
+              is_recurring = ${Boolean(merged.isRecurring)},
+              is_sample = ${Boolean(merged.isSample)},
+              external_hash = ${merged.externalHash}
+          where id = ${body.id} and user_id = ${userId}
+          returning *
+        `) as TransactionRow[];
+        if (!updated[0]) {
+          throw new HttpError(404, 'Transaction not found', 'NOT_FOUND');
+        }
+        return { body: { transaction: mapTransactionRow(updated[0]) } };
+      }
+    );
   }
 
   // DELETE
+  await enforceWriteRateLimit(res, {
+    userId,
+    endpoint: 'write:transactions',
+    limit: 120,
+    windowSeconds: 60,
+  });
   const id = await resolveIdFromRequest(req);
   requireUuid(id);
   const deleted = (await sql`

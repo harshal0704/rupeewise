@@ -20,6 +20,7 @@ import {
   Wallet,
 } from 'lucide-react';
 import { api } from '../services/api';
+import type { GoalRecord, LoanKind, LoanRecord } from '../lib/uiTypes';
 import { useDialog } from '../context/DialogContext';
 import {
   calculateCtcToInHand,
@@ -87,8 +88,8 @@ const GoalPlanner: React.FC = () => {
   const [tab, setTab] = useState<TabId>('goals');
   const [loading, setLoading] = useState(true);
 
-  const [goals, setGoals] = useState<any[]>([]);
-  const [loans, setLoans] = useState<any[]>([]);
+  const [goals, setGoals] = useState<GoalRecord[]>([]);
+  const [loans, setLoans] = useState<LoanRecord[]>([]);
 
   const [goalOpen, setGoalOpen] = useState(false);
   const [goalForm, setGoalForm] = useState({
@@ -212,7 +213,7 @@ const GoalPlanner: React.FC = () => {
     }
   };
 
-  const deleteGoal = async (goal: any) => {
+  const deleteGoal = async (goal: GoalRecord) => {
     const ok = await confirmAction({
       title: `Delete "${goal.name}"?`,
       confirmLabel: 'Delete goal',
@@ -256,7 +257,7 @@ const GoalPlanner: React.FC = () => {
     }
   };
 
-  const deleteLoan = async (loan: any) => {
+  const deleteLoan = async (loan: LoanRecord) => {
     const ok = await confirmAction({
       title: `Delete ${loan.name}?`,
       confirmLabel: 'Delete',
@@ -397,7 +398,7 @@ const GoalPlanner: React.FC = () => {
                     const monthsLeft = clampedMonths(goal.deadline);
                     const remaining = Math.max(0, target - current);
                     const monthlyNeeded = monthsLeft ? remaining / monthsLeft : null;
-                    const colorClass = CATEGORY_COLOR[goal.category] ?? CATEGORY_COLOR.General;
+                    const colorClass = CATEGORY_COLOR[goal.category ?? 'General'] ?? CATEGORY_COLOR.General;
                     return (
                       <div key={goal.id} className="rounded-3xl border border-surface-3 bg-surface-1 p-4">
                         <div className="flex items-start justify-between gap-2">
@@ -660,7 +661,7 @@ const GoalPlanner: React.FC = () => {
                     <label className={labelClass}>{field.label}</label>
                     <input
                       type="number"
-                      value={(fireForm as any)[field.key]}
+                      value={fireForm[field.key as keyof typeof fireForm]}
                       onChange={(e) => setFireForm({ ...fireForm, [field.key]: e.target.value })}
                       className={inputClass}
                     />
@@ -990,7 +991,7 @@ const GoalPlanner: React.FC = () => {
               <label className={labelClass}>Type</label>
               <select
                 value={loanForm.loanType}
-                onChange={(e) => setLoanForm({ ...loanForm, loanType: e.target.value as any })}
+                onChange={(e) => setLoanForm({ ...loanForm, loanType: e.target.value as LoanKind })}
                 className={inputClass}
               >
                 {['home', 'car', 'personal', 'education', 'credit_card'].map((type) => (

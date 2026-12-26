@@ -16,6 +16,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { api } from '../services/api';
+import type { ChallengeRecord, GoalRecord } from '../lib/uiTypes';
 import { useAuth } from '../context/AuthContext';
 import { useDialog } from '../context/DialogContext';
 import { AmountText } from './ui/AmountText';
@@ -42,8 +43,8 @@ const WealthTree: React.FC = () => {
   const { profile, user } = useAuth();
   const { toast } = useDialog();
   const [loading, setLoading] = useState(true);
-  const [challenges, setChallenges] = useState<any[]>([]);
-  const [goals, setGoals] = useState<any[]>([]);
+  const [challenges, setChallenges] = useState<ChallengeRecord[]>([]);
+  const [goals, setGoals] = useState<GoalRecord[]>([]);
   const [hasHoldings, setHasHoldings] = useState(false);
 
   const load = useCallback(async () => {
@@ -131,7 +132,7 @@ const WealthTree: React.FC = () => {
     }
   };
 
-  const advanceChallenge = async (challenge: any) => {
+  const advanceChallenge = async (challenge: ChallengeRecord) => {
     const step = challenge.targetValue <= 10 ? 1 : Math.max(1, Math.round(challenge.targetValue / 10));
     const next = Math.min(challenge.targetValue, (Number(challenge.progressValue) || 0) + step);
     try {

@@ -1,5 +1,5 @@
 import { computeTransactionHash } from '../../lib/expenseParser';
-import { mapTransactionRow } from '../../lib/mappers';
+import { mapTransactionRow, type TransactionRow } from '../../lib/mappers';
 
 type Sql = (strings: TemplateStringsArray, ...params: unknown[]) => Promise<unknown>;
 
@@ -106,7 +106,7 @@ export async function insertTransactionsBatch(
     from jsonb_array_elements(${JSON.stringify(payload)}::jsonb) as item
     on conflict do nothing
     returning *
-  `) as Array<Record<string, any>>;
+  `) as TransactionRow[];
 
-  return (inserted ?? []).map((row) => mapTransactionRow(row as any));
+  return (inserted ?? []).map((row) => mapTransactionRow(row));
 }

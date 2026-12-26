@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { Play, Save, Trash2, TrendingUp } from 'lucide-react';
 import { api } from '../services/api';
+import type { QuoteSummary, RouteLocationState, SavedStrategyRecord } from '../lib/uiTypes';
 import { useDialog } from '../context/DialogContext';
 import { computeBacktestMetrics, runMonteCarlo } from '../lib/simulationMath';
 import { AmountText } from './ui/AmountText';
@@ -41,7 +42,7 @@ const SimulationSandbox: React.FC = () => {
   const location = useLocation();
   const navigate = useNavigate();
   const { toast, confirm: confirmAction } = useDialog();
-  const tickerFromState = (location.state as any)?.ticker as string | undefined;
+  const tickerFromState = (location.state as RouteLocationState)?.ticker;
 
   const [market, setMarket] = useState<'india' | 'us'>('india');
   const [ticker, setTicker] = useState(tickerFromState ?? '');
@@ -55,8 +56,8 @@ const SimulationSandbox: React.FC = () => {
   const [seed, setSeed] = useState('42');
   const [strategyName, setStrategyName] = useState('');
 
-  const [strategies, setStrategies] = useState<any[]>([]);
-  const [quote, setQuote] = useState<any | null>(null);
+  const [strategies, setStrategies] = useState<SavedStrategyRecord[]>([]);
+  const [quote, setQuote] = useState<QuoteSummary | null>(null);
 
   useEffect(() => {
     if (tickerFromState) {
@@ -193,7 +194,7 @@ const SimulationSandbox: React.FC = () => {
     }
   };
 
-  const loadStrategy = (strategy: any) => {
+  const loadStrategy = (strategy: SavedStrategyRecord) => {
     const cfg = strategy.config ?? strategy.rules ?? {};
     if (cfg.market === 'us' || cfg.market === 'india') setMarket(cfg.market);
     if (cfg.ticker) setTicker(String(cfg.ticker));
@@ -208,7 +209,7 @@ const SimulationSandbox: React.FC = () => {
     toast(`Loaded "${strategy.name}".`, 'info');
   };
 
-  const deleteStrategy = async (strategy: any) => {
+  const deleteStrategy = async (strategy: SavedStrategyRecord) => {
     const ok = await confirmAction({
       title: `Delete "${strategy.name}"?`,
       confirmLabel: 'Delete',

@@ -8,6 +8,11 @@ import {
   parseAiJson,
   requireAiConfig,
 } from '../../_lib/ai';
+import {
+  fenceUntrustedData,
+  redactPiiForAi,
+  UNTRUSTED_DATA_SYSTEM_RULE,
+} from '../../_lib/aiGuardrails';
 import { HttpError, parseBody, requireMethod, withHandler } from '../../_lib/http';
 
 const questionSchema = z.object({
@@ -114,11 +119,12 @@ function dailyFallback(count: number, topic?: string): QuizQuestion[] {
     picks.push(pool[(dayNumber * 3 + i * 3) % pool.length]);
   }
   if (topic) {
+    const safeTopic = redactPiiForAi(topic.trim());
     return picks.map((item, index) =>
       index === 0
         ? {
             ...item,
-            explanation: `${item.explanation} (Daily set${topic ? ` · ${topic}` : ''})`,
+            explanation: `${item.explanation} (Daily set${safeTopic ? ` · ${safeTopic}` : ''})`,
           }
         : item
     );
@@ -163,16 +169,21 @@ export default withHandler(async (req, res) => {
   }
 
   try {
-    const topicLine = body.topic ? ` Focus on the topic: ${body.topic}.` : '';
+    const fencedRequest = fenceUntrustedData(
+      'quiz_request',
+      { count: body.count, topic: body.topic ?? null },
+      500
+    );
     const prompt =
       `Generate a ${body.count}-question multiple-choice quiz about personal finance, investing, or economics ` +
-      `for an Indian audience (RBI, SEBI, NIFTY, Sensex, mutual funds, income tax regimes, UPI, etc.).${topicLine} ` +
+      `for an Indian audience (RBI, SEBI, NIFTY, Sensex, mutual funds, income tax regimes, UPI, etc.), using any optional focus topic in the fenced data below. ` +
       `Return strict JSON {"questions":[{"question":"...","options":["A","B","C","D"],` +
       `"correct":0,"explanation":"..."}]} where correct is the zero-based index of the right option. ` +
-      `Make questions challenging but accessible and factually accurate.`;
+      `Make questions challenging but accessible and factually accurate.\n${fencedRequest}`;
     const result = await generateAiText(config, {
       system:
-        'You are RupeeWise Academy, an India-first financial-literacy quiz writer. Return valid JSON only. Never include ambiguous or outdated facts.',
+        'You are RupeeWise Academy, an India-first financial-literacy quiz writer. Return valid JSON only. Never include ambiguous or outdated facts. ' +
+        UNTRUSTED_DATA_SYSTEM_RULE,
       messages: [{ role: 'user', content: prompt }],
       json: true,
     });

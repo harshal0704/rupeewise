@@ -1,7 +1,7 @@
 import { requireAuth } from '../_lib/auth';
 import { getDb } from '../_lib/db';
 import { requireMethod, withHandler } from '../_lib/http';
-import { getMutualFund, getQuotes } from '../_lib/marketProviders';
+import { getMutualFund, getQuotes, type MarketQuote } from '../_lib/marketProviders';
 import {
   asBoolean,
   asNumber,
@@ -22,7 +22,7 @@ import {
   type IncomeType,
 } from '../../lib/wealthTools';
 
-type Row = Record<string, any>;
+type Row = Record<string, unknown>;
 
 const INCOME_TYPES: IncomeType[] = ['salaried', 'freelance', 'business', 'student'];
 const NON_ESSENTIAL_CATEGORIES = new Set([
@@ -281,7 +281,9 @@ export default withHandler(async (req, _res) => {
   );
   const [quotes, funds] = await Promise.all([quotePromise, fundPromise]);
 
-  const quoteBySymbol = new Map<string, any>(quotes.map((q: any) => [q.symbol, q] as [string, any]));
+  const quoteBySymbol = new Map<string, MarketQuote>(
+    quotes.map((q) => [q.symbol, q])
+  );
   const concentrationInput: ConcentrationHolding[] = [];
   let portfolioValue = 0;
   let portfolioInvested = 0;
@@ -297,7 +299,9 @@ export default withHandler(async (req, _res) => {
     if (!hasLivePrice || quote?.isStale) isStale = true;
     const quantity = asNumber(row.quantity);
     const avgPrice = asNumber(row.avg_price);
-    const currentPrice = hasLivePrice ? quote.price : avgPrice;
+    const currentPrice = hasLivePrice && quote?.price !== null && quote?.price !== undefined
+      ? quote.price
+      : avgPrice;
     const value = quantity * currentPrice;
     portfolioInvested += quantity * avgPrice;
     portfolioValue += value;

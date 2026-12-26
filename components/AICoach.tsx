@@ -96,7 +96,7 @@ const AICoach: React.FC = () => {
   const loadChat = useCallback(async (targetSession?: string | null) => {
     try {
       const res = await api.chat.list(targetSession ?? undefined);
-      const mapped: ChatMessage[] = ((res.messages ?? []) as ApiChatRow[]).map((m) => ({
+      const mapped: ChatMessage[] = (res.messages ?? []).map((m) => ({
         id: String(m.id),
         role: mapRole(String(m.role)),
         text: String(m.text ?? ''),
@@ -123,7 +123,7 @@ const AICoach: React.FC = () => {
         await loadChat(latestSessionId);
       } else if (active && initial?.messages) {
         setMessages(
-          (initial.messages as ApiChatRow[]).map((m) => ({
+          initial.messages.map((m) => ({
             id: String(m.id),
             role: mapRole(String(m.role)),
             text: String(m.text ?? ''),

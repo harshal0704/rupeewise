@@ -20,14 +20,14 @@ export function isNativePlatform(): boolean {
 export async function triggerHaptic(style: HapticOptions['style'] = 'light'): Promise<void> {
   if (!isNativePlatform()) return;
   try {
-    const mod: any = await import('@capacitor/haptics');
+    const { Haptics, ImpactStyle } = await import('@capacitor/haptics');
     const impactStyle =
       style === 'heavy'
-        ? mod.ImpactStyle?.Heavy ?? 'HEAVY'
+        ? ImpactStyle.Heavy
         : style === 'medium'
-          ? mod.ImpactStyle?.Medium ?? 'MEDIUM'
-          : mod.ImpactStyle?.Light ?? 'LIGHT';
-    await mod.Haptics.impact({ style: impactStyle });
+          ? ImpactStyle.Medium
+          : ImpactStyle.Light;
+    await Haptics.impact({ style: impactStyle });
   } catch {
     // Haptics unavailable — silently ignore.
   }
@@ -36,10 +36,10 @@ export async function triggerHaptic(style: HapticOptions['style'] = 'light'): Pr
 export async function syncNativeChrome(isLight: boolean): Promise<void> {
   if (!isNativePlatform()) return;
   try {
-    const mod: any = await import('@capacitor/status-bar');
-    const style = isLight ? mod.Style?.Light ?? 'LIGHT' : mod.Style?.Dark ?? 'DARK';
-    await mod.StatusBar.setStyle({ style });
-    await mod.StatusBar.setBackgroundColor({ color: isLight ? '#f8fafc' : '#08090a' });
+    const { StatusBar, Style } = await import('@capacitor/status-bar');
+    const style = isLight ? Style.Light : Style.Dark;
+    await StatusBar.setStyle({ style });
+    await StatusBar.setBackgroundColor({ color: isLight ? '#f8fafc' : '#08090a' });
   } catch {
     // Status bar plugin unavailable.
   }
@@ -51,8 +51,8 @@ export async function openExternalUrl(url: string): Promise<void> {
     return;
   }
   try {
-    const browser: any = await import('@capacitor/browser');
-    await browser.Browser.open({ url, presentationStyle: 'fullscreen' });
+    const { Browser } = await import('@capacitor/browser');
+    await Browser.open({ url, presentationStyle: 'fullscreen' });
   } catch {
     if (typeof window !== 'undefined') window.location.assign(url);
   }
@@ -96,8 +96,8 @@ export async function initNativeBridge(options: NativeBridgeOptions): Promise<()
 
   // Splash screen: hide once the shell is ready.
   try {
-    const splash: any = await import('@capacitor/splash-screen');
-    await splash.SplashScreen?.hide?.().catch?.(() => undefined);
+    const { SplashScreen } = await import('@capacitor/splash-screen');
+    await SplashScreen.hide().catch(() => undefined);
   } catch {
     // ignore
   }
@@ -109,19 +109,21 @@ export async function initNativeBridge(options: NativeBridgeOptions): Promise<()
   }
 
   try {
-    const appMod: any = await import('@capacitor/app');
+    const { App } = await import('@capacitor/app');
 
-    const backListener = await appMod.App.addListener('backButton', () => {
+    const backListener = await App.addListener('backButton', () => {
       if (handleBackButton()) return;
       if (window.history.length > 1) {
         window.history.back();
       } else if (options.onExit) {
         options.onExit();
       } else {
-        appMod.App.exitApp();
+        App.exitApp();
       }
     });
-    cleanups.push(() => backListener?.remove?.());
+    cleanups.push(() => {
+      void backListener.remove();
+    });
 
     const handleUrl = (raw: string) => {
       const parsed = parseDeepLinkPath(
@@ -131,13 +133,15 @@ export async function initNativeBridge(options: NativeBridgeOptions): Promise<()
       if (parsed) options.onDeepLink(parsed);
     };
 
-    const urlListener = await appMod.App.addListener('appUrlOpen', (event: any) => {
+    const urlListener = await App.addListener('appUrlOpen', (event: { url?: string }) => {
       if (event?.url) handleUrl(String(event.url));
     });
-    cleanups.push(() => urlListener?.remove?.());
+    cleanups.push(() => {
+      void urlListener.remove();
+    });
 
     // Cold launch from an App/Universal Link.
-    const launch = await appMod.App.getLaunchUrl().catch(() => null);
+    const launch = await App.getLaunchUrl().catch(() => null);
     if (launch?.url) handleUrl(String(launch.url));
   } catch {
     // Capacitor app plugin unavailable.

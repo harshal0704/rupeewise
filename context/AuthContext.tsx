@@ -84,8 +84,16 @@ function normalizeProfile(raw: unknown): AuthProfile | null {
 }
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const sessionState: any = (authClient as any).useSession
-    ? (authClient as any).useSession()
+  const clientWithHook = authClient as {
+    useSession?: () => {
+      data?: { user?: { id?: string; email?: string; name?: string | null; image?: string | null } } | null;
+      isPending?: boolean;
+      error?: unknown;
+      refetch?: () => Promise<unknown>;
+    };
+  };
+  const sessionState = clientWithHook.useSession
+    ? clientWithHook.useSession()
     : { data: null, isPending: false, error: null, refetch: async () => undefined };
 
   const [snapshot, setSnapshot] = useState<{ user: AuthUser | null; token: string | null }>({

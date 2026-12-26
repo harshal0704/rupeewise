@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Award, BookOpen, Plus, Trash2, TrendingUp } from 'lucide-react';
 import { api } from '../services/api';
+import type { PaperTradeRecord, PaperTradeSummary } from '../lib/uiTypes';
 import { useDialog } from '../context/DialogContext';
 import { computeTradeExpectancy } from '../lib/portfolioMath';
 import { todayIST } from '../lib/format';
@@ -30,8 +31,8 @@ const emptyForm = {
 const PaperTradingJournal: React.FC = () => {
   const { toast, confirm: confirmAction } = useDialog();
   const [loading, setLoading] = useState(true);
-  const [trades, setTrades] = useState<any[]>([]);
-  const [summary, setSummary] = useState<any>(null);
+  const [trades, setTrades] = useState<PaperTradeRecord[]>([]);
+  const [summary, setSummary] = useState<PaperTradeSummary | null>(null);
 
   const [formOpen, setFormOpen] = useState(false);
   const [form, setForm] = useState(emptyForm);
@@ -75,7 +76,7 @@ const PaperTradingJournal: React.FC = () => {
   );
 
   const strategyBreakdown = useMemo(() => {
-    const map = new Map<string, any[]>();
+    const map = new Map<string, PaperTradeRecord[]>();
     for (const trade of closedTrades) {
       const tag = (trade.strategyTag || 'Untagged').trim();
       const list = map.get(tag) ?? [];
@@ -159,7 +160,7 @@ const PaperTradingJournal: React.FC = () => {
     }
   };
 
-  const deleteTrade = async (trade: any) => {
+  const deleteTrade = async (trade: PaperTradeRecord) => {
     const ok = await confirmAction({
       title: `Delete ${trade.symbol} trade?`,
       confirmLabel: 'Delete',
@@ -367,7 +368,7 @@ const PaperTradingJournal: React.FC = () => {
               <label className={labelClass}>Exchange</label>
               <select
                 value={form.exchange}
-                onChange={(e) => setForm({ ...form, exchange: e.target.value as any })}
+                onChange={(e) => setForm({ ...form, exchange: e.target.value as 'NSE' | 'BSE' | 'US' })}
                 className={inputClass}
               >
                 <option value="NSE">NSE</option>
@@ -379,7 +380,7 @@ const PaperTradingJournal: React.FC = () => {
               <label className={labelClass}>Direction</label>
               <select
                 value={form.direction}
-                onChange={(e) => setForm({ ...form, direction: e.target.value as any })}
+                onChange={(e) => setForm({ ...form, direction: e.target.value as 'long' | 'short' })}
                 className={inputClass}
               >
                 <option value="long">Long</option>

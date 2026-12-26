@@ -20,7 +20,49 @@ jobs:
       - run: npm run typecheck
       - run: npm run test
       - run: npm run build
+      - name: Check bundle budgets
+        run: npm run check:budgets
       - name: Verify api/index.js bundle is up to date
         run: git diff --exit-code api/index.js
       - name: Check production dependency audit
         run: npm audit --omit=dev
+
+  db-rls:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: ci_password
+          POSTGRES_DB: rupeewise_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql://postgres:ci_password@localhost:5432/rupeewise_ci
+      CI_REQUIRE_DB: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+      - run: npm ci
+      - name: Seed Neon Auth shim & non-superuser RLS test role
+        run: |
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f scripts/docker-init-neon-auth.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "DO \$\$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'rupeewise_rls_tester') THEN CREATE ROLE rupeewise_rls_tester NOLOGIN NOBYPASSRLS; END IF; END \$\$;"
+      - name: Apply migrations (first run)
+        run: npm run db:migrate
+      - name: Apply migrations (second run — idempotency)
+        run: npm run db:migrate
+      - name: Grant non-superuser role access & run RLS isolation checks
+        run: |
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "GRANT USAGE ON SCHEMA public, auth, neon_auth TO rupeewise_rls_tester; GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO rupeewise_rls_tester;"
+          npx vitest run tests/dbRls.integration.test.ts

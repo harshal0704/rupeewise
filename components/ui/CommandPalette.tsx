@@ -21,6 +21,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { api } from '../../services/api';
+import type { SearchResultItem } from '../../lib/uiTypes';
 import { formatINR } from '../../lib/format';
 import { registerBackHandler } from '../../lib/native';
 
@@ -127,7 +128,7 @@ const CommandPalette: React.FC<CommandPaletteProps> = ({ open, onClose }) => {
   const navigate = useNavigate();
   const inputRef = useRef<HTMLInputElement | null>(null);
   const [query, setQuery] = useState('');
-  const [results, setResults] = useState<any[]>([]);
+  const [results, setResults] = useState<SearchResultItem[]>([]);
   const [loading, setLoading] = useState(false);
   const [activeIndex, setActiveIndex] = useState(0);
 
@@ -159,8 +160,9 @@ const CommandPalette: React.FC<CommandPaletteProps> = ({ open, onClose }) => {
     setLoading(true);
     const timer = window.setTimeout(async () => {
       try {
-        const res: any = await api.market.search(q);
-        if (!cancelled) setResults(Array.isArray(res?.results) ? res.results.slice(0, 8) : []);
+        const res = await api.market.search(q);
+        const list = (res as { results?: SearchResultItem[] }).results;
+        if (!cancelled) setResults(Array.isArray(list) ? list.slice(0, 8) : []);
       } catch {
         if (!cancelled) setResults([]);
       } finally {

@@ -10,6 +10,13 @@ import {
   Trash2,
 } from 'lucide-react';
 import { api } from '../services/api';
+import type {
+  ConcentrationData,
+  ExchangeCode,
+  HoldingAssetType,
+  HoldingRecord,
+  PortfolioSummary,
+} from '../lib/uiTypes';
 import { useDialog } from '../context/DialogContext';
 import { todayIST } from '../lib/format';
 import { PageHeader } from './ui/PageHeader';
@@ -132,9 +139,9 @@ function parseTradeCsv(text: string): Array<{ symbol: string; quantity: number; 
 const Portfolio: React.FC = () => {
   const { toast, confirm: confirmAction } = useDialog();
   const [loading, setLoading] = useState(true);
-  const [holdings, setHoldings] = useState<any[]>([]);
-  const [summary, setSummary] = useState<any>(null);
-  const [concentration, setConcentration] = useState<any>({ warnings: [], rebalanceHints: [], sectorWeights: [] });
+  const [holdings, setHoldings] = useState<HoldingRecord[]>([]);
+  const [summary, setSummary] = useState<PortfolioSummary | null>(null);
+  const [concentration, setConcentration] = useState<ConcentrationData>({ warnings: [], rebalanceHints: [], sectorWeights: [] });
   const [isStale, setIsStale] = useState(false);
 
   const [formOpen, setFormOpen] = useState(false);
@@ -176,13 +183,13 @@ const Portfolio: React.FC = () => {
     setFormOpen(true);
   };
 
-  const openEdit = (holding: any) => {
+  const openEdit = (holding: HoldingRecord) => {
     setForm({
       id: holding.id,
       symbol: holding.symbol ?? '',
       name: holding.name ?? '',
-      type: (holding.type as any) ?? 'stock',
-      exchange: (holding.exchange as any) ?? 'NSE',
+      type: (holding.type as HoldingAssetType) ?? 'stock',
+      exchange: (holding.exchange as ExchangeCode) ?? 'NSE',
       quantity: String(holding.quantity ?? ''),
       avgPrice: String(holding.avgPrice ?? ''),
       acquiredAt: String(holding.acquiredAt ?? '').slice(0, 10),
@@ -242,7 +249,7 @@ const Portfolio: React.FC = () => {
     }
   };
 
-  const deleteHolding = async (holding: any) => {
+  const deleteHolding = async (holding: HoldingRecord) => {
     const ok = await confirmAction({
       title: `Remove ${holding.symbol}?`,
       message: 'This removes the holding from your portfolio tracker.',
@@ -387,7 +394,7 @@ const Portfolio: React.FC = () => {
             <div className="rounded-3xl border border-surface-3 bg-surface-1 p-4">
               <h2 className="text-sm font-bold">Rebalancing hints</h2>
               <div className="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-2">
-                {rebalanceHints.map((hint: any) => (
+                {rebalanceHints.map((hint) => (
                   <div
                     key={hint.symbol}
                     className="rounded-2xl bg-surface-2 px-3 py-2.5 flex items-center justify-between text-xs"
@@ -410,7 +417,7 @@ const Portfolio: React.FC = () => {
             <div className="rounded-3xl border border-surface-3 bg-surface-1 p-4">
               <h2 className="text-sm font-bold">Sector allocation</h2>
               <div className="mt-3 flex flex-wrap gap-2">
-                {sectorWeights.map((sector: any) => (
+                {sectorWeights.map((sector) => (
                   <span
                     key={sector.sector}
                     className="rounded-full border border-surface-3 bg-surface-2 px-3 py-1 text-xs"
@@ -574,7 +581,7 @@ const Portfolio: React.FC = () => {
               <label className={labelClass}>Exchange / source</label>
               <select
                 value={form.exchange}
-                onChange={(e) => setForm({ ...form, exchange: e.target.value as any })}
+                onChange={(e) => setForm({ ...form, exchange: e.target.value as ExchangeCode })}
                 className={inputClass}
               >
                 {EXCHANGES.map((ex) => (
@@ -597,7 +604,7 @@ const Portfolio: React.FC = () => {
               <label className={labelClass}>Asset type</label>
               <select
                 value={form.type}
-                onChange={(e) => setForm({ ...form, type: e.target.value as any })}
+                onChange={(e) => setForm({ ...form, type: e.target.value as HoldingAssetType })}
                 className={inputClass}
               >
                 {TYPES.map((type) => (

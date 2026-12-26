@@ -6,12 +6,11 @@ import {
   requireMethod,
   withHandler,
 } from '../../_lib/http';
+import { enforceWriteRateLimit } from '../../_lib/rateLimit';
 import { mapTaxRecordRow } from '../../_lib/rowMappers';
-import { validationError } from '../../_lib/rest';
+import { type DbRow, validationError } from '../../_lib/rest';
 import { SUPPORTED_FYS } from '../../../lib/taxEngine';
 import { taxRecordInputSchema } from '../../../lib/validators';
-
-type Row = Record<string, any>;
 
 function normalizeFy(raw: string): string {
   const fy = raw.trim();
@@ -21,7 +20,7 @@ function normalizeFy(raw: string): string {
   return fy;
 }
 
-export default withHandler(async (req, _res) => {
+export default withHandler(async (req, res) => {
   const method = requireMethod(req, 'GET', 'PUT');
   const { userId } = await requireAuth(req);
   const sql = getDb();
@@ -35,7 +34,7 @@ export default withHandler(async (req, _res) => {
         select * from public.tax_records
         where user_id = ${userId} and financial_year = ${financialYear}
         limit 1
-      `) as Row[];
+      `) as DbRow[];
       const record = rows[0] ? mapTaxRecordRow(rows[0]) : null;
       return { financialYear, record, records: record ? [record] : [] };
     }
@@ -44,7 +43,7 @@ export default withHandler(async (req, _res) => {
       select * from public.tax_records
       where user_id = ${userId}
       order by financial_year asc
-    `) as Row[];
+    `) as DbRow[];
     const records = rows.map(mapTaxRecordRow);
     return {
       records,
@@ -53,6 +52,12 @@ export default withHandler(async (req, _res) => {
     };
   }
 
+  await enforceWriteRateLimit(res, {
+    userId,
+    endpoint: 'write:tax:records',
+    limit: 40,
+    windowSeconds: 60,
+  });
   const input = await parseBody(req, taxRecordInputSchema);
   const financialYear = normalizeFy(input.financialYear);
   const rows = (await sql`
@@ -73,6 +78,6 @@ export default withHandler(async (req, _res) => {
       is_sample = false,
       updated_at = now()
     returning *
-  `) as Row[];
+  `) as DbRow[];
   return { financialYear, record: mapTaxRecordRow(rows[0]) };
 });

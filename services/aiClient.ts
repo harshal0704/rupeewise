@@ -58,7 +58,7 @@ export interface AiParseDocumentResponse {
   provider: string;
   model: string | null;
   usage?: Record<string, unknown> | null;
-  data: Record<string, any>;
+  data: Record<string, unknown>;
   badge?: string;
 }
 

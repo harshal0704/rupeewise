@@ -8,12 +8,12 @@ import {
   requireMethod,
   withHandler,
 } from '../_lib/http';
-import { getMutualFund, getQuotes } from '../_lib/marketProviders';
+import { getMutualFund, getQuotes, type MarketQuote } from '../_lib/marketProviders';
 import { mapWatchlistRow } from '../_lib/rowMappers';
 import { asString, readOptionalJsonObject } from '../_lib/rest';
 import { watchlistInputSchema } from '../../lib/validators';
 
-type Row = Record<string, any>;
+type Row = Record<string, unknown>;
 
 function yahooSymbol(symbol: string, exchange: string | null): string {
   const raw = symbol.trim().toUpperCase();
@@ -81,7 +81,9 @@ export default withHandler(async (req, _res) => {
       ),
     ]);
 
-    const quoteBySymbol = new Map<string, any>(quotes.map((q: any) => [q.symbol, q] as [string, any]));
+    const quoteBySymbol = new Map<string, MarketQuote>(
+      quotes.map((q) => [q.symbol, q])
+    );
     let isStale = false;
     const byId = new Map<string, Record<string, unknown>>();
 

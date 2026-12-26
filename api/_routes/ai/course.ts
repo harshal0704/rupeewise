@@ -8,6 +8,11 @@ import {
   parseAiJson,
   requireAiConfig,
 } from '../../_lib/ai';
+import {
+  fenceUntrustedData,
+  redactPiiForAi,
+  UNTRUSTED_DATA_SYSTEM_RULE,
+} from '../../_lib/aiGuardrails';
 import { HttpError, parseBody, requireMethod, withHandler } from '../../_lib/http';
 
 const lessonSchema = z.object({
@@ -27,7 +32,7 @@ const courseSchema = z.object({
 });
 
 function fallbackCourse(topic: string, level: string) {
-  const cleanTopic = topic.trim();
+  const cleanTopic = redactPiiForAi(topic.trim());
   return {
     title: `${cleanTopic} — Quick Crash Course`,
     description: `A ${level}-friendly starter course on ${cleanTopic}, grounded in Indian personal-finance context.`,
@@ -125,16 +130,22 @@ export default withHandler(async (req, res) => {
   }
 
   try {
+    const fencedRequest = fenceUntrustedData(
+      'course_request',
+      { topic: body.topic, level: body.level },
+      500
+    );
     const prompt =
-      `Create a comprehensive, short financial course about: "${body.topic}" for a ${body.level} Indian investor. ` +
+      `Create a comprehensive, short financial course based on the topic and level in the fenced data below, tailored for an Indian investor. ` +
       `Return strict JSON with: title, description (one sentence), icon (a Lucide icon name like BookOpen, TrendingUp, ` +
       `Shield, BarChart2, DollarSign, Globe, Zap, FileText), color (Tailwind text class), bg (Tailwind bg class), ` +
       `category, and lessons — an array of exactly 3 lessons, each with title, duration (e.g. "5 min"), and content ` +
       `(a detailed Markdown string with examples, pros/cons, Indian context where relevant, and a summary). ` +
-      `Use only accurate general education; never promise returns or invent live prices.`;
+      `Use only accurate general education; never promise returns or invent live prices.\n${fencedRequest}`;
     const generated = await generateAiText(config, {
       system:
-        'You are RupeeWise Academy, an India-first personal-finance educator. Return valid JSON only. Never give guaranteed returns or personalised investment advice.',
+        'You are RupeeWise Academy, an India-first personal-finance educator. Return valid JSON only. Never give guaranteed returns or personalised investment advice. ' +
+        UNTRUSTED_DATA_SYSTEM_RULE,
       messages: [{ role: 'user', content: prompt }],
       json: true,
     });

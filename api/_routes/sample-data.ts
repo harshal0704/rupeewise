@@ -12,8 +12,8 @@ import { checkRateLimit } from '../_lib/rateLimit';
 import { istDaysAgo } from '../_lib/rest';
 import { sampleDataInputSchema } from '../../lib/validators';
 
-type Sql = ((strings: TemplateStringsArray, ...params: unknown[]) => any) & {
-  transaction: (queries: unknown[]) => Promise<any[]>;
+type Sql = ((strings: TemplateStringsArray, ...params: unknown[]) => unknown) & {
+  transaction: (queries: unknown[]) => Promise<unknown[]>;
 };
 
 interface SampleTransaction {

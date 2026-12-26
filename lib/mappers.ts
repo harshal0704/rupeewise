@@ -257,18 +257,18 @@ export function mapHoldingRow(row: HoldingRow) {
 }
 
 export function mapGoalRow(row: Record<string, unknown>) {
-  const camel = mapRowKeys<Record<string, any>>(row);
+  const camel = mapRowKeys<Record<string, unknown>>(row);
   return {
-    id: camel.id,
-    userId: camel.userId,
-    name: camel.name,
+    id: String(camel.id ?? ''),
+    userId: String(camel.userId ?? ''),
+    name: String(camel.name ?? ''),
     target_amount: Number(camel.targetAmount ?? 0),
     targetAmount: Number(camel.targetAmount ?? 0),
     current_amount: Number(camel.currentAmount ?? 0),
     currentAmount: Number(camel.currentAmount ?? 0),
-    deadline: camel.deadline ?? null,
-    category: camel.category ?? 'General',
-    icon: camel.icon ?? 'Target',
+    deadline: typeof camel.deadline === 'string' ? camel.deadline : null,
+    category: typeof camel.category === 'string' ? camel.category : 'General',
+    icon: typeof camel.icon === 'string' ? camel.icon : 'Target',
     monthlyContribution: Number(camel.monthlyContribution ?? 0),
     expectedReturnPct: Number(camel.expectedReturnPct ?? 10),
     isSample: Boolean(camel.isSample),

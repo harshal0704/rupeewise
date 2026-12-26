@@ -4,7 +4,7 @@ import { fetchNews } from '../_lib/marketProviders';
 
 export default withHandler(async (req, res) => {
   requireMethod(req, 'GET');
-  enforcePublicRateLimit(req, res, 'news', 60, 60);
+  await enforcePublicRateLimit(req, res, 'news', 60, 60);
 
   const payload = await fetchNews({ now: new Date() });
   setPublicCache(res, 600);

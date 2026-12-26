@@ -66,6 +66,12 @@ const RULES = [
     regex: /\b(?:gsk_[A-Za-z0-9]{16,}|AIza[0-9A-Za-z_-]{25,}|sk-[A-Za-z0-9]{20,})\b/g,
     message: 'Possible hardcoded API secret detected',
   },
+  {
+    name: 'no-explicit-any',
+    files: sourceFiles,
+    regex: /(?::\s*any\b|\bas\s+any\b|[<,]\s*any\s*[>,]|\bany\[\])/g,
+    message: 'Use unknown, DbRow, or an explicit interface instead of any',
+  },
 ];
 
 const failures = [];
