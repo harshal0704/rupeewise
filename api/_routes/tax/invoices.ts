@@ -1,6 +1,11 @@
 import { z } from 'zod';
 import { requireAuth } from '../../_lib/auth';
-import { deleteBlobKeys } from '../../_lib/blobs';
+import {
+  assertOwnedBlobKey,
+  assertSafeDocumentUrl,
+  deleteBlobKeys,
+  isOwnedBlobKey,
+} from '../../_lib/blobs';
 import { getDb } from '../../_lib/db';
 import { HttpError, parseBody, requireMethod, withHandler } from '../../_lib/http';
 import { mapInvoiceRow } from '../../_lib/rowMappers';
@@ -54,6 +59,8 @@ export default withHandler(async (req, _res) => {
 
   if (method === 'POST') {
     const input = await parseBody(req, invoiceInputSchema);
+    const fileUrl = assertSafeDocumentUrl(input.fileUrl);
+    const blobKey = assertOwnedBlobKey(input.blobKey, 'invoice', userId);
     const computedTotal =
       input.totalAmount ??
       ((input.subtotal ?? 0) + (input.taxAmount ?? 0) || undefined);
@@ -65,7 +72,7 @@ export default withHandler(async (req, _res) => {
         expense_type, status, journal_entry, anomaly_flag, anomaly_reason
       )
       values (
-        ${userId}, ${input.fileUrl ?? null}, ${input.blobKey ?? null},
+        ${userId}, ${fileUrl}, ${blobKey},
         ${input.fileName}, ${input.fileType ?? null}, ${input.vendorName ?? null},
         ${input.invoiceNumber ?? null}, ${input.invoiceDate ?? null}::date,
         ${input.dueDate ?? null}::date, ${input.subtotal ?? null},
@@ -84,6 +91,12 @@ export default withHandler(async (req, _res) => {
 
   if (method === 'PATCH') {
     const input = await parseBody(req, invoicePatchBodySchema);
+    const fileUrl =
+      input.fileUrl !== undefined ? assertSafeDocumentUrl(input.fileUrl) : undefined;
+    const blobKey =
+      input.blobKey !== undefined
+        ? assertOwnedBlobKey(input.blobKey, 'invoice', userId)
+        : undefined;
     const existingRows = (await sql`
       select * from public.invoices
       where id = ${input.id} and user_id = ${userId}
@@ -93,8 +106,8 @@ export default withHandler(async (req, _res) => {
     if (!existing) throw new HttpError(404, 'Invoice not found', 'NOT_FOUND');
 
     const merged = {
-      file_url: input.fileUrl !== undefined ? input.fileUrl : existing.file_url ?? null,
-      blob_key: input.blobKey !== undefined ? input.blobKey : existing.blob_key ?? null,
+      file_url: fileUrl !== undefined ? fileUrl : existing.file_url ?? null,
+      blob_key: blobKey !== undefined ? blobKey : existing.blob_key ?? null,
       file_name: input.fileName ?? existing.file_name,
       file_type: input.fileType !== undefined ? input.fileType : existing.file_type ?? null,
       vendor_name: input.vendorName !== undefined ? input.vendorName : existing.vendor_name ?? null,
@@ -181,7 +194,7 @@ export default withHandler(async (req, _res) => {
     returning id, blob_key
   `) as Row[];
   if (!deleted[0]) throw new HttpError(404, 'Invoice not found', 'NOT_FOUND');
-  if (deleted[0].blob_key) {
+  if (isOwnedBlobKey(deleted[0].blob_key, 'invoice', userId)) {
     await deleteBlobKeys([deleted[0].blob_key]);
   }
   return { deleted: true, id };

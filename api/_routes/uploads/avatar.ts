@@ -3,6 +3,7 @@ import { put } from '@vercel/blob';
 import { z } from 'zod';
 import { requireAuth } from '../../_lib/auth';
 import { enforceAiRateLimit } from '../../_lib/ai';
+import { deleteBlobKeys, extractOwnedBlobKeyFromUrl } from '../../_lib/blobs';
 import { getDb } from '../../_lib/db';
 import { HttpError, parseBody, requireMethod, withHandler } from '../../_lib/http';
 
@@ -65,6 +66,12 @@ export default withHandler(async (req, res) => {
   const vercelToken = process.env.BLOB_READ_WRITE_TOKEN?.trim();
   if (vercelToken) {
     try {
+      const sql = getDb();
+      const prevRows = (await sql`
+        select avatar_url from public.profiles where id = ${userId} limit 1
+      `) as Array<{ avatar_url?: string | null }>;
+      const prevKey = extractOwnedBlobKeyFromUrl(prevRows[0]?.avatar_url, 'avatar', userId);
+
       const blob = await put(pathname, buffer, {
         access: 'public',
         contentType,
@@ -72,12 +79,15 @@ export default withHandler(async (req, res) => {
         addRandomSuffix: true,
       });
 
-      const sql = getDb();
       await sql`
         update public.profiles
         set avatar_url = ${blob.url}, updated_at = now()
         where id = ${userId}
       `;
+
+      if (prevKey && prevKey !== blob.pathname) {
+        void deleteBlobKeys([prevKey]);
+      }
 
       return { url: blob.url, pathname: blob.pathname, provider: 'vercel-blob' };
     } catch (error) {
@@ -90,6 +100,9 @@ export default withHandler(async (req, res) => {
   const apiKey = process.env.CLOUDINARY_API_KEY?.trim();
   const apiSecret = process.env.CLOUDINARY_API_SECRET?.trim();
   if (cloudName && apiKey && apiSecret) {
+    if (!/^[a-zA-Z0-9_-]+$/.test(cloudName)) {
+      throw new HttpError(503, 'Upload storage is misconfigured.', 'UPLOAD_NOT_CONFIGURED');
+    }
     const timestamp = Math.floor(Date.now() / 1000);
     const folder = `rupeewise/avatar/${userId}`;
     const signature = createHash('sha1')

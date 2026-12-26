@@ -3,6 +3,7 @@ import { aiParseDocumentInputSchema } from '../../../lib/validators';
 import { mapExtractedItrData } from '../../../lib/mappers';
 import { requireAuth } from '../../_lib/auth';
 import { enforceAiRateLimit, generateAiText, parseAiJson, requireAiConfig } from '../../_lib/ai';
+import { fenceUntrustedData, UNTRUSTED_DATA_SYSTEM_RULE } from '../../_lib/aiGuardrails';
 import { HttpError, parseBody, requireMethod, withHandler } from '../../_lib/http';
 
 const itrSchema = z.object({
@@ -59,6 +60,7 @@ const bankSchema = z.object({
     date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
     merchant: z.string().trim().min(1).max(300),
     amount: z.number().finite().positive(),
+    type: z.enum(['debit', 'credit']).optional().default('debit'),
   })).min(1),
 });
 
@@ -93,17 +95,18 @@ export default withHandler(async (req, res) => {
       : { mimeType: 'application/octet-stream', base64: body.imageBase64 };
   }
 
+  const fencedText = fenceUntrustedData('document_text', body.text ?? '', 40_000);
   let prompt: string;
   if (body.kind === 'itr') {
-    prompt = `You are analyzing an Indian ITR/Form 16 document. As a Chartered Accountant, extract strict JSON with assessmentYear, financialYear, regime, formType, pan, grossIncome, totalIncome, totalDeductions, taxableIncome, taxPaid, refundAmount, incomeSources, deductions, and summary. Source text: ${body.text ?? ''}`;
+    prompt = `You are analyzing an Indian ITR/Form 16 document. As a Chartered Accountant, extract strict JSON with assessmentYear, financialYear, regime, formType, pan, grossIncome, totalIncome, totalDeductions, taxableIncome, taxPaid, refundAmount, incomeSources, deductions, and summary.\nSource text:\n${fencedText}`;
   } else if (body.kind === 'invoice') {
-    prompt = `You are an Indian Chartered Accountant analyzing an invoice or receipt. Extract strict JSON with vendorName, invoiceNumber, invoiceDate, dueDate, subtotal, taxAmount, totalAmount, currency, gstNumber, lineItems, category, expenseType, journalEntry, and summary. Source text: ${body.text ?? ''}`;
+    prompt = `You are an Indian Chartered Accountant analyzing an invoice or receipt. Extract strict JSON with vendorName, invoiceNumber, invoiceDate, dueDate, subtotal, taxAmount, totalAmount, currency, gstNumber, lineItems, category, expenseType, journalEntry, and summary.\nSource text:\n${fencedText}`;
   } else {
-    prompt = `Parse this bank statement text into strict JSON {"transactions":[{"date":"YYYY-MM-DD","merchant":"...","amount":123}]}. Ignore balance-only alerts and OTPs. Text: ${body.text ?? ''}`;
+    prompt = `Parse this bank statement text into strict JSON {"transactions":[{"date":"YYYY-MM-DD","merchant":"...","amount":123,"type":"debit"}]}. Set type to "credit" for deposits/salary/refunds and "debit" for spends/withdrawals. Ignore balance-only alerts and OTPs.\nSource text:\n${fencedText}`;
   }
 
   const generated = await generateAiText(config, {
-    system: 'You are an Indian Chartered Accountant. Produce only valid structured JSON and never infer unsupported numeric values.',
+    system: `You are an Indian Chartered Accountant. Produce only valid structured JSON and never infer unsupported numeric values. ${UNTRUSTED_DATA_SYSTEM_RULE}`,
     messages: [{ role: 'user', content: prompt }],
     json: true,
     image,

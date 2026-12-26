@@ -19,6 +19,20 @@ interface ChatMessage {
   local?: boolean;
 }
 
+interface ApiChatRow {
+  id: string | number;
+  role: string;
+  text?: string | null;
+  timestamp?: string;
+}
+
+interface ItrDocSummary {
+  id?: string;
+  fileName?: string;
+  blobKey?: string | null;
+  extractedData?: Record<string, unknown>;
+}
+
 interface SessionInfo {
   sessionId: string;
   messageCount: number;
@@ -32,24 +46,57 @@ function mapRole(role: string): 'user' | 'assistant' {
 
 const AICoach: React.FC = () => {
   const { toast, confirm: confirmAction } = useDialog();
-  const { profile } = useAuth();
+  const { user, profile } = useAuth();
+  const draftKey = `rupeewise_draft_coach_composer_${user?.id ?? 'guest'}`;
 
   const [loading, setLoading] = useState(true);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [sessions, setSessions] = useState<SessionInfo[]>([]);
   const [sessionId, setSessionId] = useState<string | null>(null);
-  const [input, setInput] = useState('');
+  const [input, setInput] = useState(() => {
+    try {
+      return localStorage.getItem(`rupeewise_draft_coach_composer_${user?.id ?? 'guest'}`) ?? '';
+    } catch {
+      return '';
+    }
+  });
   const [sending, setSending] = useState(false);
   const [error, setError] = useState('');
   const [historyOpen, setHistoryOpen] = useState(false);
   const [quickPrompts, setQuickPrompts] = useState<string[]>([]);
-  const [itrDocs, setItrDocs] = useState<any[]>([]);
+  const [itrDocs, setItrDocs] = useState<ItrDocSummary[]>([]);
+  const [openingItr, setOpeningItr] = useState(false);
+  const hydratedDraftKeyRef = useRef(draftKey);
   const bottomRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (hydratedDraftKeyRef.current === draftKey) return;
+    hydratedDraftKeyRef.current = draftKey;
+    try {
+      const saved = localStorage.getItem(draftKey) ?? '';
+      setInput(saved);
+    } catch {
+      setInput('');
+    }
+  }, [draftKey]);
+
+  const updateInput = useCallback(
+    (next: string) => {
+      setInput(next);
+      try {
+        if (next.trim()) localStorage.setItem(draftKey, next);
+        else localStorage.removeItem(draftKey);
+      } catch {
+        // ignore storage failures
+      }
+    },
+    [draftKey]
+  );
 
   const loadChat = useCallback(async (targetSession?: string | null) => {
     try {
       const res = await api.chat.list(targetSession ?? undefined);
-      const mapped: ChatMessage[] = (res.messages ?? []).map((m: any) => ({
+      const mapped: ChatMessage[] = ((res.messages ?? []) as ApiChatRow[]).map((m) => ({
         id: String(m.id),
         role: mapRole(String(m.role)),
         text: String(m.text ?? ''),
@@ -76,7 +123,7 @@ const AICoach: React.FC = () => {
         await loadChat(latestSessionId);
       } else if (active && initial?.messages) {
         setMessages(
-          initial.messages.map((m: any) => ({
+          (initial.messages as ApiChatRow[]).map((m) => ({
             id: String(m.id),
             role: mapRole(String(m.role)),
             text: String(m.text ?? ''),
@@ -159,7 +206,7 @@ const AICoach: React.FC = () => {
     if (!text || sending) return;
     setError('');
     setSending(true);
-    setInput('');
+    updateInput('');
 
     const tempUserId = `local-user-${Date.now()}`;
     setMessages((prev) => [
@@ -235,7 +282,7 @@ const AICoach: React.FC = () => {
     } catch (err) {
       setError(err instanceof Error ? err.message : 'The AI coach is unavailable right now.');
       setMessages((prev) => prev.filter((msg) => msg.id !== tempUserId));
-      setInput(text);
+      updateInput(text);
     } finally {
       setSending(false);
     }
@@ -245,8 +292,31 @@ const AICoach: React.FC = () => {
     if (itrDocs.length === 0) return null;
     const latest = itrDocs[0];
     const data = mapExtractedItrData(latest.extractedData ?? {});
-    return { fileName: latest.fileName, data };
+    return { fileName: latest.fileName, blobKey: latest.blobKey ?? null, data };
   }, [itrDocs]);
+
+  const handleOpenItrFile = async () => {
+    if (!canonicalItr?.blobKey || openingItr) return;
+    setOpeningItr(true);
+    try {
+      const blob = await aiClient.fetchPrivateDocument('itr', canonicalItr.blobKey);
+      const url = URL.createObjectURL(blob);
+      const win = window.open(url, '_blank', 'noopener,noreferrer');
+      if (!win) {
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = canonicalItr.fileName || 'itr-document';
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+      }
+      window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    } catch (err) {
+      toast(err instanceof Error ? err.message : 'Could not open ITR file.', 'error');
+    } finally {
+      setOpeningItr(false);
+    }
+  };
 
   return (
     <div className="space-y-4">
@@ -275,15 +345,27 @@ const AICoach: React.FC = () => {
       />
 
       {canonicalItr && (
-        <div className="rounded-2xl border border-surface-3 bg-surface-1 px-4 py-3 text-xs text-text-secondary">
-          Latest ITR document <span className="font-semibold text-text-main">{canonicalItr.fileName}</span>
-          {canonicalItr.data.totalIncome !== undefined && (
-            <>
-              {' '}· total income{' '}
-              <AmountText value={canonicalItr.data.totalIncome} compact />
-            </>
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-surface-3 bg-surface-1 px-4 py-3 text-xs text-text-secondary">
+          <div>
+            Latest ITR document <span className="font-semibold text-text-main">{canonicalItr.fileName}</span>
+            {canonicalItr.data.totalIncome !== undefined && (
+              <>
+                {' '}· total income{' '}
+                <AmountText value={canonicalItr.data.totalIncome} compact />
+              </>
+            )}
+            {canonicalItr.data.regime && <> · {canonicalItr.data.regime} regime</>}
+          </div>
+          {canonicalItr.blobKey && (
+            <button
+              type="button"
+              onClick={() => void handleOpenItrFile()}
+              disabled={openingItr}
+              className="rounded-lg border border-surface-3 bg-surface-2 px-2.5 py-1 text-[11px] font-semibold text-text-main hover:border-primary/40 disabled:opacity-50"
+            >
+              {openingItr ? 'Opening…' : 'Open file'}
+            </button>
           )}
-          {canonicalItr.data.regime && <> · {canonicalItr.data.regime} regime</>}
         </div>
       )}
 
@@ -399,7 +481,7 @@ const AICoach: React.FC = () => {
           <input
             type="text"
             value={input}
-            onChange={(e) => setInput(e.target.value)}
+            onChange={(e) => updateInput(e.target.value)}
             placeholder="Ask your money coach…"
             className="flex-1 rounded-xl border border-surface-3 bg-surface-2 px-3 py-2.5 text-sm outline-none focus:border-primary"
           />

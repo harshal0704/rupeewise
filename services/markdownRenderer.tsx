@@ -62,6 +62,7 @@ const renderInline = (text: string, keyOffset = 0): React.ReactNode[] => {
 const parseListItems = (lines: string[], startIndex: number, baseIndent: number, keyRef: { k: number }): [React.ReactNode[], number] => {
     const items: React.ReactNode[] = [];
     let i = startIndex;
+    let ordinal = 1;
 
     while (i < lines.length) {
         const line = lines[i];
@@ -94,10 +95,11 @@ const parseListItems = (lines: string[], startIndex: number, baseIndent: number,
         }
 
         const isOrdered = /^\s*\d+[.)] /.test(line);
+        const marker = isOrdered ? `${ordinal++}.` : '•';
         items.push(
             <li key={keyRef.k++} className="flex items-start gap-2 text-text-secondary leading-relaxed">
                 <span className={`shrink-0 mt-1 ${isOrdered ? 'text-primary font-bold text-xs min-w-[1.4em]' : 'text-primary'}`}>
-                    {isOrdered ? '' : '•'}
+                    {marker}
                 </span>
                 <span className="flex-1">{renderInline(itemText, keyRef.k)}{nested}</span>
             </li>
@@ -137,11 +139,16 @@ const MarkdownRenderer: React.FC<MarkdownRendererProps> = ({ content, className 
             elements.push(
                 <div key={key++} className="relative group my-4">
                     {lang && (
-                        <div className="absolute top-0 right-0 px-3 py-1 text-[10px] font-bold text-text-secondary uppercase tracking-widest bg-surface-3 rounded-bl-lg rounded-tr-xl border-l border-b border-surface-3">
+                        <div className="absolute top-0 right-0 px-3 py-1 text-[11px] font-medium text-text-secondary bg-surface-3 rounded-bl-lg rounded-tr-xl border-l border-b border-surface-3">
                             {lang}
                         </div>
                     )}
-                    <pre className="bg-surface-1/80 border border-surface-3/60 rounded-xl p-4 overflow-x-auto text-sm font-mono text-success leading-relaxed">
+                    <pre
+                        tabIndex={0}
+                        role="region"
+                        aria-label={lang ? `${lang} code block` : 'Code block'}
+                        className="bg-surface-1/80 border border-surface-3/60 rounded-xl p-4 overflow-x-auto text-sm font-mono text-success leading-relaxed"
+                    >
                         <code>{codeLines.join('\n')}</code>
                     </pre>
                 </div>
@@ -183,7 +190,7 @@ const MarkdownRenderer: React.FC<MarkdownRendererProps> = ({ content, className 
                 i++;
             }
             elements.push(
-                <blockquote key={key++} className="my-3 pl-4 border-l-4 border-primary/60 bg-primary/5 py-2 pr-3 rounded-r-lg">
+                <blockquote key={key++} className="my-3 rounded-xl border border-primary/25 bg-primary/5 px-4 py-2.5">
                     {quoteLines.map((ql, qi) => (
                         <p key={qi} className="text-text-secondary italic text-sm leading-relaxed">{renderInline(ql, key + qi)}</p>
                     ))}
@@ -204,12 +211,18 @@ const MarkdownRenderer: React.FC<MarkdownRendererProps> = ({ content, className 
             }
             if (tableRows.length > 0) {
                 elements.push(
-                    <div key={key++} className="overflow-x-auto my-4 rounded-xl border border-surface-3/60">
+                    <div
+                        key={key++}
+                        tabIndex={0}
+                        role="region"
+                        aria-label="Data table"
+                        className="overflow-x-auto my-4 rounded-xl border border-surface-3/60"
+                    >
                         <table className="w-full text-sm">
                             <thead>
                                 <tr className="bg-surface-2/80 border-b border-surface-3">
                                     {tableRows[0].map((cell, ci) => (
-                                        <th key={ci} className="px-4 py-3 text-left text-text-main font-bold text-xs uppercase tracking-wider">
+                                        <th key={ci} className="px-4 py-3 text-left text-text-main font-semibold text-xs">
                                             {renderInline(cell, key + ci)}
                                         </th>
                                     ))}

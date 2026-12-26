@@ -1,5 +1,6 @@
 import {
   getHeader,
+  getRequestId,
   HttpError,
   sendJson,
   type ApiRequest,
@@ -48,17 +49,52 @@ function getUpstreamBaseUrl(override?: string): string {
   return raw;
 }
 
+const TRUSTED_PROXY_HOSTS = new Set([
+  'rupeewise.harshal.pro',
+  'rupeewise.app',
+  'localhost',
+  '127.0.0.1',
+]);
+
+function isTrustedProxyHost(hostHeader: string): boolean {
+  const hostname = hostHeader.trim().toLowerCase().split(':')[0] ?? '';
+  if (!hostname || hostname.includes('/') || hostname.includes('@') || hostname.includes('\\')) {
+    return false;
+  }
+  if (TRUSTED_PROXY_HOSTS.has(hostname) || hostname.endsWith('.vercel.app')) {
+    return true;
+  }
+  const extra = (process.env.ALLOWED_ORIGINS ?? '')
+    .split(',')
+    .map((item) => item.trim())
+    .filter(Boolean);
+  for (const origin of extra) {
+    try {
+      if (new URL(origin).hostname.toLowerCase() === hostname) return true;
+    } catch {
+      // ignore malformed env entry
+    }
+  }
+  return false;
+}
+
 function getProxyOrigin(req: ApiRequest): string {
   const forwardedProto = getHeader(req, 'x-forwarded-proto')?.split(',')[0]?.trim();
   const forwardedHost = getHeader(req, 'x-forwarded-host')?.split(',')[0]?.trim();
   const host = forwardedHost || getHeader(req, 'host')?.trim();
-  if (host) {
-    const proto = forwardedProto || (host.startsWith('localhost') || host.startsWith('127.') ? 'http' : 'https');
+  if (host && isTrustedProxyHost(host)) {
+    const isLocal = host.startsWith('localhost') || host.startsWith('127.');
+    const proto = forwardedProto === 'http' || forwardedProto === 'https'
+      ? forwardedProto
+      : isLocal
+        ? 'http'
+        : 'https';
     return `${proto}://${host}`;
   }
   const rawUrl = (req as { url?: string }).url;
   if (rawUrl && /^https?:\/\//i.test(rawUrl)) {
-    return new URL(rawUrl).origin;
+    const parsed = new URL(rawUrl);
+    if (isTrustedProxyHost(parsed.host)) return parsed.origin;
   }
   return 'https://rupeewise.harshal.pro';
 }
@@ -194,6 +230,7 @@ export async function handleAuthProxy(
   res: ApiResponse,
   deps: AuthProxyDeps = {}
 ): Promise<void> {
+  const requestId = getRequestId(req, res);
   try {
     const upstreamBase = getUpstreamBaseUrl(deps.neonAuthUrl);
     const { subpath, search } = extractAuthSubpath(req);
@@ -280,13 +317,17 @@ export async function handleAuthProxy(
     if (error instanceof HttpError) {
       sendJson(res, error.status, {
         error: error.code,
+        code: error.code,
         message: error.message,
+        requestId,
       });
       return;
     }
     sendJson(res, 500, {
       error: 'INTERNAL_ERROR',
+      code: 'INTERNAL_ERROR',
       message: 'Authentication request failed.',
+      requestId,
     });
   }
 }

@@ -57,8 +57,8 @@ function ToggleRow({
         }`}
       >
         <span
-          className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow-sm transition-all ${
-            checked ? 'left-[22px]' : 'left-0.5'
+          className={`absolute left-0.5 top-0.5 h-5 w-5 rounded-full bg-white shadow-sm transition-transform ${
+            checked ? 'translate-x-[20px]' : 'translate-x-0'
           }`}
         />
       </span>

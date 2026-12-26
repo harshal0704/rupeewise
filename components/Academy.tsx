@@ -443,7 +443,7 @@ const LessonReader: React.FC<{ lesson: CourseLesson; onClose: () => void }> = ({
     <div className="animate-fade-in fixed inset-0 z-[10000] flex flex-col overflow-hidden bg-surface-0 text-text-main">
       <div className="absolute left-0 top-0 z-10 h-[3px] w-full bg-primary/20">
         <div
-          className="h-full bg-gradient-to-r from-primary to-secondary shadow-[0_0_8px_var(--primary-glow)] transition-all duration-150 ease-out"
+          className="h-full bg-gradient-to-r from-primary to-secondary transition-transform duration-150 ease-out"
           style={{ width: `${progress}%` }}
         />
       </div>
@@ -474,7 +474,7 @@ const LessonReader: React.FC<{ lesson: CourseLesson; onClose: () => void }> = ({
         <button
           type="button"
           onClick={onClose}
-          className="flex items-center gap-2 rounded-xl bg-primary px-4 py-2 text-sm font-bold text-primary-foreground shadow-lg shadow-primary/20 transition-all hover:opacity-90 sm:px-5"
+          className="flex items-center gap-2 rounded-xl bg-primary px-4 py-2 text-sm font-bold text-primary-foreground shadow-lg shadow-primary/20 transition-opacity hover:opacity-90 sm:px-5"
         >
           <CheckCircle size={14} /> Done
         </button>
@@ -516,7 +516,7 @@ const LessonReader: React.FC<{ lesson: CourseLesson; onClose: () => void }> = ({
             <button
               type="button"
               onClick={onClose}
-              className="rounded-xl bg-primary px-8 py-3 text-sm font-black text-primary-foreground shadow-lg shadow-primary/20 transition-all hover:opacity-90"
+              className="rounded-xl bg-primary px-8 py-3 text-sm font-black text-primary-foreground shadow-lg shadow-primary/20 transition-opacity hover:opacity-90"
             >
               Back to Course →
             </button>
@@ -831,7 +831,7 @@ const Academy: React.FC = () => {
               role="tab"
               aria-selected={activeTab === 'tree'}
               onClick={() => setActiveTab('tree')}
-              className={`flex items-center gap-2 rounded-xl px-4 py-2.5 text-[11px] font-black uppercase tracking-wider transition-all duration-200 ${
+              className={`flex items-center gap-2 rounded-xl px-4 py-2.5 text-xs font-semibold transition-colors duration-200 ${
                 activeTab === 'tree'
                   ? 'bg-primary text-primary-foreground shadow-xl shadow-primary/20'
                   : 'text-text-muted hover:bg-surface-2 hover:text-text-main'
@@ -844,7 +844,7 @@ const Academy: React.FC = () => {
               role="tab"
               aria-selected={activeTab === 'courses'}
               onClick={() => setActiveTab('courses')}
-              className={`flex items-center gap-2 rounded-xl px-4 py-2.5 text-[11px] font-black uppercase tracking-wider transition-all duration-200 ${
+              className={`flex items-center gap-2 rounded-xl px-4 py-2.5 text-xs font-semibold transition-colors duration-200 ${
                 activeTab === 'courses'
                   ? 'bg-primary text-primary-foreground shadow-xl shadow-primary/20'
                   : 'text-text-muted hover:bg-surface-2 hover:text-text-main'
@@ -874,7 +874,7 @@ const Academy: React.FC = () => {
               <button
                 type="submit"
                 disabled={generatingCourse || !courseTopic.trim()}
-                className="flex shrink-0 items-center justify-center gap-2 rounded-lg bg-primary px-5 py-2.5 text-sm font-bold text-primary-foreground shadow-lg shadow-primary/20 transition-all hover:opacity-90 disabled:opacity-50"
+                className="flex shrink-0 items-center justify-center gap-2 rounded-lg bg-primary px-5 py-2.5 text-sm font-bold text-primary-foreground shadow-lg shadow-primary/20 transition-opacity hover:opacity-90 disabled:opacity-50"
               >
                 {generatingCourse ? (
                   <Loader2 size={16} className="animate-spin" />
@@ -903,7 +903,7 @@ const Academy: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => setCourseTab('inprogress')}
-                    className={`rounded-lg px-4 py-1.5 text-xs font-bold transition-all ${
+                    className={`rounded-lg px-4 py-1.5 text-xs font-bold transition-colors ${
                       courseTab === 'inprogress'
                         ? 'bg-primary text-primary-foreground shadow-sm shadow-primary/20'
                         : 'text-text-muted hover:bg-surface-2 hover:text-text-main'
@@ -914,7 +914,7 @@ const Academy: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => setCourseTab('completed')}
-                    className={`rounded-lg px-4 py-1.5 text-xs font-bold transition-all ${
+                    className={`rounded-lg px-4 py-1.5 text-xs font-bold transition-colors ${
                       courseTab === 'completed'
                         ? 'bg-primary text-primary-foreground shadow-sm shadow-primary/20'
                         : 'text-text-muted hover:bg-surface-2 hover:text-text-main'
@@ -954,7 +954,7 @@ const Academy: React.FC = () => {
                     <div
                       key={module.id ?? module.title}
                       onClick={() => setSelectedCourse(module)}
-                      className={`glass-panel group animate-scale-in cursor-pointer rounded-2xl p-6 transition-all ${
+                      className={`glass-panel group animate-scale-in cursor-pointer rounded-2xl p-6 transition-[border-color,box-shadow] ${
                         module.isCompleted
                           ? 'border-transparent opacity-60 grayscale hover:border-surface-4 hover:grayscale-0'
                           : 'hover:border-primary/50'
@@ -1118,7 +1118,7 @@ const Academy: React.FC = () => {
                         type="button"
                         onClick={() => handleAnswer(idx)}
                         disabled={selectedAnswer !== null}
-                        className={`w-full rounded-xl border p-3 text-left text-sm font-medium transition-all ${optionClass}`}
+                        className={`w-full rounded-xl border p-3 text-left text-sm font-medium transition-colors ${optionClass}`}
                       >
                         <div className="flex items-center justify-between gap-2">
                           <span>{option}</span>
@@ -1168,7 +1168,7 @@ const Academy: React.FC = () => {
                   type="submit"
                   disabled={loadingAi || !aiQuery.trim()}
                   aria-label="Ask tutor"
-                  className="absolute right-2 top-2 rounded-lg bg-primary p-1.5 text-primary-foreground transition-all hover:opacity-90 disabled:opacity-50"
+                  className="absolute right-2 top-2 rounded-lg bg-primary p-1.5 text-primary-foreground transition-opacity hover:opacity-90 disabled:opacity-50"
                 >
                   <ChevronRight size={16} />
                 </button>
@@ -1249,7 +1249,7 @@ const Academy: React.FC = () => {
                 type="button"
                 onClick={() => void handleMarkAsComplete()}
                 disabled={markingComplete}
-                className="flex shrink-0 items-center gap-2 rounded-xl bg-primary px-4 py-2 text-sm font-bold text-primary-foreground shadow-lg shadow-primary/20 transition-all hover:opacity-90 disabled:opacity-50 sm:px-5"
+                className="flex shrink-0 items-center gap-2 rounded-xl bg-primary px-4 py-2 text-sm font-bold text-primary-foreground shadow-lg shadow-primary/20 transition-opacity hover:opacity-90 disabled:opacity-50 sm:px-5"
               >
                 {markingComplete ? (
                   <Loader2 size={14} className="animate-spin" />
@@ -1264,7 +1264,7 @@ const Academy: React.FC = () => {
           <div className="custom-scrollbar flex-1 overflow-y-auto">
             <div className="mx-auto max-w-3xl px-6 py-10">
               {selectedCourse.description && (
-                <p className="mb-10 border-l-4 border-primary/50 pl-4 text-base leading-relaxed text-text-secondary">
+                <p className="mb-10 rounded-2xl border border-surface-3 bg-surface-1/60 px-5 py-4 text-base leading-relaxed text-text-secondary">
                   {selectedCourse.description}
                 </p>
               )}
@@ -1277,10 +1277,10 @@ const Academy: React.FC = () => {
                     key={`${lesson.title}-${idx}`}
                     type="button"
                     onClick={() => handleLessonClick(lesson)}
-                    className="group flex w-full items-center justify-between gap-3 rounded-2xl border border-surface-3 bg-surface-1/40 p-5 text-left transition-all hover:border-primary/40 hover:bg-surface-2/60"
+                    className="group flex w-full items-center justify-between gap-3 rounded-2xl border border-surface-3 bg-surface-1/40 p-5 text-left transition-colors hover:border-primary/40 hover:bg-surface-2/60"
                   >
                     <div className="flex min-w-0 items-center gap-4">
-                      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-surface-2 text-sm font-black text-text-secondary transition-all group-hover:bg-primary/20 group-hover:text-primary">
+                      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-surface-2 text-sm font-black text-text-secondary transition-colors group-hover:bg-primary/20 group-hover:text-primary">
                         {idx + 1}
                       </div>
                       <div className="min-w-0">

@@ -7,6 +7,7 @@ import {
   HttpError,
   withHandler,
 } from '../../_lib/http';
+import { logStructured } from '../../_lib/logger';
 import { deleteAccountSchema } from '../../../lib/validators';
 
 async function deleteNeonAuthUser(userId: string): Promise<{
@@ -33,10 +34,7 @@ async function deleteNeonAuthUser(userId: string): Promise<{
       },
     });
   } catch (err) {
-    console.warn(
-      '[account] Neon Auth admin request failed:',
-      err instanceof Error ? err.message : String(err)
-    );
+    logStructured('warn', 'account.neon_auth_delete_failed', { error: err });
     throw new HttpError(
       502,
       'Account data was deleted, but the Neon Auth user could not be removed',
@@ -47,7 +45,7 @@ async function deleteNeonAuthUser(userId: string): Promise<{
   if (response.ok || response.status === 404) {
     return { configured: true, deleted: true };
   }
-  console.warn(`[account] Neon Auth admin delete returned HTTP ${response.status}`);
+  logStructured('warn', 'account.neon_auth_delete_status', { status: response.status });
   throw new HttpError(
     502,
     'Account data was deleted, but the Neon Auth user could not be removed',
@@ -108,9 +106,7 @@ export default withHandler(async (req, res) => {
 
   res.setHeader('Cache-Control', 'no-store');
   if (!authDelete.configured) {
-    console.warn(
-      `[account] Neon Auth admin credentials missing; auth user ${userId} was not deleted remotely`
-    );
+    logStructured('warn', 'account.neon_auth_delete_unconfigured');
   }
 
   return {

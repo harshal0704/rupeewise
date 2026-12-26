@@ -19,13 +19,21 @@ export class ApiError extends Error {
   status: number;
   code: string;
   details?: unknown;
+  requestId?: string;
 
-  constructor(message: string, status: number, code = 'API_ERROR', details?: unknown) {
+  constructor(
+    message: string,
+    status: number,
+    code = 'API_ERROR',
+    details?: unknown,
+    requestId?: string
+  ) {
     super(message);
     this.name = 'ApiError';
     this.status = status;
     this.code = code;
     this.details = details;
+    this.requestId = requestId;
   }
 }
 
@@ -36,6 +44,41 @@ export interface ApiRequestOptions {
   signal?: AbortSignal;
   auth?: boolean;
   headers?: Record<string, string>;
+  /** Per-attempt timeout in milliseconds. Defaults to 15000ms. */
+  timeoutMs?: number;
+  /** Retry count for transient network / 502-504 errors. Defaults to 2 for GET, 0 for writes. */
+  retries?: number;
+}
+
+const DEFAULT_TIMEOUT_MS = 15_000;
+const RETRYABLE_STATUSES = new Set([502, 503, 504]);
+
+/** Compute jittered exponential backoff delay to prevent thundering-herd retries. */
+export function computeBackoffDelayMs(attempt: number, random = Math.random): number {
+  const base = Math.min(2_000, 200 * 2 ** Math.max(0, attempt));
+  return Math.round(base * (0.5 + Math.max(0, Math.min(1, random())) * 0.5));
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function sleep(ms: number, signal?: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) {
+      reject(signal.reason ?? new DOMException('Aborted', 'AbortError'));
+      return;
+    }
+    const timer = setTimeout(() => {
+      signal?.removeEventListener('abort', onAbort);
+      resolve();
+    }, ms);
+    const onAbort = () => {
+      clearTimeout(timer);
+      reject(signal?.reason ?? new DOMException('Aborted', 'AbortError'));
+    };
+    signal?.addEventListener('abort', onAbort, { once: true });
+  });
 }
 
 export function buildApiUrl(path: string, query?: ApiRequestOptions['query']): string {
@@ -55,36 +98,100 @@ export async function apiFetch<T = unknown>(
   path: string,
   options: ApiRequestOptions = {}
 ): Promise<T> {
-  const { method = 'GET', body, query, signal, auth = true, headers = {} } = options;
+  const {
+    method = 'GET',
+    body,
+    query,
+    signal,
+    auth = true,
+    headers = {},
+    timeoutMs = DEFAULT_TIMEOUT_MS,
+    retries = method === 'GET' ? 2 : 0,
+  } = options;
   const requestHeaders: Record<string, string> = { Accept: 'application/json', ...headers };
 
   if (body !== undefined) requestHeaders['Content-Type'] = 'application/json';
+
+  // Fail fast when browser explicitly reports offline so UI never stalls through timeouts/retries.
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    throw new ApiError(
+      'You appear to be offline. Reconnect and try again.',
+      0,
+      'OFFLINE'
+    );
+  }
 
   if (auth) {
     const token = await getAccessToken();
     if (token) requestHeaders.Authorization = `Bearer ${token}`;
   }
 
-  const performFetch = async (hdrs: Record<string, string>) => {
+  const performFetch = async (hdrs: Record<string, string>): Promise<Response> => {
+    const controller = new AbortController();
+    let timedOut = false;
+    const onExternalAbort = () => controller.abort();
+    if (signal) {
+      if (signal.aborted) throw signal.reason ?? new DOMException('Aborted', 'AbortError');
+      signal.addEventListener('abort', onExternalAbort, { once: true });
+    }
+    const timer = setTimeout(() => {
+      timedOut = true;
+      controller.abort();
+    }, timeoutMs);
+
     try {
       return await fetch(buildApiUrl(path, query), {
         method,
         headers: hdrs,
         body: body === undefined ? undefined : JSON.stringify(body),
-        signal,
+        signal: controller.signal,
         credentials: 'omit',
       });
     } catch (error) {
+      if (timedOut) {
+        throw new ApiError(
+          'Request timed out — check your connection and try again.',
+          408,
+          'TIMEOUT'
+        );
+      }
       if (error instanceof DOMException && error.name === 'AbortError') throw error;
       throw new ApiError(
         'Network error — check your connection and try again.',
         0,
         'NETWORK_ERROR'
       );
+    } finally {
+      clearTimeout(timer);
+      signal?.removeEventListener('abort', onExternalAbort);
     }
   };
 
-  let response = await performFetch(requestHeaders);
+  let response: Response | null = null;
+  let lastError: unknown = null;
+  const maxAttempts = Math.max(1, Math.floor(retries) + 1);
+
+  for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
+    try {
+      response = await performFetch(requestHeaders);
+      if (RETRYABLE_STATUSES.has(response.status) && attempt < maxAttempts - 1) {
+        await sleep(computeBackoffDelayMs(attempt), signal);
+        continue;
+      }
+      break;
+    } catch (error) {
+      lastError = error;
+      const isRetryable =
+        error instanceof ApiError &&
+        (error.code === 'NETWORK_ERROR' || error.code === 'TIMEOUT');
+      if (!isRetryable || attempt >= maxAttempts - 1) throw error;
+      await sleep(computeBackoffDelayMs(attempt), signal);
+    }
+  }
+
+  if (!response) {
+    throw lastError ?? new ApiError('Network error — check your connection and try again.', 0, 'NETWORK_ERROR');
+  }
 
   // Retry once on 401 with a freshly minted EdDSA JWT from /api/auth/token before giving up.
   if (response.status === 401 && auth) {
@@ -96,7 +203,7 @@ export async function apiFetch<T = unknown>(
   }
 
   const text = await response.text();
-  let payload: any = null;
+  let payload: unknown = null;
   if (text) {
     try {
       payload = JSON.parse(text);
@@ -106,12 +213,16 @@ export async function apiFetch<T = unknown>(
   }
 
   if (!response.ok) {
+    const obj = isRecord(payload) ? payload : null;
+    const responseRequestId =
+      response.headers?.get?.('x-request-id') ??
+      (obj && typeof obj.requestId === 'string' ? obj.requestId : undefined);
     const message =
-      (payload && typeof payload.message === 'string' && payload.message) ||
-      (payload && typeof payload.error === 'string' && payload.error) ||
+      (obj && typeof obj.message === 'string' && obj.message) ||
+      (obj && typeof obj.error === 'string' && obj.error) ||
       `Request failed (${response.status})`;
     const code =
-      (payload && typeof payload.code === 'string' && payload.code) || 'API_ERROR';
+      (obj && typeof obj.code === 'string' && obj.code) || 'API_ERROR';
     if (response.status === 401 && auth) {
       // Session expired or revoked — notify listeners without wiping local drafts.
       unauthorizedListeners.forEach((listener) => {
@@ -122,7 +233,7 @@ export async function apiFetch<T = unknown>(
         }
       });
     }
-    throw new ApiError(message, response.status, code, payload?.details ?? payload);
+    throw new ApiError(message, response.status, code, obj?.details ?? payload, responseRequestId);
   }
 
   return (payload ?? {}) as T;

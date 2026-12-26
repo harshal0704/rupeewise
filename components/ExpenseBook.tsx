@@ -36,118 +36,25 @@ import { AmountText } from './ui/AmountText';
 import { Sheet } from './ui/Sheet';
 import { EmptyState } from './ui/EmptyState';
 import { SkeletonCard } from './ui/Skeleton';
-
-type TabId = 'overview' | 'transactions' | 'budgets' | 'recurring' | 'import';
-
-const TABS: Array<{ id: TabId; label: string }> = [
-  { id: 'overview', label: 'Overview' },
-  { id: 'transactions', label: 'Transactions' },
-  { id: 'budgets', label: 'Budgets' },
-  { id: 'recurring', label: 'Recurring & Leaks' },
-  { id: 'import', label: 'Import' },
-];
-
-const CATEGORIES = [
-  'Food',
-  'Groceries',
-  'Rent',
-  'Transport',
-  'Shopping',
-  'Bills',
-  'Entertainment',
-  'Health',
-  'Education',
-  'Investment',
-  'Income',
-  'Transfer',
-  'Other',
-];
-
-const PAYMENT_METHODS = ['UPI', 'Card', 'Cash', 'NetBanking', 'Other'] as const;
-
-interface TransactionForm {
-  id?: string;
-  merchant: string;
-  amount: string;
-  date: string;
-  type: 'debit' | 'credit';
-  category: string;
-  paymentMethod: (typeof PAYMENT_METHODS)[number];
-  notes: string;
-}
-
-function emptyForm(): TransactionForm {
-  return {
-    merchant: '',
-    amount: '',
-    date: todayIST(),
-    type: 'debit',
-    category: 'Other',
-    paymentMethod: 'UPI',
-    notes: '',
-  };
-}
-
-const CATEGORY_COLORS = [
-  'var(--primary)',
-  'var(--secondary)',
-  'var(--info)',
-  'var(--warning)',
-  'var(--error)',
-  'var(--accent)',
-];
-
-function CategoryDonut({
-  items,
-  total,
-}: {
-  items: Array<{ category: string; amount: number; share: number }>;
-  total: number;
-}) {
-  const radius = 42;
-  const circumference = 2 * Math.PI * radius;
-  let offset = 0;
-  return (
-    <div className="relative h-36 w-36 shrink-0">
-      <svg viewBox="0 0 100 100" className="h-full w-full -rotate-90" aria-hidden="true">
-        <circle cx="50" cy="50" r={radius} fill="none" stroke="var(--surface-2)" strokeWidth="10" />
-        {items.map((item, index) => {
-          const length = (Math.max(0, item.share) / 100) * circumference;
-          const dashOffset = -offset;
-          offset += length;
-          if (length <= 0) return null;
-          return (
-            <circle
-              key={item.category}
-              cx="50"
-              cy="50"
-              r={radius}
-              fill="none"
-              stroke={CATEGORY_COLORS[index % CATEGORY_COLORS.length]}
-              strokeWidth="10"
-              strokeDasharray={`${length} ${Math.max(0, circumference - length)}`}
-              strokeDashoffset={dashOffset}
-            />
-          );
-        })}
-      </svg>
-      <div className="absolute inset-0 flex flex-col items-center justify-center">
-        <span className="text-[9px] font-bold uppercase tracking-widest text-text-muted">
-          Spent
-        </span>
-        <span className="mt-0.5 text-sm font-extrabold tabular-nums text-text-main">
-          <AmountText value={total} compact />
-        </span>
-      </div>
-    </div>
-  );
-}
+import { CategoryDonut, EXPENSE_CATEGORY_COLORS as CATEGORY_COLORS } from './expense/CategoryDonut';
+import {
+  emptyTransactionForm as emptyForm,
+  EXPENSE_CATEGORIES as CATEGORIES,
+  EXPENSE_TABS as TABS,
+  PAYMENT_METHODS,
+  type ExpenseTabId as TabId,
+  type TransactionForm,
+} from './expense/types';
 
 const ExpenseBook: React.FC = () => {
   const [searchParams, setSearchParams] = useSearchParams();
   const { toast, confirm: confirmAction } = useDialog();
 
-  const [tab, setTab] = useState<TabId>('overview');
+  const initialCategory = searchParams.get('category')?.trim() || 'all';
+  const initialQuery = searchParams.get('q')?.trim() || '';
+  const hasDeepFilter = initialCategory !== 'all' || Boolean(initialQuery);
+
+  const [tab, setTab] = useState<TabId>(hasDeepFilter ? 'transactions' : 'overview');
   const [loading, setLoading] = useState(true);
   const [transactions, setTransactions] = useState<any[]>([]);
   const [budgets, setBudgets] = useState<any[]>([]);
@@ -161,9 +68,9 @@ const ExpenseBook: React.FC = () => {
   const [splits, setSplits] = useState<any[]>([]);
   const [splitSummary, setSplitSummary] = useState<any>(null);
 
-  const [search, setSearch] = useState('');
+  const [search, setSearch] = useState(initialQuery);
   const [filterType, setFilterType] = useState<'all' | 'debit' | 'credit'>('all');
-  const [filterCategory, setFilterCategory] = useState('all');
+  const [filterCategory, setFilterCategory] = useState(initialCategory);
 
   const [formOpen, setFormOpen] = useState(false);
   const [form, setForm] = useState<TransactionForm>(emptyForm());
@@ -235,6 +142,16 @@ const ExpenseBook: React.FC = () => {
 
   useEffect(() => {
     if (searchParams.get('quick') === '1') setQuickOpen(true);
+    const cat = searchParams.get('category')?.trim();
+    const q = searchParams.get('q')?.trim();
+    if (cat) {
+      setFilterCategory(cat);
+      setTab('transactions');
+    }
+    if (q !== undefined && q !== '') {
+      setSearch(q);
+      setTab('transactions');
+    }
   }, [searchParams]);
 
   const closeQuick = () => {
@@ -674,14 +591,14 @@ const ExpenseBook: React.FC = () => {
 
                 <div className="mt-4 h-2 overflow-hidden rounded-full bg-surface-3">
                   <div
-                    className={`h-full rounded-full transition-all ${
+                    className={`h-full origin-left rounded-full transition-transform ${
                       overview.budgetPct >= 100
                         ? 'bg-error'
                         : overview.budgetPct >= 80
                           ? 'bg-warning'
                           : 'bg-primary'
                     }`}
-                    style={{ width: `${Math.min(100, Math.max(0, overview.budgetPct))}%` }}
+                    style={{ transform: `scaleX(${Math.min(1, Math.max(0, overview.budgetPct / 100))})` }}
                   />
                 </div>
                 <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs">
@@ -1536,7 +1453,7 @@ const ExpenseBook: React.FC = () => {
                   className={`relative h-5 w-9 rounded-full transition-colors ${splitEnabled ? 'bg-primary' : 'bg-surface-4'}`}
                 >
                   <span
-                    className={`absolute top-0.5 h-4 w-4 rounded-full bg-white transition-all ${splitEnabled ? 'left-[18px]' : 'left-0.5'}`}
+                    className={`absolute left-0.5 top-0.5 h-4 w-4 rounded-full bg-white transition-transform ${splitEnabled ? 'translate-x-4' : 'translate-x-0'}`}
                   />
                 </span>
               </button>

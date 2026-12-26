@@ -1,3 +1,5 @@
+/* Hallmark · app-refinement · existing RupeeWise gold-and-dark system preserved */
+/* critique: lift literal colours/shadows into tokens, replace broad transitions & layout keyframes */
 @import "tailwindcss";
 
 /* ════════════════════════════════════════════════
@@ -79,6 +81,56 @@
   --glass-border: rgba(212, 168, 83, 0.08);
   --glass-highlight: rgba(212, 168, 83, 0.03);
   --glass-border-hover: rgba(212, 168, 83, 0.18);
+
+  --grid-line: rgba(150, 150, 150, 0.03);
+  --ambient-secondary: rgba(52, 211, 153, 0.03);
+  --hero-radial: radial-gradient(ellipse 60% 45% at 50% 0%, rgba(212, 168, 83, 0.14), transparent 72%);
+  --shadow-card: 0 1px 3px rgba(0, 0, 0, 0.3);
+  --shadow-card-hover: 0 4px 20px rgba(0, 0, 0, 0.4);
+  --shadow-shell: 0 24px 60px -24px rgba(0, 0, 0, 0.65), 0 2px 6px rgba(0, 0, 0, 0.25);
+  --shadow-inset-top: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  --shadow-input: inset 0 2px 4px rgba(0, 0, 0, 0.2);
+
+  /* Surface elevation, hairline & overlay tokens (dark) */
+  --surface-scrim: rgba(10, 10, 10, 0.6);
+  --surface-highlight-strong: rgba(255, 255, 255, 0.28);
+  --surface-highlight-bright: rgba(255, 255, 255, 0.32);
+  --sheen-weak: rgba(255, 255, 255, 0.02);
+  --sheen-soft: rgba(255, 255, 255, 0.04);
+  --sheen-mid: rgba(255, 255, 255, 0.06);
+  --sheen-strong: rgba(255, 255, 255, 0.12);
+  --sheen-border: rgba(255, 255, 255, 0.15);
+  --sheen-border-hover: rgba(255, 255, 255, 0.2);
+  --sheen-subtle-a: rgba(255, 255, 255, 0.01);
+  --sheen-subtle-b: rgba(200, 200, 200, 0.015);
+  --sheen-subtle-c: rgba(150, 150, 150, 0.015);
+  --scrollbar-thumb: rgba(255, 255, 255, 0.08);
+  --scrollbar-thumb-hover: rgba(255, 255, 255, 0.15);
+  --shadow-inset-tabs: inset 0 1px 2px rgba(0, 0, 0, 0.18);
+  --shadow-card-flat: 0 1px 3px rgba(0, 0, 0, 0.25);
+  --shadow-card-lift: 0 16px 48px rgba(0, 0, 0, 0.35);
+  --shadow-mobile-hover: 0 2px 12px rgba(0, 0, 0, 0.3);
+  --shadow-dock: 0 20px 45px -18px rgba(0, 0, 0, 0.65);
+  --shadow-glow-dot: rgba(110, 231, 183, 0.2);
+  --mask-opaque: #fff;
+
+  /* Light theme token values */
+  --light-grid-line: rgba(0, 0, 0, 0.03);
+  --light-glass-highlight: rgba(255, 255, 255, 0.72);
+  --light-card-top: rgba(255, 255, 255, 0.6);
+  --light-dock-bg: rgba(255, 255, 255, 0.92);
+  --light-input-bg: rgba(255, 255, 255, 0.9);
+  --light-scrollbar-thumb: rgba(15, 23, 42, 0.18);
+  --light-scrollbar-thumb-hover: rgba(15, 23, 42, 0.3);
+  --light-shadow-card: 0 1px 2px rgba(15, 23, 42, 0.05), 0 8px 24px -12px rgba(15, 23, 42, 0.08);
+  --light-shadow-card-hover: 0 2px 4px rgba(15, 23, 42, 0.06), 0 12px 28px -12px rgba(15, 23, 42, 0.12);
+  --light-shadow-panel: 0 1px 2px rgba(15, 23, 42, 0.05), 0 8px 24px -12px rgba(15, 23, 42, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.7);
+  --light-shadow-panel-hover: 0 2px 4px rgba(15, 23, 42, 0.06), 0 12px 28px -12px rgba(15, 23, 42, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.8);
+  --light-shadow-shell: 0 18px 45px -24px rgba(15, 23, 42, 0.22), 0 2px 6px rgba(15, 23, 42, 0.05);
+  --light-shadow-flat: 0 1px 2px rgba(15, 23, 42, 0.05), 0 8px 24px -14px rgba(15, 23, 42, 0.10);
+  --light-shadow-tabs: inset 0 1px 2px rgba(15, 23, 42, 0.05);
+  --light-shadow-input: inset 0 1px 2px rgba(15, 23, 42, 0.06);
+  --light-shadow-dock: 0 18px 40px -20px rgba(15, 23, 42, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.75);
 }
 
 /* ─── Reset, Typography & Browser Surfaces ─── */
@@ -99,8 +151,8 @@ body {
   font-family: var(--font-sans);
   background-color: var(--surface-0);
   background-image:
-    linear-gradient(rgba(150, 150, 150, 0.03) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(150, 150, 150, 0.03) 1px, transparent 1px);
+    linear-gradient(var(--grid-line) 1px, transparent 1px),
+    linear-gradient(90deg, var(--grid-line) 1px, transparent 1px);
   background-size: 40px 40px;
   color: var(--text-main);
   min-height: 100vh;
@@ -161,7 +213,7 @@ body::before {
   z-index: -1;
   background:
     radial-gradient(circle at 50% 50%, var(--primary-glow) 0%, transparent 40%),
-    radial-gradient(ellipse at 80% 20%, rgba(52, 211, 153, 0.03) 0%, transparent 30%),
+    radial-gradient(ellipse at 80% 20%, var(--ambient-secondary) 0%, transparent 30%),
     radial-gradient(circle at 10% 80%, var(--primary-soft) 0%, transparent 50%);
   background-size: 100% 100%;
   animation: mesh-rotate 40s linear infinite;
@@ -171,10 +223,14 @@ body::before {
 
 /* Base Light Theme Adjustments */
 body.light-theme {
+  --grid-line: var(--light-grid-line);
+  --shadow-card: var(--light-shadow-card);
+  --shadow-card-hover: var(--light-shadow-card-hover);
+  --shadow-shell: var(--light-shadow-shell);
   background-color: var(--surface-0);
   background-image:
-    linear-gradient(rgba(0, 0, 0, 0.03) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(0, 0, 0, 0.03) 1px, transparent 1px);
+    linear-gradient(var(--grid-line) 1px, transparent 1px),
+    linear-gradient(90deg, var(--grid-line) 1px, transparent 1px);
 }
 
 @keyframes mesh-rotate {
@@ -196,7 +252,7 @@ body.light-theme {
   -webkit-backdrop-filter: blur(20px);
   border: 1px solid var(--glass-border);
   box-shadow:
-    0 1px 3px rgba(0, 0, 0, 0.3),
+    var(--shadow-card),
     inset 0 1px 0 var(--glass-highlight);
   transition: border-color 0.3s ease, box-shadow 0.3s ease;
 }
@@ -204,7 +260,7 @@ body.light-theme {
 .glass-panel:hover {
   border-color: var(--glass-border-hover);
   box-shadow:
-    0 4px 20px rgba(0, 0, 0, 0.4),
+    var(--shadow-card-hover),
     inset 0 1px 0 var(--glass-highlight);
 }
 
@@ -221,8 +277,7 @@ body.light-theme {
     var(--glass-bg);
   border-color: var(--glass-border);
   box-shadow:
-    0 24px 60px -24px rgba(0, 0, 0, 0.65),
-    0 2px 6px rgba(0, 0, 0, 0.25),
+    var(--shadow-shell),
     inset 0 1px 0 var(--glass-highlight);
 }
 
@@ -232,9 +287,8 @@ body.light-theme .glass-panel.shell-panel:hover {
     linear-gradient(180deg, color-mix(in srgb, var(--primary) 4%, transparent), transparent 120px),
     var(--glass-bg);
   box-shadow:
-    0 18px 45px -24px rgba(15, 23, 42, 0.22),
-    0 2px 6px rgba(15, 23, 42, 0.05),
-    inset 0 1px 0 rgba(255, 255, 255, 0.75);
+    var(--shadow-shell),
+    var(--shadow-inset-top);
 }
 
 /* Unified primary buttons & links (covers every `bg-primary` CTA) */
@@ -247,7 +301,7 @@ a.bg-primary {
   );
   box-shadow:
     0 10px 24px -12px var(--primary-glow),
-    inset 0 1px 0 rgba(255, 255, 255, 0.28);
+    inset 0 1px 0 var(--surface-highlight-strong);
   transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.2s ease, filter 0.2s ease;
 }
 
@@ -257,7 +311,7 @@ a.bg-primary:hover {
   transform: translateY(-1px);
   box-shadow:
     0 14px 28px -12px var(--primary-glow),
-    inset 0 1px 0 rgba(255, 255, 255, 0.32);
+    inset 0 1px 0 var(--surface-highlight-bright);
 }
 
 button.bg-primary:active:not(:disabled),
@@ -296,11 +350,11 @@ textarea:focus {
 /* Segmented tab bars */
 .segmented-tabs {
   background-image: linear-gradient(180deg, var(--glass-highlight), transparent);
-  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.18);
+  box-shadow: var(--shadow-inset-tabs);
 }
 
 body.light-theme .segmented-tabs {
-  box-shadow: inset 0 1px 2px rgba(15, 23, 42, 0.05);
+  box-shadow: var(--light-shadow-tabs);
 }
 
 .segmented-tabs button {
@@ -308,18 +362,18 @@ body.light-theme .segmented-tabs {
 }
 
 .glass-button {
-  background: linear-gradient(135deg, rgba(255, 255, 255, 0.06), rgba(255, 255, 255, 0.02));
+  background: linear-gradient(135deg, var(--sheen-mid), var(--sheen-weak));
   backdrop-filter: blur(10px);
   border: 1px solid var(--glass-border);
-  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  transition: transform 0.25s cubic-bezier(0.4, 0, 0.2, 1), background-color 0.25s ease, border-color 0.25s ease, box-shadow 0.25s ease;
   cursor: pointer;
 }
 
 .glass-button:hover {
-  background: linear-gradient(135deg, rgba(255, 255, 255, 0.12), rgba(255, 255, 255, 0.04));
+  background: linear-gradient(135deg, var(--sheen-strong), var(--sheen-soft));
   transform: translateY(-2px);
-  box-shadow: 0 0 30px rgba(255, 255, 255, 0.06);
-  border-color: rgba(255, 255, 255, 0.2);
+  box-shadow: 0 0 30px var(--sheen-mid);
+  border-color: var(--sheen-border-hover);
 }
 
 /* ════════════════════════════════════════════════
@@ -343,17 +397,17 @@ body.light-theme .segmented-tabs {
    NEUMORPHIC INPUTS
    ════════════════════════════════════════════════ */
 .neumorph-input {
-  background: rgba(10, 10, 10, 0.6);
+  background: var(--surface-scrim);
   border: 1px solid var(--surface-3);
   border-radius: 14px;
-  padding: 14px 16px 14px 44px;
+  padding: 12px 16px 12px 44px;
   color: var(--text-main);
   font-family: var(--font-sans);
   font-size: 0.95rem;
   outline: none;
   width: 100%;
-  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-  box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.2);
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+  box-shadow: var(--shadow-input);
 }
 
 .neumorph-input::placeholder {
@@ -363,7 +417,7 @@ body.light-theme .segmented-tabs {
 .neumorph-input:focus {
   border-color: var(--primary);
   box-shadow:
-    inset 0 2px 4px rgba(0, 0, 0, 0.2),
+    var(--shadow-input),
     0 0 0 3px var(--primary-soft);
 }
 
@@ -373,16 +427,14 @@ body.light-theme .segmented-tabs {
   border-color: color-mix(in srgb, var(--primary) 10%, var(--surface-3));
   background-image: linear-gradient(180deg, var(--glass-highlight), transparent 45%);
   box-shadow:
-    0 1px 3px rgba(0, 0, 0, 0.25),
+    var(--shadow-card-flat),
     inset 0 1px 0 var(--glass-highlight);
 }
 
 body.light-theme .rounded-3xl.border.border-surface-3[class~="bg-surface-1"],
 body.light-theme .rounded-2xl.border.border-surface-3[class~="bg-surface-1"] {
-  background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.6), transparent 45%);
-  box-shadow:
-    0 1px 2px rgba(15, 23, 42, 0.05),
-    0 8px 24px -14px rgba(15, 23, 42, 0.10);
+  background-image: linear-gradient(180deg, var(--light-card-top), transparent 45%);
+  box-shadow: var(--light-shadow-flat);
 }
 
 /* ════════════════════════════════════════════════
@@ -394,7 +446,7 @@ body.light-theme .rounded-2xl.border.border-surface-3[class~="bg-surface-1"] {
 
 .card-hover-lift:hover {
   transform: translateY(-4px);
-  box-shadow: 0 16px 48px rgba(0, 0, 0, 0.35);
+  box-shadow: var(--shadow-card-lift);
 }
 
 .gradient-border-card {
@@ -410,9 +462,9 @@ body.light-theme .rounded-2xl.border.border-surface-3[class~="bg-surface-1"] {
   inset: 0;
   padding: 1px;
   border-radius: 20px;
-  background: linear-gradient(135deg, rgba(255, 255, 255, 0.15), rgba(255, 255, 255, 0.03));
-  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
-  mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  background: linear-gradient(135deg, var(--sheen-border), var(--glass-highlight));
+  -webkit-mask: linear-gradient(var(--mask-opaque) 0 0) content-box, linear-gradient(var(--mask-opaque) 0 0);
+  mask: linear-gradient(var(--mask-opaque) 0 0) content-box, linear-gradient(var(--mask-opaque) 0 0);
   -webkit-mask-composite: xor;
   mask-composite: exclude;
   pointer-events: none;
@@ -431,7 +483,7 @@ body.light-theme .rounded-2xl.border.border-surface-3[class~="bg-surface-1"] {
   left: -100%;
   bottom: 0;
   width: 60%;
-  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.04), transparent);
+  background: linear-gradient(90deg, transparent, var(--sheen-soft), transparent);
   transform: skewX(-20deg);
   transition: none;
   pointer-events: none;
@@ -447,7 +499,7 @@ body.light-theme .rounded-2xl.border.border-surface-3[class~="bg-surface-1"] {
   height: 8px;
   border-radius: 50%;
   background: var(--success);
-  box-shadow: 0 0 6px var(--success), 0 0 12px rgba(110, 231, 183, 0.2);
+  box-shadow: 0 0 6px var(--success), 0 0 12px var(--shadow-glow-dot);
   animation: pulseGlow 2s ease-in-out infinite;
 }
 
@@ -526,12 +578,12 @@ body.light-theme .rounded-2xl.border.border-surface-3[class~="bg-surface-1"] {
 }
 
 ::-webkit-scrollbar-thumb {
-  background: rgba(255, 255, 255, 0.08);
+  background: var(--scrollbar-thumb);
   border-radius: 3px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(255, 255, 255, 0.15);
+  background: var(--scrollbar-thumb-hover);
 }
 
 /* ════════════════════════════════════════════════
@@ -638,7 +690,7 @@ body.light-theme .rounded-2xl.border.border-surface-3[class~="bg-surface-1"] {
 
 @keyframes shimmerSweep {
   to {
-    left: 130%;
+    transform: translateX(380%) skewX(-20deg);
   }
 }
 
@@ -689,7 +741,7 @@ body.light-theme .rounded-2xl.border.border-surface-3[class~="bg-surface-1"] {
 
 @keyframes progressFill {
   from {
-    width: 0%;
+    transform: scaleX(0);
   }
 }
 
@@ -763,19 +815,24 @@ body.light-theme .rounded-2xl.border.border-surface-3[class~="bg-surface-1"] {
 /* ─── Hero Mesh Background ─── */
 .hero-mesh {
   background: linear-gradient(-45deg,
-      rgba(255, 255, 255, 0.02),
-      rgba(200, 200, 200, 0.015),
-      rgba(255, 255, 255, 0.01),
-      rgba(150, 150, 150, 0.015));
+      var(--sheen-weak),
+      var(--sheen-subtle-b),
+      var(--sheen-subtle-a),
+      var(--sheen-subtle-c));
   background-size: 400% 400%;
   animation: meshGradient 20s ease infinite;
 }
 
-/* ─── Section Reveal ─── */
+/* ─── Section Reveal (visible by default; JS may opt in to hidden state) ─── */
 .reveal-section {
-  opacity: 0;
-  transform: translateY(30px);
+  opacity: 1;
+  transform: translateY(0);
   transition: opacity 0.8s cubic-bezier(0.16, 1, 0.3, 1), transform 0.8s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.js .reveal-section:not(.visible) {
+  opacity: 0;
+  transform: translateY(24px);
 }
 
 .reveal-section.visible {
@@ -798,15 +855,13 @@ body.light-theme .rounded-2xl.border.border-surface-3[class~="bg-surface-1"] {
   border: 1px solid var(--glass-border);
   border-radius: 1.5rem;
   box-shadow:
-    0 20px 45px -18px rgba(0, 0, 0, 0.65),
+    var(--shadow-dock),
     inset 0 1px 0 var(--glass-highlight);
-  padding: 6px;
+  padding: 8px;
 }
 
 body.light-theme .bottom-dock {
-  box-shadow:
-    0 18px 40px -20px rgba(15, 23, 42, 0.28),
-    inset 0 1px 0 rgba(255, 255, 255, 0.75);
+  box-shadow: var(--light-shadow-dock);
 }
 
 /* ─── Progress Ring (SVG) ─── */
@@ -850,7 +905,7 @@ body.light-theme .bottom-dock {
 }
 
 .markdown-content code {
-  font-family: 'JetBrains Mono', monospace;
+  font-family: var(--font-mono);
 }
 
 .markdown-content table {
@@ -1011,12 +1066,12 @@ body.light-theme .bottom-dock {
   /* Floating dock handles its own safe-area offset */
   .bottom-dock {
     bottom: calc(0.75rem + env(safe-area-inset-bottom));
-    padding: 6px;
+    padding: 8px;
   }
 
   /* Reduce heavy shadow effects on mobile for performance */
   .glass-panel:not(.shell-panel):hover {
-    box-shadow: 0 2px 12px rgba(0, 0, 0, 0.3);
+    box-shadow: var(--shadow-mobile-hover);
   }
 
   /* Make tables scroll horizontally on small screens */
@@ -1039,9 +1094,9 @@ body.light-theme .bottom-dock {
   }
   
   .neumorph-input {
-    padding: 10px 12px 10px 36px;
+    padding: 8px 12px 8px 36px;
     font-size: 0.875rem;
-    border-radius: 10px;
+    border-radius: 12px;
   }
 }
 
@@ -1108,21 +1163,15 @@ body.light-theme .bottom-dock {
    LIGHT THEME OVERRIDES (Porcelain / Alabaster)
    ════════════════════════════════════════════════ */
 body.light-theme {
-  --glass-highlight: rgba(255, 255, 255, 0.72);
+  --glass-highlight: var(--light-glass-highlight);
 }
 
 body.light-theme .glass-panel {
-  box-shadow:
-    0 1px 2px rgba(15, 23, 42, 0.05),
-    0 8px 24px -12px rgba(15, 23, 42, 0.08),
-    inset 0 1px 0 rgba(255, 255, 255, 0.7);
+  box-shadow: var(--light-shadow-panel);
 }
 
 body.light-theme .glass-panel:hover {
-  box-shadow:
-    0 2px 4px rgba(15, 23, 42, 0.06),
-    0 12px 28px -12px rgba(15, 23, 42, 0.12),
-    inset 0 1px 0 rgba(255, 255, 255, 0.8);
+  box-shadow: var(--light-shadow-panel-hover);
 }
 
 body.light-theme::before {
@@ -1130,15 +1179,15 @@ body.light-theme::before {
 }
 
 body.light-theme ::-webkit-scrollbar-thumb {
-  background: rgba(15, 23, 42, 0.18);
+  background: var(--light-scrollbar-thumb);
 }
 
 body.light-theme ::-webkit-scrollbar-thumb:hover {
-  background: rgba(15, 23, 42, 0.3);
+  background: var(--light-scrollbar-thumb-hover);
 }
 
 body.light-theme .bottom-dock {
-  background: rgba(255, 255, 255, 0.92);
+  background: var(--light-dock-bg);
 }
 
 body.light-theme input,
@@ -1159,6 +1208,6 @@ body.light-theme .skeleton {
 }
 
 body.light-theme .neumorph-input {
-  background: rgba(255, 255, 255, 0.9);
-  box-shadow: inset 0 1px 2px rgba(15, 23, 42, 0.06);
+  background: var(--light-input-bg);
+  box-shadow: var(--light-shadow-input);
 }

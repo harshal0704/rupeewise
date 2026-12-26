@@ -57,7 +57,7 @@ export const ConfirmSheet: React.FC<ConfirmSheetProps> = ({
               onConfirm();
               setInput('');
             }}
-            className={`flex-1 rounded-xl px-4 py-3 text-sm font-semibold transition-all disabled:cursor-not-allowed disabled:opacity-40 ${
+            className={`flex-1 rounded-xl px-4 py-3 text-sm font-semibold transition-[opacity,background-color,color] disabled:cursor-not-allowed disabled:opacity-40 ${
               destructive
                 ? 'bg-error text-surface-0 shadow-lg shadow-error/20 hover:brightness-105'
                 : 'bg-primary text-primary-foreground'

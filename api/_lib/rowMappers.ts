@@ -255,6 +255,7 @@ export function mapItrDocumentRow(row: Row) {
     fileSize: r.fileSize === null || r.fileSize === undefined ? undefined : asNumber(r.fileSize),
     fileType: r.fileType ?? undefined,
     fileUrl: r.fileUrl ?? undefined,
+    blobKey: r.blobKey ?? undefined,
     filingStatus: r.filingStatus ?? 'Pending',
     extractedData: mapExtractedItrData(parseJsonObject(r.extractedData)),
     aiSummary: r.aiSummary ?? undefined,

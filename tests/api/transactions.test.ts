@@ -195,4 +195,32 @@ describe('/api/transactions', () => {
     expect(res.json).toMatchObject({ total: 1, page: 1, limit: 20, hasMore: false });
     expect(res.json.transactions[0]).toMatchObject({ merchant: 'Swiggy', amount: 320.5 });
   });
+
+  it('rejects creating a transaction linked to another user account', async () => {
+    const foreignAccountId = '22222222-2222-4222-8222-222222222222';
+    const fake = createFakeSql((text) => {
+      if (/from public\.bank_accounts/i.test(text)) return [];
+      return [];
+    });
+    H.sql = fake.sql;
+    H.calls = fake.calls;
+
+    const res = createRes();
+    await transactionsHandler(
+      request('POST', {
+        date: '2026-12-19',
+        merchant: 'Swiggy',
+        amount: 250,
+        category: 'Dining',
+        type: 'debit',
+        paymentMethod: 'UPI',
+        accountId: foreignAccountId,
+      }),
+      res
+    );
+
+    expect(res.statusCode).toBe(404);
+    expect(res.json.code).toBe('ACCOUNT_NOT_FOUND');
+    expect(H.calls.some((c) => /insert into public\.transactions/i.test(c.text))).toBe(false);
+  });
 });

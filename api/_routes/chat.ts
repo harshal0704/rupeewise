@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { requireAuth } from '../_lib/auth';
+import { enforceAiRateLimit } from '../_lib/ai';
 import { getDb } from '../_lib/db';
 import {
   HttpError,
@@ -17,7 +18,7 @@ type Row = Record<string, any>;
 
 const uuidSchema = z.string().uuid();
 
-export default withHandler(async (req, _res) => {
+export default withHandler(async (req, res) => {
   const method = requireMethod(req, 'GET', 'POST', 'DELETE');
   const { userId } = await requireAuth(req);
   const sql = getDb();
@@ -74,6 +75,12 @@ export default withHandler(async (req, _res) => {
   }
 
   if (method === 'POST') {
+    await enforceAiRateLimit(res, {
+      userId,
+      endpoint: 'chat-write',
+      limit: 120,
+      windowSeconds: 3600,
+    });
     const input = await parseBody(req, chatInputSchema);
     const sessionId = input.sessionId ?? crypto.randomUUID();
     const role = input.role ?? 'user';
@@ -86,9 +93,16 @@ export default withHandler(async (req, _res) => {
     return { message, sessionId };
   }
 
-  // DELETE — specific session if sessionId is supplied, otherwise all history.
+  // DELETE — specific session if sessionId is supplied, or all history ONLY with explicit confirmAll/all=1.
+  await enforceAiRateLimit(res, {
+    userId,
+    endpoint: 'chat-write',
+    limit: 120,
+    windowSeconds: 3600,
+  });
   const body = await readOptionalJsonObject(req);
   const rawSession = body.sessionId ?? getQueryParam(req, 'sessionId');
+  const confirmAll = body.confirmAll === true || getQueryParam(req, 'all') === '1';
   let sessionId: string | null = null;
   if (rawSession !== undefined && rawSession !== null && rawSession !== '') {
     const parsed = uuidSchema.safeParse(rawSession);
@@ -96,6 +110,12 @@ export default withHandler(async (req, _res) => {
       throw new HttpError(400, 'Validation failed', 'VALIDATION_ERROR', parsed.error.issues);
     }
     sessionId = parsed.data;
+  } else if (!confirmAll) {
+    throw new HttpError(
+      400,
+      'Provide sessionId to delete a thread, or confirmAll: true (?all=1) to delete all history',
+      'VALIDATION_ERROR'
+    );
   }
 
   const deleted = (await sql`

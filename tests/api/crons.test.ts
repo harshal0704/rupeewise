@@ -306,6 +306,42 @@ describe('GET /api/cron/check-alerts', () => {
     expect(res.json).toMatchObject({ checked: 2, triggered: 2, notificationsCreated: 2 });
     expect(H.getMutualFund).toHaveBeenCalledWith('122639', expect.any(Object));
     expect(H.getQuotes.mock.calls[0][0]).toEqual(['TCS.NS']);
+    const pctInsert = H.calls.find(
+      (c) => /insert into public\.notifications/i.test(c.text) && c.params.includes('user-pct')
+    );
+    expect(String(pctInsert?.params[2])).toContain('+3.50%');
+  });
+
+  it('does not insert duplicate notifications when another worker already triggered the alert', async () => {
+    const fake = createFakeSql((text) => {
+      if (/from public\.price_alerts/i.test(text) && /^select/i.test(text)) {
+        return [
+          {
+            id: 'alert-race',
+            user_id: 'user-race',
+            symbol: 'RELIANCE.NS',
+            exchange: 'NSE',
+            condition: 'above',
+            threshold: '2800',
+            last_checked_price: '2790',
+          },
+        ];
+      }
+      if (/update public\.price_alerts/i.test(text) && /is_triggered = true/i.test(text)) {
+        return []; // lost race to concurrent invocation
+      }
+      return [];
+    });
+    H.sql = fake.sql;
+    H.calls = fake.calls;
+    H.getQuotes.mockResolvedValue([quote({ symbol: 'RELIANCE.NS', price: 2895 })]);
+
+    const res = createRes();
+    await checkAlertsHandler(request('GET'), res);
+
+    expect(res.statusCode).toBe(200);
+    expect(res.json).toMatchObject({ checked: 1, triggered: 0, notificationsCreated: 0 });
+    expect(H.calls.some((c) => /insert into public\.notifications/i.test(c.text))).toBe(false);
   });
 
   it('returns zero counts when there are no active alerts', async () => {
@@ -491,5 +527,64 @@ describe('GET /api/cron/snapshot-portfolio', () => {
       failed: 0,
     });
     expect(H.calls.some((c) => /insert into public\.portfolio_snapshots/i.test(c.text))).toBe(false);
+  });
+
+  it('uses IST calendar date for snapshots created between 00:00 and 05:30 IST', async () => {
+    vi.setSystemTime(new Date('2026-12-20T19:30:00.000Z')); // 2026-12-21 01:00 IST
+    const res = createRes();
+    await snapshotPortfolioHandler(request('GET'), res);
+    expect(res.statusCode).toBe(200);
+    expect(res.json.date).toBe('2026-12-21');
+  });
+
+  it('reuses fetched stock quotes and mutual fund NAVs across users in a single run', async () => {
+    const fake = createFakeSql((text, params) => {
+      if (/select id as user_id from public\.profiles/i.test(text)) {
+        return [{ user_id: 'user-1' }, { user_id: 'user-2' }];
+      }
+      if (/from public\.bank_accounts/i.test(text)) {
+        return [{ account_type: 'savings', balance: '10000' }];
+      }
+      if (/from public\.loans/i.test(text)) {
+        return [];
+      }
+      if (/from public\.portfolio_holdings/i.test(text)) {
+        return [
+          {
+            symbol: 'RELIANCE.NS',
+            type: 'stock',
+            exchange: 'NSE',
+            scheme_code: null,
+            quantity: params[0] === 'user-1' ? '2' : '5',
+            avg_price: '2500',
+          },
+          {
+            symbol: '122639',
+            type: 'mutual_fund',
+            exchange: 'AMFI',
+            scheme_code: '122639',
+            quantity: '10',
+            avg_price: '80',
+          },
+        ];
+      }
+      return [];
+    });
+    H.sql = fake.sql;
+    H.calls = fake.calls;
+    H.getQuotes.mockResolvedValue([quote({ symbol: 'RELIANCE.NS', price: 2900, change: 10 })]);
+    H.getMutualFund.mockResolvedValue({
+      schemeCode: 122639,
+      nav: 95,
+      isStale: false,
+    });
+
+    const res = createRes();
+    await snapshotPortfolioHandler(request('GET'), res);
+
+    expect(res.statusCode).toBe(200);
+    expect(res.json).toMatchObject({ usersProcessed: 2, snapshotsWritten: 2, failed: 0 });
+    expect(H.getQuotes).toHaveBeenCalledTimes(1);
+    expect(H.getMutualFund).toHaveBeenCalledTimes(1);
   });
 });

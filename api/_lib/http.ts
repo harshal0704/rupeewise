@@ -1,4 +1,5 @@
 import type { ZodType } from 'zod';
+import { logStructured, resolveRequestId } from './logger';
 
 export interface VercelLikeRequest {
   method?: string;
@@ -24,6 +25,16 @@ export type ApiResponse = VercelLikeResponse;
 const MAX_BODY_BYTES = 4_500_000;
 const RESPONSE_SENT = Symbol('rupeewise.responseSent');
 const CACHE_CONTROL = Symbol('rupeewise.cacheControl');
+const REQUEST_ID = Symbol('rupeewise.requestId');
+
+export function getRequestId(req: ApiRequest, res?: ApiResponse): string {
+  const r = req as unknown as Record<PropertyKey, unknown>;
+  if (typeof r[REQUEST_ID] === 'string') return r[REQUEST_ID] as string;
+  const id = resolveRequestId(req as { headers?: unknown });
+  r[REQUEST_ID] = id;
+  if (res) res.setHeader('X-Request-Id', id);
+  return id;
+}
 
 const DEFAULT_ALLOWED_ORIGINS = [
   'https://localhost',
@@ -79,6 +90,25 @@ export function sendJson(res: ApiResponse, status: number, body: unknown): void 
   const cacheControl = typeof preset === 'string' ? preset : 'no-store';
   res.setHeader('Cache-Control', cacheControl);
   res.end(body === undefined ? '' : JSON.stringify(body));
+  (res as unknown as Record<PropertyKey, unknown>)[RESPONSE_SENT] = true;
+}
+
+/** Write a binary response and mark it sent so withHandler will not overwrite statusCode with 204. */
+export function sendBinary(
+  res: ApiResponse,
+  status: number,
+  body: Buffer,
+  contentType: string,
+  headers: Record<string, string> = {}
+): void {
+  if (isResponseSent(res)) return;
+  res.statusCode = status;
+  res.setHeader('Content-Type', contentType);
+  res.setHeader('Content-Length', String(body.byteLength));
+  for (const [name, value] of Object.entries(headers)) {
+    res.setHeader(name, value);
+  }
+  res.end(body);
   (res as unknown as Record<PropertyKey, unknown>)[RESPONSE_SENT] = true;
 }
 
@@ -264,13 +294,19 @@ export type ApiHandler<T = unknown> = (
   res: ApiResponse
 ) => Promise<T | void> | T | void;
 
-/** Wrap a Vercel handler with CORS, error mapping, and safe JSON serialization. */
+/** Wrap a Vercel handler with CORS, trace IDs, error mapping, and safe JSON serialization. */
 export function withHandler<T = unknown>(
   handler: ApiHandler<T>
 ): (req: ApiRequest, res: ApiResponse) => Promise<void> {
   return async function wrappedHandler(req, res) {
     const apiReq = req as unknown as ApiRequest;
     const apiRes = res as unknown as ApiResponse;
+    const requestId = getRequestId(apiReq, apiRes);
+    const startedAt = Date.now();
+    const method = (apiReq.method ?? 'GET').toUpperCase();
+    const rawUrl = (apiReq as { url?: string }).url ?? '';
+    const pathname = rawUrl ? rawUrl.split('?')[0] : '';
+
     try {
       if (applyCors(apiReq, apiRes)) return;
       const result = await handler(apiReq, apiRes);
@@ -284,16 +320,43 @@ export function withHandler<T = unknown>(
       }
     } catch (err) {
       if (isResponseSent(apiRes)) return;
+      const durationMs = Date.now() - startedAt;
       if (err instanceof HttpError) {
+        if (err.status >= 500) {
+          logStructured('error', 'api.http_error', {
+            requestId,
+            method,
+            path: pathname,
+            status: err.status,
+            code: err.code,
+            durationMs,
+            error: err.message,
+          });
+        }
         sendJson(apiRes, err.status, {
           error: err.message,
+          message: err.message,
           code: err.code,
+          requestId,
           ...(err.details !== undefined ? { details: err.details } : {}),
         });
         return;
       }
-      console.error('[api] Unhandled error:', err);
-      sendJson(apiRes, 500, { error: 'Internal server error', code: 'INTERNAL_ERROR' });
+      logStructured('error', 'api.unhandled_error', {
+        requestId,
+        method,
+        path: pathname,
+        status: 500,
+        code: 'INTERNAL_ERROR',
+        durationMs,
+        error: err instanceof Error ? err : new Error(String(err)),
+      });
+      sendJson(apiRes, 500, {
+        error: 'Internal server error',
+        message: 'Internal server error',
+        code: 'INTERNAL_ERROR',
+        requestId,
+      });
     }
   };
 }

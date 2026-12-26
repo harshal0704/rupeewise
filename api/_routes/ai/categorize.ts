@@ -3,6 +3,7 @@ import { inferCategory } from '../../../lib/expenseParser';
 import { aiCategorizeInputSchema } from '../../../lib/validators';
 import { requireAuth } from '../../_lib/auth';
 import { enforceAiRateLimit, generateAiText, parseAiJson, requireAiConfig } from '../../_lib/ai';
+import { fenceUntrustedData, UNTRUSTED_DATA_SYSTEM_RULE } from '../../_lib/aiGuardrails';
 import { HttpError, parseBody, requireMethod, withHandler } from '../../_lib/http';
 
 const aiSchema = z.object({
@@ -42,15 +43,6 @@ export default withHandler(async (req, res) => {
     else throw err;
   }
 
-  await enforceAiRateLimit(res, {
-    userId,
-    endpoint: 'ai-categorize',
-    limit: 60,
-    windowSeconds: 3600,
-    provider: config?.provider,
-    model: config?.model,
-  });
-
   const fallbackResults = rulesResults(body.transactions);
   if (!config) {
     return {
@@ -63,10 +55,19 @@ export default withHandler(async (req, res) => {
     };
   }
 
+  await enforceAiRateLimit(res, {
+    userId,
+    endpoint: 'ai-categorize',
+    limit: 60,
+    windowSeconds: 3600,
+    provider: config.provider,
+    model: config.model,
+  });
+
   try {
-    const prompt = `Categorize these Indian transactions. Return strict JSON {"results":[{"index":0,"category":"...","confidence":0.9}],"anomalies":[]}. Use categories such as Food, Income, Transport, Shopping, Bills, Entertainment, Health, Education, Rent, Investment, Transfer, Other, Dining. Transactions: ${JSON.stringify(body.transactions)}`;
+    const prompt = `Categorize these Indian transactions. Return strict JSON {"results":[{"index":0,"category":"...","confidence":0.9}],"anomalies":[]}. Use categories such as Food, Income, Transport, Shopping, Bills, Entertainment, Health, Education, Rent, Investment, Transfer, Other, Dining.\nTransactions:\n${fenceUntrustedData('transactions', body.transactions, 20_000)}`;
     const result = await generateAiText(config, {
-      system: 'You are an Indian personal-finance transaction categorizer. Never guess prices or live values.',
+      system: `You are an Indian personal-finance transaction categorizer. Never guess prices or live values. ${UNTRUSTED_DATA_SYSTEM_RULE}`,
       messages: [{ role: 'user', content: prompt }],
       json: true,
     });

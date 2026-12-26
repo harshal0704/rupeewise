@@ -1,4 +1,5 @@
-import { ApiError, apiClient } from './apiClient';
+import { ApiError, apiClient, buildApiUrl } from './apiClient';
+import { getAccessToken } from './authClient';
 import { inferMimeType, prepareAvatarUpload } from '../lib/imageUpload';
 
 export interface AiChatMessage {
@@ -153,9 +154,12 @@ export const aiClient = {
       headers: withByokHeaders(byokKey),
     });
   },
-  brief(edition?: 'morning' | 'evening') {
+  brief(edition?: 'morning' | 'evening', refresh = false) {
+    const query: Record<string, string> = {};
+    if (edition) query.edition = edition;
+    if (refresh) query.refresh = '1';
     return apiClient.get<AiBriefResponse>('/api/ai/brief', {
-      query: edition ? { edition } : undefined,
+      query: Object.keys(query).length > 0 ? query : undefined,
     });
   },
   categorize(transactions: Array<{ id?: string; merchant: string; amount: number; date?: string; type?: 'debit' | 'credit' }>, byokKey?: string | null) {
@@ -236,8 +240,9 @@ export const aiClient = {
 
     if (sign.provider === 'vercel-blob' && sign.token && sign.pathname) {
       const { put } = await import('@vercel/blob/client');
+      const access = sign.access === 'public' ? 'public' : 'private';
       const result = await put(sign.pathname, file, {
-        access: 'public',
+        access,
         token: sign.token,
         contentType: sign.contentType || contentType,
       });
@@ -251,13 +256,39 @@ export const aiClient = {
       form.append('timestamp', String(sign.timestamp ?? ''));
       form.append('signature', sign.signature ?? '');
       form.append('folder', sign.folder ?? '');
-      const res = await fetch(sign.uploadUrl, { method: 'POST', body: form });
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 30_000);
+      let res: Response;
+      try {
+        res = await fetch(sign.uploadUrl, { method: 'POST', body: form, signal: controller.signal });
+      } finally {
+        clearTimeout(timer);
+      }
       if (!res.ok) throw new ApiError('Upload failed', res.status, 'UPLOAD_FAILED');
-      const json: any = await res.json();
+      const json = (await res.json()) as { secure_url: string; public_id?: string };
       return { url: json.secure_url, pathname: json.public_id };
     }
 
     throw new ApiError('No upload provider is configured on the server.', 500, 'UPLOAD_UNAVAILABLE');
+  },
+  async fetchPrivateDocument(kind: 'itr' | 'invoice' | 'statement', blobKey: string): Promise<Blob> {
+    const token = await getAccessToken();
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 20_000);
+    try {
+      const res = await fetch(buildApiUrl('/api/uploads/read', { kind, key: blobKey }), {
+        method: 'GET',
+        headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+        signal: controller.signal,
+        credentials: 'omit',
+      });
+      if (!res.ok) {
+        throw new ApiError('Could not load document.', res.status, 'DOCUMENT_FETCH_FAILED');
+      }
+      return await res.blob();
+    } finally {
+      clearTimeout(timer);
+    }
   },
 };
 

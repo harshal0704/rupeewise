@@ -1,33 +1,36 @@
+import { requireCronAuth } from '../../_lib/auth';
 import { getDb } from '../../_lib/db';
 import { getMutualFund, getQuotes } from '../../_lib/marketProviders';
-import { getHeader, HttpError, requireMethod, withHandler } from '../../_lib/http';
+import { withHandler } from '../../_lib/http';
 import { asNumber, yahooSymbol } from '../../_lib/rest';
+import { getISTParts } from '../../../lib/format';
 
 type Row = Record<string, any>;
 
-export default withHandler(async (req, res) => {
-  requireMethod(req, 'GET');
-  const secret = process.env.CRON_SECRET?.trim();
-  if (!secret) throw new HttpError(503, 'Cron secret is not configured', 'CRON_NOT_CONFIGURED');
-  const auth = getHeader(req, 'authorization')?.trim();
-  if (auth !== `Bearer ${secret}`) throw new HttpError(401, 'Unauthorized', 'UNAUTHORIZED');
+export default withHandler(async (req, _res) => {
+  requireCronAuth(req);
 
   const sql = getDb();
+  const now = new Date();
+  const istDate = getISTParts(now).ymd;
   const profiles = await sql`select id as user_id from public.profiles` as Row[];
   if (profiles.length === 0) {
     return {
-      date: new Date().toISOString().slice(0, 10),
+      date: istDate,
       usersProcessed: 0,
       snapshotsWritten: 0,
       failed: 0,
       isStale: false,
-      generatedAt: new Date().toISOString(),
+      generatedAt: now.toISOString(),
     };
   }
 
   let snapshotsWritten = 0;
   let failed = 0;
   let overallStale = false;
+  // Share upstream quote & NAV lookups across users within one cron run to avoid N+1 requests.
+  const quoteCache = new Map<string, Awaited<ReturnType<typeof getQuotes>>[number]>();
+  const fundCache = new Map<string, Awaited<ReturnType<typeof getMutualFund>> | null>();
 
   for (const profile of profiles) {
     const userId = String(profile.user_id);
@@ -50,15 +53,16 @@ export default withHandler(async (req, res) => {
       const stockHoldings = holdings.filter((h) => String(h.type).toLowerCase() !== 'mutual_fund');
       const mfHoldings = holdings.filter((h) => String(h.type).toLowerCase() === 'mutual_fund');
       const stockSymbols = [...new Set(stockHoldings.map((h) => yahooSymbol(String(h.symbol), h.exchange ? String(h.exchange) : null)).filter(Boolean))];
+      const missingSymbols = stockSymbols.filter((symbol) => !quoteCache.has(symbol));
 
-      let quotes: Awaited<ReturnType<typeof getQuotes>> = [];
-      try {
-        quotes = stockSymbols.length ? await getQuotes(stockSymbols, {}) : [];
-      } catch {
-        quotes = [];
-        overallStale = true;
+      if (missingSymbols.length > 0) {
+        try {
+          const fetched = await getQuotes(missingSymbols, {});
+          for (const q of fetched) quoteCache.set(q.symbol, q);
+        } catch {
+          overallStale = true;
+        }
       }
-      const quoteBySymbol = new Map(quotes.map((q) => [q.symbol, q]));
 
       let totalValue = 0;
       let totalInvested = 0;
@@ -69,9 +73,9 @@ export default withHandler(async (req, res) => {
         const avgPrice = asNumber(holding.avg_price);
         const rawSymbol = String(holding.symbol);
         const normalized = yahooSymbol(rawSymbol, holding.exchange ? String(holding.exchange) : null);
-        const quote = quoteBySymbol.get(normalized) ?? quoteBySymbol.get(rawSymbol);
+        const quote = quoteCache.get(normalized) ?? quoteCache.get(rawSymbol);
         const livePrice = typeof quote?.price === 'number' ? quote.price : null;
-        if (livePrice === null) {
+        if (!quote || livePrice === null) {
           overallStale = true;
           totalValue += quantity * avgPrice;
         } else {
@@ -86,17 +90,19 @@ export default withHandler(async (req, res) => {
         const quantity = asNumber(holding.quantity);
         const avgPrice = asNumber(holding.avg_price);
         const code = String(holding.scheme_code ?? holding.symbol);
-        let nav: number | null = null;
-        try {
-          const fund = await getMutualFund(code, {});
-          nav = typeof fund.nav === 'number' ? fund.nav : null;
-          if (fund.isStale) overallStale = true;
-        } catch {
-          overallStale = true;
+        let fund = fundCache.get(code);
+        if (fund === undefined) {
+          try {
+            fund = await getMutualFund(code, {});
+          } catch {
+            fund = null;
+          }
+          fundCache.set(code, fund);
         }
+        const nav = typeof fund?.nav === 'number' ? fund.nav : null;
+        if (!fund || fund.isStale || nav === null) overallStale = true;
         totalValue += quantity * (nav ?? avgPrice);
         totalInvested += quantity * avgPrice;
-        if (nav === null) overallStale = true;
       }
 
       const netWorth = totalValue + cash - liabilities;
@@ -104,8 +110,7 @@ export default withHandler(async (req, res) => {
       const dayChangePercent = previousValue > 0
         ? Math.round((dayChange / previousValue) * 100 * 100) / 100
         : 0;
-      const now = new Date();
-      const date = now.toISOString().slice(0, 10);
+      const date = istDate;
 
       await sql`
         insert into public.portfolio_snapshots (
@@ -132,9 +137,8 @@ export default withHandler(async (req, res) => {
     }
   }
 
-  const now = new Date();
   return {
-    date: now.toISOString().slice(0, 10),
+    date: istDate,
     usersProcessed: profiles.length,
     snapshotsWritten,
     failed,

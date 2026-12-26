@@ -521,11 +521,8 @@ describe('POST /api/ai/categorize', () => {
       source: 'rules',
     });
     expect(fetchMock).not.toHaveBeenCalled();
-    expect(H.rateCalls[0]).toMatchObject({
-      endpoint: 'ai-categorize',
-      limit: 60,
-      windowSeconds: 3600,
-    });
+    // Pure deterministic rules fallback must not burn the user's AI quota.
+    expect(H.rateCalls).toHaveLength(0);
   });
 
   it('validates AI JSON with Zod and fills uncategorized rows from rules', async () => {
@@ -576,6 +573,11 @@ describe('POST /api/ai/categorize', () => {
       transactionIndices: [0, 1],
     });
     expect(res.json.badge).toMatch(/AI-assisted/i);
+    expect(H.rateCalls[0]).toMatchObject({
+      endpoint: 'ai-categorize',
+      limit: 60,
+      windowSeconds: 3600,
+    });
 
     const [, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
     const payload = JSON.parse(String(init.body));
@@ -854,6 +856,46 @@ describe('POST /api/ai/screener', () => {
     );
     expect(fetchPayload.response_format).toEqual({ type: 'json_object' });
     expect(fetchPayload.messages.at(-1).content).toContain('profitable Indian IT companies');
+  });
+
+  it('normalizes un-suffixed NSE symbols when looking up live quotes', async () => {
+    process.env.GROQ_API_KEY = 'gsk_server_secret_test';
+    H.getQuotes.mockResolvedValue([
+      {
+        symbol: 'TCS.NS',
+        name: 'Tata Consultancy Services',
+        price: 4100,
+        currency: 'INR',
+        exchange: 'NSE',
+        asOf: '2026-12-21T02:25:00.000Z',
+        source: 'yahoo',
+        isStale: false,
+        status: 'live',
+      },
+    ]);
+    stubFetch(
+      groqResponse({
+        results: [
+          {
+            symbol: 'tcs',
+            name: 'TCS',
+            exchange: 'NSE',
+            reasoning: 'Strong cash generation.',
+          },
+        ],
+        summary: 'IT leader.',
+      })
+    );
+    const res = createRes();
+    await screenerHandler(request('POST', { query: 'quality IT stock' }), res);
+
+    expect(res.statusCode).toBe(200);
+    expect(H.getQuotes).toHaveBeenCalledWith(['TCS.NS'], expect.any(Object));
+    expect(res.json.results[0]).toMatchObject({
+      price: 4100,
+      quoteStatus: 'live',
+      isStale: false,
+    });
   });
 
   it('never fabricates a price when live quotes are unavailable', async () => {
@@ -1150,6 +1192,47 @@ describe('GET /api/ai/brief', () => {
     expect(res.json.code).toBe('RATE_LIMITED');
     expect(Number(res.headers['retry-after'])).toBeGreaterThanOrEqual(1);
   });
+
+  it('serves cached brief without burning daily rate limit or calling AI again', async () => {
+    const fake = createFakeSql((text) => {
+      if (/from public\.market_cache/i.test(text)) {
+        return [
+          {
+            payload: {
+              edition: 'morning',
+              aiGenerated: true,
+              aiBadge: 'AI-generated brief',
+              headline: 'Cached brief headline',
+              summary: 'Cached summary',
+              actionItems: ['Keep SIP funded'],
+            },
+            source: 'groq',
+            fetched_at: '2026-12-21T02:25:00.000Z',
+            expires_at: '2026-12-21T04:25:00.000Z',
+          },
+        ];
+      }
+      return [];
+    });
+    H.sql = fake.sql;
+    H.calls = fake.calls;
+    H.rateAllowed = false;
+    const savedDb = process.env.DATABASE_URL;
+    process.env.DATABASE_URL = 'postgresql://test:test@localhost/test';
+    try {
+      const res = createRes();
+      await briefHandler(request('GET'), res);
+      expect(res.statusCode).toBe(200);
+      expect(res.json).toMatchObject({
+        headline: 'Cached brief headline',
+        cached: true,
+      });
+      expect(H.rateCalls).toHaveLength(0);
+    } finally {
+      if (savedDb === undefined) delete process.env.DATABASE_URL;
+      else process.env.DATABASE_URL = savedDb;
+    }
+  });
 });
 
 describe('POST /api/uploads/sign', () => {
@@ -1170,7 +1253,7 @@ describe('POST /api/uploads/sign', () => {
     expect(res.statusCode).toBe(200);
     expect(res.json).toMatchObject({
       provider: 'vercel-blob',
-      access: 'public',
+      access: 'private',
       contentType: 'application/pdf',
       uploadMethod: 'put',
       token: 'vercel_client_token_test',

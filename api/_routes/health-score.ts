@@ -86,6 +86,7 @@ export default withHandler(async (req, _res) => {
     budgetRows,
     recurringRows,
     holdingRows,
+    allTaxRows,
   ] = await Promise.all([
     sql`
       select primary_goal, income_type, monthly_income, default_fy, is_sample_seeded
@@ -132,18 +133,18 @@ export default withHandler(async (req, _res) => {
       where user_id = ${userId}
       order by created_at asc
     `,
-  ]) as [Row[], Row[], Row[], Row[], Row[], Row[], Row[]];
+    sql`
+      select financial_year, income, deductions, regime_override
+      from public.tax_records
+      where user_id = ${userId}
+    `,
+  ]) as [Row[], Row[], Row[], Row[], Row[], Row[], Row[], Row[]];
 
   const profile = profileRows[0] ?? {};
   const financialYear = asString(profile.default_fy) ?? '2026-27';
-
-  const taxRows = (await sql`
-    select income, deductions, regime_override
-    from public.tax_records
-    where user_id = ${userId}
-      and financial_year = ${financialYear}
-    limit 1
-  `) as Row[];
+  const taxRows = allTaxRows.filter(
+    (row) => asString(row.financial_year) === financialYear
+  );
 
   // ── Cash & liabilities ───────────────────────────────────────
   let liquidCash = 0;
@@ -291,13 +292,12 @@ export default withHandler(async (req, _res) => {
       asString(row.exchange)?.toUpperCase() ?? null
     );
     const quote = quoteBySymbol.get(symbol);
-    if (quote?.isStale) isStale = true;
+    const hasLivePrice =
+      quote?.price !== null && quote?.price !== undefined && Number.isFinite(quote.price);
+    if (!hasLivePrice || quote?.isStale) isStale = true;
     const quantity = asNumber(row.quantity);
     const avgPrice = asNumber(row.avg_price);
-    const currentPrice =
-      quote?.price !== null && quote?.price !== undefined && Number.isFinite(quote.price)
-        ? quote.price
-        : avgPrice;
+    const currentPrice = hasLivePrice ? quote.price : avgPrice;
     const value = quantity * currentPrice;
     portfolioInvested += quantity * avgPrice;
     portfolioValue += value;
@@ -316,13 +316,15 @@ export default withHandler(async (req, _res) => {
   for (let i = 0; i < fundHoldings.length; i++) {
     const row = fundHoldings[i];
     const fund = funds[i];
-    if (fund?.isStale) isStale = true;
+    const hasLiveNav =
+      fund !== null &&
+      fund.nav !== null &&
+      fund.nav !== undefined &&
+      Number.isFinite(fund.nav);
+    if (!hasLiveNav || fund?.isStale) isStale = true;
     const quantity = asNumber(row.quantity);
     const avgPrice = asNumber(row.avg_price);
-    const currentPrice =
-      fund?.nav !== null && fund?.nav !== undefined && Number.isFinite(fund.nav)
-        ? fund.nav
-        : avgPrice;
+    const currentPrice = hasLiveNav && fund?.nav !== null && fund?.nav !== undefined ? fund.nav : avgPrice;
     const value = quantity * currentPrice;
     portfolioInvested += quantity * avgPrice;
     portfolioValue += value;

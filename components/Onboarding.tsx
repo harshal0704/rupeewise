@@ -291,7 +291,7 @@ const Onboarding: React.FC = () => {
           {STEPS.map((label, index) => (
             <div
               key={label}
-              className={`h-1.5 flex-1 rounded-full transition-all duration-500 ${
+              className={`h-1.5 flex-1 rounded-full transition-colors duration-300 ${
                 index <= step
                   ? 'bg-gradient-to-r from-primary to-accent shadow-[0_0_10px_var(--primary-glow)]'
                   : 'bg-surface-3'
@@ -771,8 +771,8 @@ const Onboarding: React.FC = () => {
                     }`}
                   >
                     <span
-                      className={`absolute top-0.5 h-5 w-5 rounded-full bg-white transition-all ${
-                        draft.seedSampleData ? 'left-[22px]' : 'left-0.5'
+                      className={`absolute left-0.5 top-0.5 h-5 w-5 rounded-full bg-white transition-transform ${
+                        draft.seedSampleData ? 'translate-x-[20px]' : 'translate-x-0'
                       }`}
                     />
                   </span>
@@ -804,7 +804,7 @@ const Onboarding: React.FC = () => {
               <button
                 type="button"
                 onClick={next}
-                className="flex items-center gap-2 rounded-2xl bg-gradient-to-r from-primary to-accent px-5 py-3 text-sm font-bold text-primary-foreground shadow-lg shadow-primary/20 transition-all hover:-translate-y-0.5"
+                className="flex items-center gap-2 rounded-2xl bg-gradient-to-r from-primary to-accent px-5 py-3 text-sm font-bold text-primary-foreground shadow-lg shadow-primary/20 transition-transform hover:-translate-y-0.5"
               >
                 Continue
                 <ArrowRight size={16} />
@@ -814,7 +814,7 @@ const Onboarding: React.FC = () => {
                 type="button"
                 onClick={complete}
                 disabled={saving}
-                className="flex items-center gap-2 rounded-2xl bg-gradient-to-r from-primary to-accent px-5 py-3 text-sm font-bold text-primary-foreground shadow-lg shadow-primary/20 transition-all hover:-translate-y-0.5 disabled:translate-y-0 disabled:opacity-50"
+                className="flex items-center gap-2 rounded-2xl bg-gradient-to-r from-primary to-accent px-5 py-3 text-sm font-bold text-primary-foreground shadow-lg shadow-primary/20 transition-[transform,opacity] hover:-translate-y-0.5 disabled:translate-y-0 disabled:opacity-50"
               >
                 {saving ? (
                   <span className="h-4 w-4 animate-spin rounded-full border-2 border-primary-foreground/30 border-t-primary-foreground" />

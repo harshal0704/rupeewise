@@ -91,10 +91,45 @@ function throwIfError(error: unknown, fallback: string): void {
   if (error) throw new Error(messageFromError(error, fallback));
 }
 
+type AuthResult<T = unknown> = { data?: T | null; error?: unknown };
+
+interface AuthSessionPayload {
+  user?: { id?: string | number; email?: string; name?: string | null; image?: string | null } | null;
+  session?: { token?: string | null } | null;
+}
+
+interface AuthSocialPayload {
+  url?: string;
+}
+
+interface AuthClientAdapter {
+  getSession(): Promise<AuthResult<AuthSessionPayload>>;
+  signOut(): Promise<unknown>;
+  signIn: {
+    email(args: { email: string; password: string }): Promise<AuthResult>;
+    social(args: { provider: string; callbackURL: string; disableRedirect?: boolean }): Promise<AuthResult<AuthSocialPayload>>;
+    emailOtp(args: { email: string; otp: string }): Promise<AuthResult>;
+  };
+  signUp: {
+    email(args: { name: string; email: string; password: string; callbackURL: string }): Promise<AuthResult<AuthSessionPayload>>;
+  };
+  emailOtp: {
+    sendVerificationOtp(args: { email: string; type: 'sign-in' }): Promise<AuthResult>;
+    requestPasswordReset?(args: { email: string }): Promise<AuthResult>;
+    resetPassword?(args: { email: string; otp: string; password: string }): Promise<AuthResult>;
+  };
+  sendVerificationEmail(args: { email: string; callbackURL: string }): Promise<AuthResult>;
+  requestPasswordReset?(args: { email: string; redirectTo: string }): Promise<AuthResult>;
+  forgetPassword?(args: { email: string; redirectTo: string }): Promise<AuthResult>;
+  resetPassword(args: { token: string; newPassword: string }): Promise<AuthResult>;
+}
+
+const typedAuthClient = authClient as unknown as AuthClientAdapter;
+
 export async function getSessionSnapshot(): Promise<AuthSessionSnapshot> {
   if (!isAuthConfigured) return { user: null, token: null };
   try {
-    const result: any = await (authClient as any).getSession();
+    const result = await typedAuthClient.getSession();
     const user = result?.data?.user ?? null;
     const token = result?.data?.session?.token ?? null;
     if (!user || !user.id) return { user: null, token: null };
@@ -139,11 +174,14 @@ export function clearCachedJwt(): void {
 async function fetchFreshJwtFromTokenEndpoint(): Promise<string | null> {
   if (inflightJwtFetch) return inflightJwtFetch;
   inflightJwtFetch = (async () => {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 10_000);
     try {
       const response = await fetch(`${NEON_AUTH_URL}/token`, {
         method: 'GET',
         credentials: 'include',
         headers: { Accept: 'application/json' },
+        signal: controller.signal,
       });
       const headerJwt = response.headers.get('set-auth-jwt');
       if (looksLikeJwt(headerJwt)) {
@@ -160,6 +198,7 @@ async function fetchFreshJwtFromTokenEndpoint(): Promise<string | null> {
     } catch {
       return null;
     } finally {
+      clearTimeout(timer);
       inflightJwtFetch = null;
     }
   })();
@@ -180,7 +219,7 @@ export async function getAccessToken(forceRefresh = false): Promise<string | nul
   if (inflightAccessToken) return inflightAccessToken;
   inflightAccessToken = (async () => {
     try {
-      const result: any = await (authClient as any).getSession();
+      const result = await typedAuthClient.getSession();
       const candidate = result?.data?.session?.token;
       if (looksLikeJwt(candidate)) {
         cachedJwt = { token: candidate, expMs: decodeJwtExpMs(candidate) };
@@ -202,7 +241,7 @@ export async function getAccessToken(forceRefresh = false): Promise<string | nul
 
 export async function signInWithPassword(email: string, password: string): Promise<void> {
   if (!isAuthConfigured) throw new Error('Authentication is not configured for this build.');
-  const result: any = await authClient.signIn.email({ email, password });
+  const result = await typedAuthClient.signIn.email({ email, password });
   throwIfError(result?.error, 'Unable to sign in. Check your email and password.');
 }
 
@@ -218,7 +257,7 @@ export interface SignUpResult {
 
 export async function signUpWithPassword(input: SignUpInput): Promise<SignUpResult> {
   if (!isAuthConfigured) throw new Error('Authentication is not configured for this build.');
-  const result: any = await authClient.signUp.email({
+  const result = await typedAuthClient.signUp.email({
     name: input.name,
     email: input.email,
     password: input.password,
@@ -236,7 +275,7 @@ export async function signInWithGoogle(callbackURL?: string): Promise<void> {
   // Ask Better Auth for the OAuth URL and open it in the system browser; the App/Universal
   // Link on <domain>/auth/callback returns the session verifier to the app.
   if (isNativePlatform()) {
-    const nativeResult: any = await (authClient as any).signIn.social({
+    const nativeResult = await typedAuthClient.signIn.social({
       provider: 'google',
       callbackURL: target,
       disableRedirect: true,
@@ -249,7 +288,7 @@ export async function signInWithGoogle(callbackURL?: string): Promise<void> {
     }
   }
 
-  const result: any = await authClient.signIn.social({
+  const result = await typedAuthClient.signIn.social({
     provider: 'google',
     callbackURL: target,
   });
@@ -258,8 +297,7 @@ export async function signInWithGoogle(callbackURL?: string): Promise<void> {
 
 export async function sendEmailOtp(email: string): Promise<void> {
   if (!isAuthConfigured) throw new Error('Authentication is not configured for this build.');
-  const client = authClient as any;
-  const result = await client.emailOtp.sendVerificationOtp({
+  const result = await typedAuthClient.emailOtp.sendVerificationOtp({
     email,
     type: 'sign-in',
   });
@@ -268,15 +306,13 @@ export async function sendEmailOtp(email: string): Promise<void> {
 
 export async function signInWithEmailOtp(email: string, otp: string): Promise<void> {
   if (!isAuthConfigured) throw new Error('Authentication is not configured for this build.');
-  const client = authClient as any;
-  const result = await client.signIn.emailOtp({ email, otp });
+  const result = await typedAuthClient.signIn.emailOtp({ email, otp });
   throwIfError(result?.error, 'Invalid or expired sign-in code.');
 }
 
 export async function resendVerificationEmail(email: string): Promise<void> {
   if (!isAuthConfigured) throw new Error('Authentication is not configured for this build.');
-  const client = authClient as any;
-  const result = await client.sendVerificationEmail({
+  const result = await typedAuthClient.sendVerificationEmail({
     email,
     callbackURL: `${window.location.origin}/auth/callback`,
   });
@@ -285,8 +321,8 @@ export async function resendVerificationEmail(email: string): Promise<void> {
 
 export async function requestPasswordReset(email: string): Promise<void> {
   if (!isAuthConfigured) throw new Error('Authentication is not configured for this build.');
-  const client = authClient as any;
-  const fn = client.requestPasswordReset ?? client.forgetPassword;
+  const fn = typedAuthClient.requestPasswordReset ?? typedAuthClient.forgetPassword;
+  if (!fn) throw new Error('Password reset is not available.');
   const result = await fn({
     email,
     redirectTo: `${window.location.origin}/reset-password`,
@@ -296,16 +332,14 @@ export async function requestPasswordReset(email: string): Promise<void> {
 
 export async function resetPasswordWithToken(token: string, newPassword: string): Promise<void> {
   if (!isAuthConfigured) throw new Error('Authentication is not configured for this build.');
-  const client = authClient as any;
-  const result = await client.resetPassword({ token, newPassword });
+  const result = await typedAuthClient.resetPassword({ token, newPassword });
   throwIfError(result?.error, 'Unable to reset your password.');
 }
 
 export async function sendPasswordResetOtp(email: string): Promise<void> {
   if (!isAuthConfigured) throw new Error('Authentication is not configured for this build.');
-  const client = authClient as any;
-  if (typeof client.emailOtp?.requestPasswordReset === 'function') {
-    const result = await client.emailOtp.requestPasswordReset({ email });
+  if (typeof typedAuthClient.emailOtp?.requestPasswordReset === 'function') {
+    const result = await typedAuthClient.emailOtp.requestPasswordReset({ email });
     throwIfError(result?.error, 'Unable to send the reset code.');
     return;
   }
@@ -318,9 +352,8 @@ export async function resetPasswordWithOtp(
   newPassword: string
 ): Promise<void> {
   if (!isAuthConfigured) throw new Error('Authentication is not configured for this build.');
-  const client = authClient as any;
-  if (typeof client.emailOtp?.resetPassword === 'function') {
-    const result = await client.emailOtp.resetPassword({ email, otp, password: newPassword });
+  if (typeof typedAuthClient.emailOtp?.resetPassword === 'function') {
+    const result = await typedAuthClient.emailOtp.resetPassword({ email, otp, password: newPassword });
     throwIfError(result?.error, 'Unable to reset your password.');
     return;
   }
@@ -330,7 +363,7 @@ export async function resetPasswordWithOtp(
 export async function signOutEverywhere(): Promise<void> {
   clearCachedJwt();
   try {
-    await (authClient as any).signOut();
+    await typedAuthClient.signOut();
   } catch {
     // Ignore network failures on sign-out; local session is cleared below.
   }

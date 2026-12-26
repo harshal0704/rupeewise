@@ -1,21 +1,13 @@
+import { requireCronAuth } from '../../_lib/auth';
 import { getDb } from '../../_lib/db';
 import { getMutualFund, getQuotes } from '../../_lib/marketProviders';
-import { getHeader, HttpError, requireMethod, withHandler } from '../../_lib/http';
-import { asNumber, toIsoDate } from '../../_lib/rest';
+import { withHandler } from '../../_lib/http';
+import { asNumber } from '../../_lib/rest';
 
 type Row = Record<string, any>;
 
-function guard(req: Parameters<typeof requireMethod>[0], res: Parameters<typeof withHandler>[0] extends never ? never : any) {
-  void res;
-  requireMethod(req, 'GET');
-  const secret = process.env.CRON_SECRET?.trim();
-  if (!secret) throw new HttpError(503, 'Cron secret is not configured', 'CRON_NOT_CONFIGURED');
-  const auth = getHeader(req, 'authorization')?.trim();
-  if (auth !== `Bearer ${secret}`) throw new HttpError(401, 'Unauthorized', 'UNAUTHORIZED');
-}
-
-export default withHandler(async (req, res) => {
-  guard(req, res);
+export default withHandler(async (req, _res) => {
+  requireCronAuth(req);
   const sql = getDb();
   const alerts = await sql`
     select id, user_id, symbol, exchange, condition, threshold, last_checked_price
@@ -29,7 +21,6 @@ export default withHandler(async (req, res) => {
   }
 
   const stockAlerts = alerts.filter((a) => String(a.exchange).toUpperCase() !== 'AMFI');
-  const mfAlerts = alerts.filter((a) => String(a.exchange).toUpperCase() === 'AMFI');
   const symbols = [...new Set(stockAlerts.map((a) => {
     const symbol = String(a.symbol).trim();
     if (/\.(NS|BO|US)$/i.test(symbol)) return symbol;
@@ -95,7 +86,7 @@ export default withHandler(async (req, res) => {
     }
 
     if (shouldTrigger) {
-      await sql`
+      const updated = (await sql`
         update public.price_alerts
         set is_triggered = true,
             triggered_at = now(),
@@ -106,10 +97,20 @@ export default withHandler(async (req, res) => {
           and user_id = ${String(alert.user_id)}
           and is_active = true
           and is_triggered = false
-      `;
+        returning id
+      `) as Row[];
 
+      // Only emit a notification if this invocation won the atomic state transition.
+      if (updated.length === 0) continue;
+
+      const formattedPrice = price.toLocaleString('en-IN', { maximumFractionDigits: 2 });
       const title = `Price alert triggered: ${alert.symbol}`;
-      const message = `${alert.symbol} is ${condition === 'above' ? 'above' : condition === 'below' ? 'below' : 'at'} ${price.toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
+      const message =
+        condition === 'percent_change' && percentChange !== null
+          ? `${alert.symbol} moved ${percentChange >= 0 ? '+' : ''}${percentChange.toFixed(2)}% (₹${formattedPrice})`
+          : condition === 'crosses'
+            ? `${alert.symbol} crossed ${threshold.toLocaleString('en-IN', { maximumFractionDigits: 2 })} (now ₹${formattedPrice})`
+            : `${alert.symbol} is ${condition === 'above' ? 'above' : 'below'} ₹${formattedPrice}`;
       await sql`
         insert into public.notifications (user_id, title, message, type, action_url)
         values (

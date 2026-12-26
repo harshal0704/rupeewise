@@ -65,6 +65,7 @@ export default withHandler(async (req, res) => {
 
   const filename = sanitizeFilename(body.filename);
   const pathname = `${body.kind}/${userId}/${randomUUID()}-${filename}`;
+  const access: 'public' | 'private' = body.kind === 'avatar' ? 'public' : 'private';
   const vercelToken = process.env.BLOB_READ_WRITE_TOKEN?.trim();
 
   if (vercelToken) {
@@ -79,7 +80,7 @@ export default withHandler(async (req, res) => {
 
     return {
       provider: 'vercel-blob',
-      access: 'public',
+      access,
       contentType: resolvedContentType,
       uploadMethod: 'put',
       token,

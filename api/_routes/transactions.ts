@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { requireAuth } from '../_lib/auth';
+import { enforceAiRateLimit } from '../_lib/ai';
 import { getDb } from '../_lib/db';
 import {
   HttpError,
@@ -46,6 +47,28 @@ const patchSchema = transactionPatchSchema.extend({
 
 function mapRows(rows: unknown): ReturnType<typeof mapTransactionRow>[] {
   return ((rows ?? []) as TransactionRow[]).map((row) => mapTransactionRow(row));
+}
+
+async function assertOwnedAccountIds(
+  sql: ReturnType<typeof getDb>,
+  userId: string,
+  accountIds: Array<string | null | undefined>
+): Promise<void> {
+  const unique = [...new Set(accountIds.filter((id): id is string => Boolean(id)))];
+  if (unique.length === 0) return;
+  const rows = (await sql`
+    select id from public.bank_accounts
+    where user_id = ${userId}
+      and id in (
+        select (jsonb_array_elements_text(${JSON.stringify(unique)}::jsonb))::uuid
+      )
+  `) as Array<{ id?: string }>;
+  const owned = new Set((rows ?? []).map((row) => String(row.id)));
+  for (const id of unique) {
+    if (!owned.has(id)) {
+      throw new HttpError(404, 'Account not found', 'ACCOUNT_NOT_FOUND');
+    }
+  }
 }
 
 function rowToPrepared(row: TransactionRow): PreparedTransaction {
@@ -136,6 +159,12 @@ export default withHandler(async (req, res) => {
   }
 
   if (method === 'POST') {
+    await enforceAiRateLimit(res, {
+      userId,
+      endpoint: 'transactions-write',
+      limit: 200,
+      windowSeconds: 3600,
+    });
     const body = await parseBody(req, createSchema);
     const isBulk = Array.isArray(body) || 'transactions' in body;
     const inputs: TransactionWriteInput[] = Array.isArray(body)
@@ -145,6 +174,11 @@ export default withHandler(async (req, res) => {
         : [body];
 
     const prepared = inputs.map((input) => prepareTransaction(input));
+    await assertOwnedAccountIds(
+      sql,
+      userId,
+      prepared.map((row) => row.accountId)
+    );
 
     if (!isBulk) {
       const inserted = await insertTransactionsBatch(sql, userId, prepared);
@@ -191,6 +225,12 @@ export default withHandler(async (req, res) => {
   }
 
   if (method === 'PATCH') {
+    await enforceAiRateLimit(res, {
+      userId,
+      endpoint: 'transactions-write',
+      limit: 200,
+      windowSeconds: 3600,
+    });
     const body = await parseBody(req, patchSchema);
     const existingRows = (await sql`
       select * from public.transactions
@@ -203,6 +243,9 @@ export default withHandler(async (req, res) => {
     }
     const current = rowToPrepared(existing);
     const patch = body as Partial<typeof body>;
+    if (patch.accountId) {
+      await assertOwnedAccountIds(sql, userId, [patch.accountId]);
+    }
     const merged: PreparedTransaction = prepareTransaction({
       date: patch.date ?? current.date,
       merchant: patch.merchant ?? current.merchant,

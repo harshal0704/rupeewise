@@ -306,7 +306,7 @@ const Login: React.FC = () => {
               <button
                 type="submit"
                 disabled={isLoading || !isConfigured}
-                className="flex w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-primary to-accent px-4 py-3.5 font-bold text-primary-foreground shadow-lg shadow-primary/20 transition-all hover:-translate-y-0.5 hover:opacity-95 disabled:translate-y-0 disabled:opacity-50"
+                className="flex w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-primary to-accent px-4 py-3.5 font-bold text-primary-foreground shadow-lg shadow-primary/20 transition-[transform,opacity] hover:-translate-y-0.5 hover:opacity-95 disabled:translate-y-0 disabled:opacity-50"
               >
                 {isLoading ? (
                   <span className="h-5 w-5 animate-spin rounded-full border-2 border-primary-foreground/30 border-t-primary-foreground" />

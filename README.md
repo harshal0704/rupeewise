@@ -70,7 +70,7 @@ All provider secrets (AI, market data, uploads, Neon admin) live only in server 
 
 ### Design & Platforms
 - Obsidian dark-gold default + Midnight/Aurora/Porcelain/Alabaster themes using semantic CSS tokens.
-- Jupiter-style 5-slot mobile bottom nav (`Home`, `Money`, `Invest`, `Goals`, `Coach`), mobile notification sheet, working `⌘K`/`Ctrl+K` command palette with live market search, Privacy Mode eye toggle, global toast/confirm sheets.
+- Jupiter-style 5-slot mobile bottom nav (`Home`, `Markets`, `Goals`, `Coach`, `Menu`), mobile notification sheet, working `⌘K`/`Ctrl+K` command palette with live market search, Privacy Mode eye toggle, global toast/confirm sheets, and React ErrorBoundary recovery.
 - Tabular en-IN INR formatting (`₹12,75,000`, `+₹42,180`, `₹1.42 Cr`) with `$` for US symbols.
 - **PWA**: Workbox precache of hashed assets + icons, `NetworkFirst` for `/api/market|mf|news`, `NetworkOnly` for auth/account/AI, update prompt and offline banner.
 - **Capacitor 9.2** Android & iOS projects (`android/`, `ios/`), status bar sync, splash screen, haptics, Android back button handling, and `@capacitor/browser` + `@capacitor/app` OAuth deep-link bridge.
@@ -105,7 +105,7 @@ Server-only providers
 
 ```
 api/                  Vercel Serverless Functions + _lib helpers
-db/migrations/        0001_init.sql, 0002_v2_features.sql, 0003_rls.sql
+db/migrations/        0001_init.sql, 0002_v2_features.sql, 0003_rls.sql, 0004_sample_flags.sql
 db/migrate.ts         Idempotent migration runner
 lib/                  Pure shared logic (taxEngine, wealthTools, portfolioMath,
                       optionsMath, simulationMath, expenseParser, format, holidays,
@@ -131,7 +131,7 @@ vercel.json           SPA rewrites, security headers, cron schedules
 | Backend | Vercel Serverless Functions, `@neondatabase/serverless`, `zod`, `fast-xml-parser`, `@vercel/blob` |
 | Database | Neon Postgres with RLS (`auth.uid()`), ordered SQL migrations |
 | PWA / Native | `vite-plugin-pwa@2` (Workbox), Capacitor 9.2 (`core`, `cli`, `android`, `ios`, `app`, `browser`, `status-bar`, `splash-screen`, `haptics`, `preferences`) |
-| Testing | Vitest 5 (232+ tests covering tax, wealth tools, math, parsers, mappers, guards, API handlers, native bridge) |
+| Testing | Vitest 5 (285+ tests covering tax, wealth tools, math, parsers, mappers, guards, API security, private blob read, bootstrap, paper trades, client retries/timeouts, cron integrity, native bridge) |
 
 ---
 
@@ -145,7 +145,7 @@ npm install
 
 ### 2. Environment variables
 
-Create `.env.local` for local Vite/Vercel development:
+Copy `.env.example` to `.env.local` for local Vite/Vercel development:
 
 **Server-only (Vercel Functions — never prefix with `VITE_`)**
 ```bash
@@ -155,16 +155,16 @@ NEON_AUTH_ISSUER=                             # optional override of the exact J
 NEON_API_KEY=                                 # Neon API key for account deletion
 NEON_PROJECT_ID=                              # Neon project id
 NEON_BRANCH_ID=                               # Neon branch id
-CRON_SECRET=                                  # protects /api/cron/*
+CRON_SECRET=                                  # protects /api/cron/* (constant-time check)
+ALLOWED_ORIGINS=                              # optional extra comma-separated CORS/proxy origins
+AI_PROVIDER=groq                              # optional: groq | gemini
 GROQ_API_KEY=                                 # optional — AI gateway
+GROQ_MODEL=                                   # optional model override
+GROQ_VISION_MODEL=                            # optional vision model override
 GEMINI_API_KEY=                               # optional — AI gateway
 GEMINI_MODEL=                                 # optional model override
-GROQ_MODEL=                                   # optional model override
 GEMINI_VISION_MODEL=                          # optional vision model override
-FINNHUB_API_KEY=                              # optional fallback provider
-EODHD_API_TOKEN=                              # optional fallback provider
-ALPHAVANTAGE_API_KEY=                         # optional fallback provider
-BLOB_READ_WRITE_TOKEN=                        # Vercel Blob uploads
+BLOB_READ_WRITE_TOKEN=                        # Vercel Blob uploads (private for itr/invoice/statement; read via /api/uploads/read)
 CLOUDINARY_CLOUD_NAME=                        # optional alternative uploads
 CLOUDINARY_API_KEY=                           # optional
 CLOUDINARY_API_SECRET=                        # optional
@@ -175,6 +175,7 @@ CLOUDINARY_API_SECRET=                        # optional
 VITE_NEON_AUTH_URL=https://<auth-host>/<db>/auth
 VITE_NEON_DATA_API_URL=https://<data-api-host>/<db>/rest/v1   # optional, derived if omitted
 VITE_API_BASE_URL=                                             # leave empty on web; set to deployed HTTPS origin for Capacitor
+VITE_USE_DIRECT_NEON_AUTH=false                                # optional: bypass /api/auth/* proxy
 ```
 
 ### 3. Database migrations
@@ -189,9 +190,11 @@ The runner applies `db/migrations/*.sql` in order and records applied files in `
 
 ```bash
 npm run dev          # Vite dev server on http://localhost:3000 (proxies /api to :3001)
-npm run typecheck    # tsc --noEmit
+npm run lint         # static checks (no transition-all, overflow-x-hidden, empty catches, or secret leaks)
+npm run typecheck    # tsc --noEmit (strict: true)
 npm run test         # Vitest suite
-npm run build        # production build + Workbox service worker
+npm run build        # production build + Workbox service worker + api/index.js bundle
+npm run check        # lint + typecheck + test + build
 ```
 
 For serverless functions locally:
@@ -209,11 +212,11 @@ vercel dev           # serves SPA + /api/* together (configure env vars in Verce
    - Add trusted domains (`http://localhost:3000`, production domain, preview pattern).
    - Configure **Resend SMTP** for verification/OTP/reset deliverability.
    - Create a Neon API key (`NEON_API_KEY`) and note `NEON_PROJECT_ID` / `NEON_BRANCH_ID` for `DELETE /api/account`.
-3. **Vercel project**: add env vars above, deploy, and verify crons in `vercel.json` (`/api/cron/check-alerts` every 15 min, `/api/cron/snapshot-portfolio` weekdays 16:00 IST).
+3. **Vercel project**: add env vars above, deploy, and verify crons in `vercel.json` (`/api/cron/check-alerts` weekdays at `11:00 UTC` / `16:30 IST`, `/api/cron/snapshot-portfolio` weekdays at `10:30 UTC` / `16:00 IST`).
 4. **Mobile signing** (when shipping to stores):
    - Replace `REPLACE_WITH_PLAY_APP_SIGNING_SHA256_FINGERPRINT` in `public/.well-known/assetlinks.json`.
    - Replace `REPLACE_TEAM_ID` in `public/.well-known/apple-app-site-association` and `ios/App/App/App.entitlements`.
-   - Update the App Links host in `android/app/src/main/AndroidManifest.xml` if your domain differs from `rupeewise.app`.
+   - Update the App Links host in `android/app/src/main/AndroidManifest.xml` if your domain differs from your deployed production host (e.g. `rupeewise.harshal.pro` / `rupeewise.app`).
    - Set `VITE_API_BASE_URL` to your deployed HTTPS origin before `npx cap sync`.
 
 ---

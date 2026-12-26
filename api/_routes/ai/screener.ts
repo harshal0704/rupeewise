@@ -3,7 +3,9 @@ import { aiScreenerInputSchema } from '../../../lib/validators';
 import { requireAuth } from '../../_lib/auth';
 import { getQuotes } from '../../_lib/marketProviders';
 import { enforceAiRateLimit, generateAiText, parseAiJson, requireAiConfig } from '../../_lib/ai';
+import { fenceUntrustedData, UNTRUSTED_DATA_SYSTEM_RULE } from '../../_lib/aiGuardrails';
 import { parseBody, requireMethod, withHandler } from '../../_lib/http';
+import { yahooSymbol } from '../../_lib/rest';
 
 const screenerSchema = z.object({
   results: z.array(z.object({
@@ -30,15 +32,19 @@ export default withHandler(async (req, res) => {
     model: config.model,
   });
 
-  const prompt = `Screen Indian and global stocks for this request: ${body.query}. Return strict JSON with results (symbol, name, exchange, reasoning, risk optional) and summary. Use real NSE/BSE symbols such as TCS.NS or RELIANCE.NS when applicable. Do not invent prices or returns.`;
+  const prompt = `Screen Indian and global stocks for this request. Return strict JSON with results (symbol, name, exchange, reasoning, risk optional) and summary. Use real NSE/BSE symbols such as TCS.NS or RELIANCE.NS when applicable. Do not invent prices or returns.\nRequest:\n${fenceUntrustedData('screener_query', body.query, 600)}`;
   const generated = await generateAiText(config, {
-    system: 'You are an India-focused equity screener. Never invent market prices, valuation numbers, or guaranteed returns.',
+    system: `You are an India-focused equity screener. Never invent market prices, valuation numbers, or guaranteed returns. ${UNTRUSTED_DATA_SYSTEM_RULE}`,
     messages: [{ role: 'user', content: prompt }],
     json: true,
   });
   const parsed = parseAiJson(generated.text, screenerSchema);
 
-  const symbols = [...new Set(parsed.results.map((item) => item.symbol))];
+  const normalized = parsed.results.map((item) => ({
+    item,
+    lookupSymbol: yahooSymbol(item.symbol, item.exchange),
+  }));
+  const symbols = [...new Set(normalized.map((entry) => entry.lookupSymbol).filter(Boolean))];
   let quotes: Awaited<ReturnType<typeof getQuotes>> = [];
   if (symbols.length > 0) {
     try {
@@ -47,10 +53,14 @@ export default withHandler(async (req, res) => {
       quotes = [];
     }
   }
-  const quoteBySymbol = new Map(quotes.map((quote) => [quote.symbol, quote]));
+  const quoteBySymbol = new Map(
+    quotes.map((quote) => [quote.symbol.toUpperCase(), quote])
+  );
 
-  const results = parsed.results.map((item) => {
-    const quote = quoteBySymbol.get(item.symbol);
+  const results = normalized.map(({ item, lookupSymbol }) => {
+    const quote =
+      quoteBySymbol.get(lookupSymbol.toUpperCase()) ??
+      quoteBySymbol.get(item.symbol.toUpperCase());
     return {
       ...item,
       price: typeof quote?.price === 'number' ? quote.price : null,

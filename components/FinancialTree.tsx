@@ -278,7 +278,7 @@ const WealthTree: React.FC = () => {
                     textAnchor="middle"
                     fontSize="13"
                     fontWeight="700"
-                    fill={milestone.unlocked ? '#08090a' : 'var(--text-muted)'}
+                    fill={milestone.unlocked ? 'var(--primary-foreground)' : 'var(--text-muted)'}
                   >
                     {milestone.unlocked ? '✓' : index + 1}
                   </text>
@@ -458,14 +458,14 @@ export const CurriculumTree: React.FC<{
                 type="button"
                 onClick={() => onNodeClick(node.title)}
                 style={{ animationDelay: `${index * 80}ms` }}
-                className={`animate-scale-in group relative flex w-[150px] cursor-pointer flex-col items-center gap-2 rounded-3xl border p-4 text-center backdrop-blur-md transition-all duration-300 hover:-translate-y-2 ${
+                className={`animate-scale-in group relative flex w-[150px] cursor-pointer flex-col items-center gap-2 rounded-3xl border p-4 text-center backdrop-blur-md transition-[transform,border-color,background-color] duration-300 hover:-translate-y-2 ${
                   isCompleted
                     ? 'border-primary/50 bg-primary/20 shadow-[0_0_30px_var(--primary-glow)] hover:bg-primary/30'
                     : 'border-secondary/40 bg-surface-1/80 shadow-xl hover:border-secondary'
                 }`}
               >
                 <div
-                  className={`rounded-2xl p-4 transition-all duration-300 ${
+                  className={`rounded-2xl p-4 transition-[transform,background-color,color] duration-300 ${
                     isCompleted
                       ? 'bg-primary text-primary-foreground shadow-lg'
                       : 'bg-secondary/15 text-secondary group-hover:bg-secondary group-hover:text-primary-foreground group-hover:shadow-lg'

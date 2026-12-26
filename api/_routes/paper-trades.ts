@@ -47,12 +47,12 @@ export default withHandler(async (req, _res) => {
       trades,
       expectancy,
       summary: {
+        ...expectancy,
         totalTrades: trades.length,
         openTrades: trades.filter((t) => t.status === 'open').length,
         closedTrades: closed.length,
         totalPnl: realizedPnl,
         totalFees: round2(trades.reduce((sum, t) => sum + t.fees, 0)),
-        ...expectancy,
       },
     };
   }

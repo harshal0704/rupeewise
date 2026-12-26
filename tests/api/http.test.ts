@@ -146,8 +146,10 @@ describe('withHandler', () => {
     expect(res.statusCode).toBe(403);
     expect(res.json).toEqual({
       error: 'Forbidden resource',
+      message: 'Forbidden resource',
       code: 'FORBIDDEN',
       details: { reason: 'test' },
+      requestId: expect.stringMatching(/^[0-9a-f-]{36}$/i),
     });
   });
 
@@ -159,7 +161,12 @@ describe('withHandler', () => {
     const res = createRes();
     await handler({ method: 'GET', headers: {} } as unknown as ApiRequest, res);
     expect(res.statusCode).toBe(500);
-    expect(res.json).toEqual({ error: 'Internal server error', code: 'INTERNAL_ERROR' });
+    expect(res.json).toEqual({
+      error: 'Internal server error',
+      message: 'Internal server error',
+      code: 'INTERNAL_ERROR',
+      requestId: expect.stringMatching(/^[0-9a-f-]{36}$/i),
+    });
     expect(res.body).not.toContain('password');
     expect(spy).toHaveBeenCalled();
     spy.mockRestore();

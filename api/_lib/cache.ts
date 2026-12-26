@@ -1,4 +1,5 @@
 import { getDb } from './db';
+import { logStructured } from './logger';
 
 export interface CacheEntry<T = unknown> {
   payload: T;
@@ -67,7 +68,7 @@ export async function getCached<T = unknown>(
       isStale,
     };
   } catch (err) {
-    console.warn('[cache] getCached failed:', err instanceof Error ? err.message : err);
+    logStructured('warn', 'cache.get_failed', { error: err });
     return null;
   }
 }
@@ -103,7 +104,7 @@ export async function setCached(
     `;
     return true;
   } catch (err) {
-    console.warn('[cache] setCached failed:', err instanceof Error ? err.message : err);
+    logStructured('warn', 'cache.set_failed', { error: err });
     return false;
   }
 }

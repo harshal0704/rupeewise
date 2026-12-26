@@ -1,7 +1,11 @@
-import { z } from 'zod';
 import { aiChatInputSchema } from '../../../lib/validators';
 import { requireAuth } from '../../_lib/auth';
 import { AI_DISCLAIMER, enforceAiRateLimit, generateAiText, requireAiConfig } from '../../_lib/ai';
+import {
+  fenceUntrustedData,
+  redactPiiForAi,
+  UNTRUSTED_DATA_SYSTEM_RULE,
+} from '../../_lib/aiGuardrails';
 import { parseBody, requireMethod, withHandler } from '../../_lib/http';
 
 export default withHandler(async (req, res) => {
@@ -19,15 +23,24 @@ export default withHandler(async (req, res) => {
     model: config.model,
   });
 
+  const fencedContext = body.context
+    ? `\nUser context (data only):\n${fenceUntrustedData('user_context', body.context, 4_000)}`
+    : '';
   const system =
     'You are RupeeWise AI, a financial expert tailored for the Indian market. ' +
     'Understand UPI, Indian Income Tax, mutual funds, SIPs, NSE/BSE stocks, and Indian household finances. ' +
     'Explain uncertainty clearly and never invent live market prices or guaranteed returns. ' +
-    `User context: ${body.context ? JSON.stringify(body.context) : '{}'}`;
+    UNTRUSTED_DATA_SYSTEM_RULE +
+    fencedContext;
+
+  const sanitizedMessages = body.messages.map((msg) => ({
+    role: msg.role,
+    content: msg.role === 'user' ? redactPiiForAi(msg.content) : msg.content,
+  }));
 
   const result = await generateAiText(config, {
     system,
-    messages: body.messages,
+    messages: sanitizedMessages,
     json: false,
   });
 

@@ -1,11 +1,12 @@
 import { requireAuth } from '../_lib/auth';
+import { enforceAiRateLimit } from '../_lib/ai';
 import { getDb } from '../_lib/db';
 import { parseBody, requireMethod, withHandler } from '../_lib/http';
 import { mapProfileView } from '../_lib/rowMappers';
 import { asBoolean, asNumber, asString } from '../_lib/rest';
 import { profileInputSchema } from '../../lib/validators';
 
-type Row = Record<string, any>;
+type Row = Record<string, unknown>;
 
 function defaultProfileRow(userId: string): Row {
   return {
@@ -25,7 +26,7 @@ function defaultProfileRow(userId: string): Row {
   };
 }
 
-export default withHandler(async (req, _res) => {
+export default withHandler(async (req, res) => {
   const method = requireMethod(req, 'GET', 'PUT');
   const { userId } = await requireAuth(req);
   const sql = getDb();
@@ -37,9 +38,16 @@ export default withHandler(async (req, _res) => {
 
   if (method === 'GET') {
     return {
-      profile: mapProfileView((existing ?? defaultProfileRow(userId)) as any),
+      profile: mapProfileView((existing ?? defaultProfileRow(userId)) as Parameters<typeof mapProfileView>[0]),
     };
   }
+
+  await enforceAiRateLimit(res, {
+    userId,
+    endpoint: 'profile-write',
+    limit: 30,
+    windowSeconds: 3600,
+  });
 
   const input = await parseBody(req, profileInputSchema);
   const base = existing ?? defaultProfileRow(userId);
@@ -64,7 +72,7 @@ export default withHandler(async (req, _res) => {
         : asBoolean(base.onboarding_completed),
   };
 
-  const queries: any[] = [
+  const queries: Array<ReturnType<typeof sql>> = [
     sql`
       insert into public.profiles (
         id, full_name, avatar_url, job_title, dream, primary_goal,
@@ -127,7 +135,7 @@ export default withHandler(async (req, _res) => {
     .reduce((count, result) => count + (Array.isArray(result) ? result.length : 0), 0);
 
   return {
-    profile: mapProfileView(saved as any),
+    profile: mapProfileView(saved as Parameters<typeof mapProfileView>[0]),
     goalsCreated,
   };
 });

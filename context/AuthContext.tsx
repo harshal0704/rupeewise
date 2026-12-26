@@ -18,7 +18,7 @@ import { onUnauthorized } from '../services/apiClient';
 export interface AuthUser {
   id: string;
   email: string;
-  name: string | null;
+  name?: string | null;
   image?: string | null;
 }
 

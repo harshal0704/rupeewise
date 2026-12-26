@@ -80,8 +80,11 @@ export default withHandler(async (req, res) => {
   const data: Record<string, unknown[]> = {};
   const counts: Record<string, number> = {};
 
-  for (const [key, load] of Object.entries(loaders)) {
-    const rows = (await load()) ?? [];
+  const entries = await Promise.all(
+    Object.entries(loaders).map(async ([key, load]) => [key, (await load()) ?? []] as const)
+  );
+
+  for (const [key, rows] of entries) {
     // Never leak internal object-storage keys or user ownership ids in exports.
     const cleaned = rows.map((row) => {
       const copy = mapRowKeys<Row>(row);

@@ -18,6 +18,7 @@ import { useTheme } from './context/ThemeContext';
 import { initNativeBridge, syncNativeChrome } from './lib/native';
 import OfflineBanner from './components/ui/OfflineBanner';
 import PwaUpdatePrompt from './components/ui/PwaUpdatePrompt';
+import ErrorBoundary from './components/ui/ErrorBoundary';
 
 const Layout = lazy(() => import('./components/Layout'));
 const Dashboard = lazy(() => import('./components/Dashboard'));
@@ -245,7 +246,9 @@ const App: React.FC = () => {
               <RouteTitle />
               <NativeBridge />
               <OfflineBanner />
-              <AppRoutes />
+              <ErrorBoundary>
+                <AppRoutes />
+              </ErrorBoundary>
               <PwaUpdatePrompt />
             </Router>
           </NotificationProvider>

@@ -1,5 +1,6 @@
+import { timingSafeEqual } from 'node:crypto';
 import { createRemoteJWKSet, jwtVerify, type JWTVerifyGetKey } from 'jose';
-import { getHeader, HttpError, type ApiRequest } from './http';
+import { getHeader, HttpError, requireMethod, type ApiRequest } from './http';
 
 export type AuthRequest = ApiRequest;
 
@@ -118,4 +119,26 @@ export async function requireAuth(
     throw new HttpError(401, 'Authentication required', 'UNAUTHORIZED');
   }
   return user;
+}
+
+/**
+ * Constant-time CRON_SECRET bearer guard shared across scheduled endpoints.
+ * Fails closed with 503 if CRON_SECRET is unset and 401 on mismatch.
+ */
+export function requireCronAuth(req: AuthRequest): void {
+  requireMethod(req, 'GET');
+  const secret = process.env.CRON_SECRET?.trim();
+  if (!secret) {
+    throw new HttpError(503, 'Cron secret is not configured', 'CRON_NOT_CONFIGURED');
+  }
+  const auth = getHeader(req, 'authorization')?.trim() ?? '';
+  const expected = `Bearer ${secret}`;
+  const actualBuf = Buffer.from(auth, 'utf8');
+  const expectedBuf = Buffer.from(expected, 'utf8');
+  if (
+    actualBuf.length !== expectedBuf.length ||
+    !timingSafeEqual(actualBuf, expectedBuf)
+  ) {
+    throw new HttpError(401, 'Unauthorized', 'UNAUTHORIZED');
+  }
 }

@@ -1,6 +1,11 @@
 import { z } from 'zod';
 import { requireAuth } from '../../_lib/auth';
-import { deleteBlobKeys } from '../../_lib/blobs';
+import {
+  assertOwnedBlobKey,
+  assertSafeDocumentUrl,
+  deleteBlobKeys,
+  isOwnedBlobKey,
+} from '../../_lib/blobs';
 import { getDb } from '../../_lib/db';
 import { HttpError, parseBody, requireMethod, withHandler } from '../../_lib/http';
 import { mapItrDocumentRow } from '../../_lib/rowMappers';
@@ -29,6 +34,8 @@ export default withHandler(async (req, _res) => {
 
   if (method === 'POST') {
     const input = await parseBody(req, itrDocumentInputSchema);
+    const fileUrl = assertSafeDocumentUrl(input.fileUrl);
+    const blobKey = assertOwnedBlobKey(input.blobKey, 'itr', userId);
     const extracted = mapExtractedItrData(input.extractedData ?? {});
     const rows = (await sql`
       insert into public.itr_documents (
@@ -39,8 +46,8 @@ export default withHandler(async (req, _res) => {
         ${userId}, ${input.assessmentYear}, ${input.financialYear},
         ${input.fileName},
         ${input.fileSize !== undefined ? Math.round(input.fileSize) : null},
-        ${input.fileType ?? null}, ${input.fileUrl ?? null},
-        ${input.blobKey ?? null}, ${input.filingStatus},
+        ${input.fileType ?? null}, ${fileUrl},
+        ${blobKey}, ${input.filingStatus},
         ${JSON.stringify(extracted)}::jsonb, ${input.aiSummary ?? null}
       )
       returning *
@@ -50,6 +57,10 @@ export default withHandler(async (req, _res) => {
 
   if (method === 'PATCH') {
     const input = await parseBody(req, itrPatchBodySchema);
+    const fileUrl =
+      input.fileUrl !== undefined ? assertSafeDocumentUrl(input.fileUrl) : undefined;
+    const blobKey =
+      input.blobKey !== undefined ? assertOwnedBlobKey(input.blobKey, 'itr', userId) : undefined;
     const existingRows = (await sql`
       select * from public.itr_documents
       where id = ${input.id} and user_id = ${userId}
@@ -67,8 +78,8 @@ export default withHandler(async (req, _res) => {
           ? Math.round(input.fileSize)
           : existing.file_size ?? null,
       file_type: input.fileType ?? existing.file_type ?? null,
-      file_url: input.fileUrl ?? existing.file_url ?? null,
-      blob_key: input.blobKey ?? existing.blob_key ?? null,
+      file_url: fileUrl !== undefined ? fileUrl : existing.file_url ?? null,
+      blob_key: blobKey !== undefined ? blobKey : existing.blob_key ?? null,
       filing_status: input.filingStatus ?? existing.filing_status ?? 'Pending',
       extracted_data:
         input.extractedData !== undefined
@@ -104,7 +115,7 @@ export default withHandler(async (req, _res) => {
     returning id, blob_key
   `) as Row[];
   if (!deleted[0]) throw new HttpError(404, 'ITR document not found', 'NOT_FOUND');
-  if (deleted[0].blob_key) {
+  if (isOwnedBlobKey(deleted[0].blob_key, 'itr', userId)) {
     await deleteBlobKeys([deleted[0].blob_key]);
   }
   return { deleted: true, id };

@@ -37,6 +37,7 @@ import { useTheme } from '../context/ThemeContext';
 import { MarketStatusPill } from './ui/MarketStatusPill';
 import CommandPalette from './ui/CommandPalette';
 import { Sheet } from './ui/Sheet';
+import { ErrorBoundary } from './ui/ErrorBoundary';
 import { Logo } from './Logo';
 import { triggerHaptic } from '../lib/native';
 import { formatDateIST, timeAgoIST } from '../lib/format';
@@ -123,7 +124,7 @@ const SidebarLink: React.FC<{
     onClick={onClick}
     title={collapsed ? label : undefined}
     aria-current={active ? 'page' : undefined}
-    className={`group relative mx-3 flex items-center gap-3 rounded-2xl border px-3.5 py-2.5 transition-all duration-200 ${
+    className={`group relative mx-3 flex items-center gap-3 rounded-2xl border px-3.5 py-2.5 transition-[color,background-color,border-color,box-shadow] duration-200 ${
       collapsed ? 'justify-center px-2' : ''
     } ${
       active
@@ -136,7 +137,7 @@ const SidebarLink: React.FC<{
     )}
     <Icon
       size={19}
-      className={`shrink-0 transition-all duration-200 ${
+      className={`shrink-0 transition-[transform,color] duration-200 ${
         active
           ? 'scale-105 text-primary drop-shadow-[0_0_8px_var(--primary-glow)]'
           : 'text-text-muted group-hover:scale-105 group-hover:text-text-main'
@@ -182,7 +183,7 @@ const Avatar: React.FC<{
 );
 
 const iconButtonClass = (active = false) =>
-  `relative flex h-10 w-10 items-center justify-center rounded-xl border transition-all duration-200 ${
+  `relative flex h-10 w-10 items-center justify-center rounded-xl border transition-[color,background-color,border-color,box-shadow] duration-200 ${
     active
       ? 'border-primary/40 bg-primary/10 text-primary shadow-[0_0_18px_-6px_var(--primary-glow)]'
       : 'border-transparent text-text-secondary hover:border-surface-3 hover:bg-surface-2 hover:text-text-main'
@@ -342,7 +343,7 @@ const Layout: React.FC = () => {
 
       <nav
         aria-label="Primary"
-        className="custom-scrollbar min-h-0 flex-1 overflow-y-auto overflow-x-hidden py-1"
+        className="custom-scrollbar min-h-0 flex-1 overflow-y-auto overflow-x-clip py-1"
       >
         {NAV_SECTIONS.map((section) => (
           <div key={section.label} className="mb-1">
@@ -490,7 +491,7 @@ const Layout: React.FC = () => {
                   markAsRead(notification.id);
                   setNotificationsOpen(false);
                 }}
-                className="ml-5 mt-2 inline-flex items-center gap-1 text-xs font-bold text-primary transition-all hover:gap-1.5"
+                className="ml-5 mt-2 inline-flex items-center gap-1 text-xs font-bold text-primary transition-opacity hover:opacity-80"
               >
                 Open <ArrowRight size={12} />
               </Link>
@@ -687,7 +688,7 @@ const Layout: React.FC = () => {
             type="button"
             onClick={() => setPaletteOpen(true)}
             aria-label="Open search and command palette"
-            className="group flex w-full max-w-md items-center gap-3 rounded-xl border border-surface-3/80 bg-surface-1/70 px-4 py-2.5 text-left text-sm text-text-muted shadow-inner transition-all hover:border-primary/40 hover:bg-surface-2/60 hover:text-text-secondary"
+            className="group flex w-full max-w-md items-center gap-3 rounded-xl border border-surface-3/80 bg-surface-1/70 px-4 py-2.5 text-left text-sm text-text-muted shadow-inner transition-colors hover:border-primary/40 hover:bg-surface-2/60 hover:text-text-secondary"
           >
             <Search
               size={17}
@@ -799,7 +800,7 @@ const Layout: React.FC = () => {
                   aria-label="Open profile menu"
                   aria-expanded={profileMenuOpen}
                   aria-haspopup="menu"
-                  className={`flex h-10 items-center gap-1.5 rounded-xl border px-1.5 pr-2 transition-all ${
+                  className={`flex h-10 items-center gap-1.5 rounded-xl border px-1.5 pr-2 transition-colors ${
                     profileMenuOpen
                       ? 'border-primary/40 bg-primary/10'
                       : 'border-transparent hover:border-surface-3 hover:bg-surface-2'
@@ -878,16 +879,18 @@ const Layout: React.FC = () => {
         </header>
 
         <div className="mx-auto max-w-7xl animate-fade-in-up">
-          <Suspense
-            fallback={
-              <div className="flex min-h-[50vh] flex-col items-center justify-center gap-3 p-8">
-                <div className="h-8 w-8 animate-spin rounded-full border-2 border-surface-3 border-t-primary" />
-                <p className="text-xs font-medium text-text-muted">Loading…</p>
-              </div>
-            }
-          >
-            <Outlet />
-          </Suspense>
+          <ErrorBoundary resetKey={location.pathname} compact>
+            <Suspense
+              fallback={
+                <div className="flex min-h-[50vh] flex-col items-center justify-center gap-3 p-8">
+                  <div className="h-8 w-8 animate-spin rounded-full border-2 border-surface-3 border-t-primary" />
+                  <p className="text-xs font-medium text-text-muted">Loading…</p>
+                </div>
+              }
+            >
+              <Outlet />
+            </Suspense>
+          </ErrorBoundary>
         </div>
       </main>
 
@@ -903,7 +906,7 @@ const Layout: React.FC = () => {
                 to={item.path}
                 onClick={handleNav}
                 aria-current={active ? 'page' : undefined}
-                className={`relative flex flex-1 flex-col items-center gap-0.5 rounded-2xl px-2 py-2 transition-all duration-200 ${
+                className={`relative flex flex-1 flex-col items-center gap-0.5 rounded-2xl px-2 py-2 transition-[color,background-color,box-shadow] duration-200 ${
                   active
                     ? 'bg-primary/10 text-primary shadow-[inset_0_1px_0_var(--glass-highlight)]'
                     : 'text-text-secondary hover:bg-surface-2/70 hover:text-text-main'
@@ -924,7 +927,7 @@ const Layout: React.FC = () => {
             onClick={() => setSidebarOpen((open) => !open)}
             aria-label="Open navigation menu"
             aria-expanded={sidebarOpen}
-            className={`flex flex-1 flex-col items-center gap-0.5 rounded-2xl px-2 py-2 transition-all duration-200 ${
+            className={`flex flex-1 flex-col items-center gap-0.5 rounded-2xl px-2 py-2 transition-[color,background-color] duration-200 ${
               sidebarOpen
                 ? 'bg-primary/10 text-primary'
                 : 'text-text-secondary hover:bg-surface-2/70 hover:text-text-main'

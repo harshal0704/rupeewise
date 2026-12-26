@@ -1,5 +1,5 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { applyCors, sendJson, type ApiRequest, type ApiResponse } from './_lib/http';
+import { applyCors, getRequestId, sendJson, type ApiRequest, type ApiResponse } from './_lib/http';
 
 import health from './_routes/health';
 import bootstrap from './_routes/bootstrap';
@@ -46,6 +46,7 @@ import aiScreener from './_routes/ai/screener';
 import aiCourse from './_routes/ai/course';
 import aiQuiz from './_routes/ai/quiz';
 import uploadsSign from './_routes/uploads/sign';
+import uploadsRead from './_routes/uploads/read';
 import uploadsAvatar from './_routes/uploads/avatar';
 import cronCheckAlerts from './_routes/cron/check-alerts';
 import cronSnapshotPortfolio from './_routes/cron/snapshot-portfolio';
@@ -96,6 +97,7 @@ const ROUTES: Record<string, Handler> = {
   '/api/ai/course': aiCourse,
   '/api/ai/quiz': aiQuiz,
   '/api/uploads/sign': uploadsSign,
+  '/api/uploads/read': uploadsRead,
   '/api/uploads/avatar': uploadsAvatar,
   '/api/cron/check-alerts': cronCheckAlerts,
   '/api/cron/snapshot-portfolio': cronSnapshotPortfolio,
@@ -119,6 +121,7 @@ export default async function handler(
   req: IncomingMessage & ApiRequest,
   res: ServerResponse & ApiResponse
 ): Promise<void> {
+  const requestId = getRequestId(req, res);
   if (applyCors(req, res)) return;
 
   const { pathname, restoredUrl } = resolvePathname(req);
@@ -145,7 +148,9 @@ export default async function handler(
   }
 
   sendJson(res, 404, {
-    error: 'NOT_FOUND',
+    error: `API route not found: ${pathname}`,
     message: `API route not found: ${pathname}`,
+    code: 'NOT_FOUND',
+    requestId,
   });
 }

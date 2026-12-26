@@ -1,12 +1,18 @@
 import { z } from 'zod';
 import { requireAuth } from '../../_lib/auth';
+import { getCached, setCached } from '../../_lib/cache';
 import { getDb } from '../../_lib/db';
 import { fetchNews, getMutualFund, getQuotes } from '../../_lib/marketProviders';
 import { enforceAiRateLimit, generateAiText, parseAiJson, requireAiConfig } from '../../_lib/ai';
-import { requireMethod, withHandler } from '../../_lib/http';
+import { fenceUntrustedData, UNTRUSTED_DATA_SYSTEM_RULE } from '../../_lib/aiGuardrails';
+import { getQueryParam, requireMethod, withHandler } from '../../_lib/http';
 import { asNumber, toIsoDate, yahooSymbol } from '../../_lib/rest';
+import { getISTParts } from '../../../lib/format';
 
 type Row = Record<string, any>;
+
+const AI_BRIEF_CACHE_TTL_SEC = 2 * 60 * 60;
+const RULES_BRIEF_CACHE_TTL_SEC = 30 * 60;
 
 const briefSchema = z.object({
   headline: z.string().trim().min(1).max(300),
@@ -17,6 +23,22 @@ const briefSchema = z.object({
 export default withHandler(async (req, res) => {
   requireMethod(req, 'GET');
   const { userId } = await requireAuth(req);
+  const rawEdition = (getQueryParam(req, 'edition') ?? 'morning').toLowerCase();
+  const edition: 'morning' | 'evening' = rawEdition === 'evening' ? 'evening' : 'morning';
+  const forceRefresh = getQueryParam(req, 'refresh') === '1';
+  const cacheKey = `brief:${userId}:${getISTParts().ymd}:${edition}`;
+
+  if (!forceRefresh) {
+    const cached = await getCached<Record<string, unknown>>(cacheKey, { allowStale: false });
+    if (cached?.payload && typeof cached.payload === 'object') {
+      return {
+        ...cached.payload,
+        cached: true,
+        generatedAt: cached.fetchedAt,
+      };
+    }
+  }
+
   const sql = getDb();
 
   await enforceAiRateLimit(res, {
@@ -134,7 +156,7 @@ export default withHandler(async (req, res) => {
   const isStale = stockQuotes.some((q) => q.isStale) || fundMovers.some((m) => m.isStale) || Boolean(newsResponse.isStale);
 
   let aiResult: z.infer<typeof briefSchema> | null = null;
-  let config = null as ReturnType<typeof requireAiConfig>;
+  let config: ReturnType<typeof requireAiConfig> | null = null;
   try {
     config = requireAiConfig(req);
   } catch {
@@ -142,16 +164,16 @@ export default withHandler(async (req, res) => {
   }
 
   if (config) {
-    const prompt = `Build an Indian morning financial brief from this factual context. Return strict JSON {headline,summary,actionItems}. Context: ${JSON.stringify({ movers, triggeredAlerts, upcoming, news })}`;
+    const prompt = `Build an Indian ${edition} financial brief from this factual context. Return strict JSON {headline,summary,actionItems}.\nContext:\n${fenceUntrustedData('brief_context', { movers, triggeredAlerts, upcoming, news }, 12_000)}`;
     try {
       const generated = await generateAiText(config, {
-        system: 'You are a cautious Indian personal-finance briefing assistant. Use only supplied facts; never invent prices or returns.',
+        system: `You are a cautious Indian personal-finance briefing assistant. Use only supplied facts; never invent prices or returns. ${UNTRUSTED_DATA_SYSTEM_RULE}`,
         messages: [{ role: 'user', content: prompt }],
         json: true,
       });
       aiResult = parseAiJson(generated.text, briefSchema);
-      return {
-        edition: 'morning',
+      const responseBody = {
+        edition,
         aiGenerated: true,
         provider: generated.provider,
         model: generated.model,
@@ -163,8 +185,10 @@ export default withHandler(async (req, res) => {
         upcoming,
         news,
         dataFreshness: { isStale },
-        disclaimer: 'AI-generated morning brief — not investment advice. Verify facts and consider your circumstances before acting.',
+        disclaimer: `AI-generated ${edition} brief — not investment advice. Verify facts and consider your circumstances before acting.`,
       };
+      await setCached(cacheKey, responseBody, AI_BRIEF_CACHE_TTL_SEC, generated.provider);
+      return responseBody;
     } catch {
       aiResult = null;
     }
@@ -172,13 +196,13 @@ export default withHandler(async (req, res) => {
 
   const firstMover = movers.find((m) => typeof m.changePercent === 'number');
   const headline = firstMover
-    ? `${firstMover.name ?? firstMover.symbol} leads this morning`
-    : 'Your morning financial brief';
+    ? `${firstMover.name ?? firstMover.symbol} leads this ${edition}`
+    : `Your ${edition} financial brief`;
   const totalUpcoming = upcoming.reduce((sum, item) => sum + item.amount, 0);
   const summary = `Keep ₹${totalUpcoming.toLocaleString('en-IN')} ready for ${upcoming.length} upcoming payment${upcoming.length === 1 ? '' : 's'} this week.`;
 
-  return {
-    edition: 'morning',
+  const fallbackBody = {
+    edition,
     aiGenerated: false,
     provider: null,
     model: null,
@@ -195,4 +219,6 @@ export default withHandler(async (req, res) => {
     dataFreshness: { isStale },
     disclaimer: 'Rule-based market brief — not investment advice. Verify current prices and deadlines before acting.',
   };
+  await setCached(cacheKey, fallbackBody, RULES_BRIEF_CACHE_TTL_SEC, 'rules');
+  return fallbackBody;
 });

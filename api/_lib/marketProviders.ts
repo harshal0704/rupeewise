@@ -147,33 +147,51 @@ function ymdIST(date: Date): string {
   return getISTParts(date).ymd;
 }
 
+const TRANSIENT_UPSTREAM_STATUSES = new Set([429, 502, 503, 504]);
+
 async function fetchText(
   fetchImpl: FetchLike,
   url: string,
-  opts: { timeoutMs?: number; accept?: string } = {}
+  opts: { timeoutMs?: number; accept?: string; retries?: number } = {}
 ): Promise<string | null> {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), opts.timeoutMs ?? DEFAULT_TIMEOUT_MS);
-  try {
-    const res = await fetchImpl(url, {
-      method: 'GET',
-      redirect: 'follow',
-      signal: controller.signal,
-      headers: {
-        'User-Agent': USER_AGENT,
-        Accept: opts.accept ?? 'application/json, text/plain, */*',
-        'Accept-Language': 'en-IN,en;q=0.9',
-      },
-    });
-    if (!res || !res.ok) return null;
-    const text = await res.text();
-    if (!text || text.length > MAX_UPSTREAM_CHARS) return null;
-    return text;
-  } catch {
-    return null;
-  } finally {
-    clearTimeout(timer);
+  // Default 0 retries to stay polite to upstream rate limits and fall back immediately to stale cache.
+  const maxAttempts = Math.max(1, (opts.retries ?? 0) + 1);
+  for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), opts.timeoutMs ?? DEFAULT_TIMEOUT_MS);
+    try {
+      const res = await fetchImpl(url, {
+        method: 'GET',
+        redirect: 'follow',
+        signal: controller.signal,
+        headers: {
+          'User-Agent': USER_AGENT,
+          Accept: opts.accept ?? 'application/json, text/plain, */*',
+          'Accept-Language': 'en-IN,en;q=0.9',
+        },
+      });
+      if (!res) return null;
+      if (!res.ok) {
+        if (TRANSIENT_UPSTREAM_STATUSES.has(res.status) && attempt < maxAttempts - 1) {
+          await new Promise((r) => setTimeout(r, 120 * (attempt + 1)));
+          continue;
+        }
+        return null;
+      }
+      const text = await res.text();
+      if (!text || text.length > MAX_UPSTREAM_CHARS) return null;
+      return text;
+    } catch {
+      if (attempt < maxAttempts - 1) {
+        await new Promise((r) => setTimeout(r, 120 * (attempt + 1)));
+        continue;
+      }
+      return null;
+    } finally {
+      clearTimeout(timer);
+    }
   }
+  return null;
 }
 
 async function fetchJson<T = unknown>(

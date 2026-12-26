@@ -165,7 +165,18 @@ export const strategyInputSchema = z.object({
 /* ─── Profile / preferences / onboarding ─────────────────────── */
 export const profileInputSchema = z.object({
   fullName: z.string().trim().max(160).optional(),
-  avatarUrl: z.string().url().max(500).nullish(),
+  avatarUrl: z
+    .string()
+    .trim()
+    .max(500)
+    .refine((value) => {
+      try {
+        return new URL(value).protocol === 'https:';
+      } catch {
+        return false;
+      }
+    }, 'Avatar URL must use https://')
+    .nullish(),
   jobTitle: z.string().trim().max(120).nullish(),
   dream: z.string().trim().max(300).nullish(),
   primaryGoal: z.enum(['wealth', 'retirement', 'tax', 'home', 'emergency']).optional(),
