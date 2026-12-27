@@ -1,5 +1,6 @@
 import type { ZodType } from 'zod';
 import { logStructured, resolveRequestId } from './logger';
+import { reportTelemetry } from './telemetry';
 
 export interface VercelLikeRequest {
   method?: string;
@@ -335,6 +336,16 @@ export function withHandler<T = unknown>(
             durationMs,
             error: err.message,
           });
+          void reportTelemetry({
+            level: 'error',
+            event: 'api.http_error',
+            requestId,
+            path: pathname,
+            status: err.status,
+            durationMs,
+            errorName: err.code,
+            message: err.message,
+          }).catch(() => undefined);
         }
         sendJson(apiRes, err.status, {
           error: err.message,
@@ -354,6 +365,16 @@ export function withHandler<T = unknown>(
         durationMs,
         error: err instanceof Error ? err : new Error(String(err)),
       });
+      void reportTelemetry({
+        level: 'error',
+        event: 'api.unhandled_error',
+        requestId,
+        path: pathname,
+        status: 500,
+        durationMs,
+        errorName: err instanceof Error ? err.name : 'Error',
+        message: err instanceof Error ? err.message : String(err),
+      }).catch(() => undefined);
       sendJson(apiRes, 500, {
         error: 'Internal server error',
         message: 'Internal server error',

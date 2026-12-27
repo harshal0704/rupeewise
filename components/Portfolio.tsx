@@ -1,4 +1,5 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { Suspense, lazy, useCallback, useEffect, useMemo, useState } from 'react';
+const PortfolioQuantPanel = lazy(() => import('./portfolio/PortfolioQuantPanel'));
 import { Link } from 'react-router-dom';
 import {
   AlertTriangle,
@@ -544,6 +545,9 @@ const Portfolio: React.FC = () => {
               )}
             </div>
           )}
+          <Suspense fallback={null}>
+            <PortfolioQuantPanel />
+          </Suspense>
         </>
       )}
 

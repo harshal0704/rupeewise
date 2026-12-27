@@ -92,6 +92,43 @@ export const GreeksDashboard: React.FC<GreeksDashboardProps> = ({
         ))}
       </div>
 
+      {analysis.payoffSeries.length > 1 && (() => {
+        const allPts = [...analysis.payoffSeries, ...analysis.t0Series, ...analysis.midSeries];
+        const minPnl = Math.min(...allPts.map((p) => p.pnl));
+        const maxPnl = Math.max(...allPts.map((p) => p.pnl));
+        const pnlSpan = Math.max(1, maxPnl - minPnl);
+        const minPrice = analysis.payoffSeries[0].price;
+        const maxPrice = analysis.payoffSeries[analysis.payoffSeries.length - 1].price;
+        const priceSpan = Math.max(1, maxPrice - minPrice);
+        const toPath = (series: Array<{ price: number; pnl: number }>) =>
+          series
+            .map((p, i) => {
+              const x = ((p.price - minPrice) / priceSpan) * 560;
+              const y = 135 - ((p.pnl - minPnl) / pnlSpan) * 120;
+              return `${i === 0 ? 'M' : 'L'} ${x.toFixed(1)} ${y.toFixed(1)}`;
+            })
+            .join(' ');
+        const zeroY = 135 - ((0 - minPnl) / pnlSpan) * 120;
+        return (
+          <div className="rounded-xl bg-surface-2 p-3">
+            <div className="mb-1 flex flex-wrap items-center justify-between gap-2 text-[10px] text-text-muted">
+              <span className="font-semibold text-text-primary">T+0 / T+mid / Expiry Payoff Curves</span>
+              <span className="flex items-center gap-3">
+                <span className="text-primary">● Expiry</span>
+                <span className="text-info">● T+mid</span>
+                <span className="text-warning">● T+0</span>
+              </span>
+            </div>
+            <svg viewBox="0 0 560 150" className="h-32 w-full">
+              <line x1="0" y1={zeroY} x2="560" y2={zeroY} stroke="var(--surface-4)" strokeDasharray="4 4" />
+              <path d={toPath(analysis.payoffSeries)} fill="none" stroke="var(--primary)" strokeWidth="2" />
+              <path d={toPath(analysis.midSeries)} fill="none" stroke="var(--info)" strokeWidth="1.5" strokeDasharray="4 3" />
+              <path d={toPath(analysis.t0Series)} fill="none" stroke="var(--warning)" strokeWidth="1.5" />
+            </svg>
+          </div>
+        );
+      })()}
+
       <p className="text-[10px] text-text-muted">{analysis.disclaimer}</p>
     </section>
   );

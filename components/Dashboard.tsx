@@ -193,6 +193,13 @@ const Dashboard: React.FC = () => {
       ]);
       setBootstrap(boot);
       setTransactions(txList);
+      if (typeof performance !== 'undefined' && typeof performance.mark === 'function') {
+        try {
+          performance.mark('rw:dashboard-hydrated');
+        } catch {
+          // ignore perf mark errors in restricted contexts
+        }
+      }
       if (activeUserId) {
         void saveSnapshot(activeUserId, '/api/bootstrap', boot);
       }
@@ -1236,11 +1243,21 @@ const Dashboard: React.FC = () => {
         <MoneyPulseWrapped
           metrics={{
             savingsRatePct: Math.max(0, savingsRate),
-            savingsStreakMonths: savingsRate > 0 ? 1 : 0,
+            savingsStreakMonths: (() => {
+              let streak = 0;
+              for (let i = 0; i < 12; i += 1) {
+                const d = new Date(Date.UTC(now.year, now.month - 1 - i, 1));
+                const key = `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`;
+                const m = monthly.map.get(key);
+                if (m && m.income > 0 && m.income > m.expense) streak += 1;
+                else break;
+              }
+              return streak;
+            })(),
             healthScoreTotal: healthTotal,
             paperWinRatePct: null,
             paperExpectancy: null,
-            directVsRegularFeeSavedPct: 0.9,
+            directVsRegularFeeSavedPct: 0,
             taxRegimeSavedPct:
               taxResult && Math.max(taxResult.oldRegime.totalTax, taxResult.newRegime.totalTax) > 0
                 ? Math.round(

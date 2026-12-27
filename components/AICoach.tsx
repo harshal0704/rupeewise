@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom';
 import { Bot, History, Plus, Send, Trash2, User } from 'lucide-react';
 import { api } from '../services/api';
-import { aiClient } from '../services/aiClient';
+import { aiClient, type AiToolCallRecord } from '../services/aiClient';
 import MarkdownRenderer from '../services/markdownRenderer';
 import { useDialog } from '../context/DialogContext';
 import { useAuth } from '../context/AuthContext';
@@ -17,6 +17,7 @@ interface ChatMessage {
   text: string;
   timestamp?: string;
   local?: boolean;
+  toolCalls?: AiToolCallRecord[];
 }
 
 interface ApiChatRow {
@@ -267,7 +268,15 @@ const AICoach: React.FC = () => {
         const withPersistedId = prev.map((msg) =>
           msg.id === tempUserId && persistedUserId ? { ...msg, id: persistedUserId } : msg
         );
-        return [...withPersistedId, { id: assistantId, role: 'assistant', text: reply }];
+        return [
+          ...withPersistedId,
+          {
+            id: assistantId,
+            role: 'assistant',
+            text: reply,
+            toolCalls: Array.isArray(response.toolCalls) ? response.toolCalls : undefined,
+          },
+        ];
       });
 
       if (activeSessionId) {
@@ -421,7 +430,23 @@ const AICoach: React.FC = () => {
                     {isUser ? (
                       <p className="whitespace-pre-wrap">{message.text}</p>
                     ) : (
-                      <MarkdownRenderer content={message.text} />
+                      <>
+                        <MarkdownRenderer content={message.text} />
+                        {message.toolCalls && message.toolCalls.length > 0 && (
+                          <details className="mt-2 rounded-xl border border-primary/25 bg-primary/5 px-3 py-2 text-[11px]">
+                            <summary className="cursor-pointer font-semibold text-primary">
+                              Verified calculation ({message.toolCalls.map((t) => t.tool).join(', ')})
+                            </summary>
+                            <div className="mt-1.5 space-y-1 font-mono text-[10px] text-text-secondary">
+                              {message.toolCalls.map((tc, i) => (
+                                <div key={`${tc.tool}-${i}`} className="break-words">
+                                  {JSON.stringify(tc.outputs)}
+                                </div>
+                              ))}
+                            </div>
+                          </details>
+                        )}
+                      </>
                     )}
                   </div>
                   {isUser && (

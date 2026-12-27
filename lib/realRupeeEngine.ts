@@ -83,7 +83,7 @@ export function runRealRupeeSorrStress(input: SorrStressInput): SorrStressResult
   const targetAge = input.targetAge ?? 90;
   const years = Math.max(5, Math.min(50, Math.round(targetAge - input.currentAge)));
   const weightedInf = computeWeightedIndianInflation(input.baskets);
-  const paths = Math.max(100, Math.min(5000, Math.floor(input.paths ?? 1000)));
+  const paths = Math.max(100, Math.min(10000, Math.floor(input.paths ?? 1000)));
   const rng = mulberry32(input.seed ?? 2026);
 
   const eqMean = (input.equityReturnPct ?? 11.5) / 100;

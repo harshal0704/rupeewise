@@ -164,6 +164,34 @@ const OptionsSimulator: React.FC = () => {
     ]);
   };
 
+  const presetIronCondor = () => {
+    const s = spotValue || 100;
+    setLegs([
+      { type: 'put', action: 'buy', strike: String(Math.round(s * 0.9)), premium: String(Math.round(s * 0.01)), quantity: '1' },
+      { type: 'put', action: 'sell', strike: String(Math.round(s * 0.95)), premium: String(Math.round(s * 0.03)), quantity: '1' },
+      { type: 'call', action: 'sell', strike: String(Math.round(s * 1.05)), premium: String(Math.round(s * 0.03)), quantity: '1' },
+      { type: 'call', action: 'buy', strike: String(Math.round(s * 1.1)), premium: String(Math.round(s * 0.01)), quantity: '1' },
+    ]);
+  };
+
+  const presetLongStrangle = () => {
+    const s = spotValue || 100;
+    setLegs([
+      { type: 'put', action: 'buy', strike: String(Math.round(s * 0.95)), premium: String(Math.round(s * 0.04)), quantity: '1' },
+      { type: 'call', action: 'buy', strike: String(Math.round(s * 1.05)), premium: String(Math.round(s * 0.04)), quantity: '1' },
+    ]);
+  };
+
+  const presetIronButterfly = () => {
+    const s = spotValue || 100;
+    setLegs([
+      { type: 'put', action: 'buy', strike: String(Math.round(s * 0.92)), premium: String(Math.round(s * 0.015)), quantity: '1' },
+      { type: 'put', action: 'sell', strike: String(s), premium: String(Math.round(s * 0.06)), quantity: '1' },
+      { type: 'call', action: 'sell', strike: String(s), premium: String(Math.round(s * 0.06)), quantity: '1' },
+      { type: 'call', action: 'buy', strike: String(Math.round(s * 1.08)), premium: String(Math.round(s * 0.015)), quantity: '1' },
+    ]);
+  };
+
   const chart = useMemo(() => {
     if (analysis.payoffSeries.length < 2) return null;
     const values = analysis.payoffSeries.map((p) => p.pnl);
@@ -229,6 +257,27 @@ const OptionsSimulator: React.FC = () => {
                 className="rounded-xl border border-surface-3 bg-surface-2 px-3 py-2 text-xs font-semibold"
               >
                 Covered Call
+              </button>
+              <button
+                type="button"
+                onClick={presetIronCondor}
+                className="rounded-xl border border-surface-3 bg-surface-2 px-3 py-2 text-xs font-semibold"
+              >
+                Iron Condor
+              </button>
+              <button
+                type="button"
+                onClick={presetLongStrangle}
+                className="rounded-xl border border-surface-3 bg-surface-2 px-3 py-2 text-xs font-semibold"
+              >
+                Long Strangle
+              </button>
+              <button
+                type="button"
+                onClick={presetIronButterfly}
+                className="rounded-xl border border-surface-3 bg-surface-2 px-3 py-2 text-xs font-semibold"
+              >
+                Iron Butterfly
               </button>
             </div>
           </div>

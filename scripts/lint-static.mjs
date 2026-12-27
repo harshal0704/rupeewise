@@ -2,7 +2,8 @@ import { readdirSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 
 const ROOT = process.cwd();
-const SOURCE_DIRS = ['components', 'api', 'lib', 'services', 'context', 'db'];
+const SOURCE_DIRS = ['components', 'api', 'lib', 'services', 'context', 'db', 'workers'];
+const EXTRA_SOURCE_FILES = ['App.tsx', 'types.ts'];
 const UI_DIRS = ['components'];
 const EXTS = new Set(['.ts', '.tsx', '.js', '.jsx', '.css']);
 
@@ -23,7 +24,16 @@ function walk(dir, out = []) {
   return out;
 }
 
-const sourceFiles = SOURCE_DIRS.flatMap((dir) => walk(path.join(ROOT, dir)));
+const sourceFiles = [
+  ...SOURCE_DIRS.flatMap((dir) => walk(path.join(ROOT, dir))),
+  ...EXTRA_SOURCE_FILES.map((f) => path.join(ROOT, f)).filter((p) => {
+    try {
+      return statSync(p).isFile();
+    } catch {
+      return false;
+    }
+  }),
+];
 const uiFiles = [
   ...UI_DIRS.flatMap((dir) => walk(path.join(ROOT, dir))),
   path.join(ROOT, 'index.css'),
@@ -95,6 +105,22 @@ for (const rule of RULES) {
       }
       rule.regex.lastIndex = 0;
     }
+  }
+}
+
+// Enforce AI guardrail imports & system prompt rules across 100% of api/_routes/ai/*.ts
+const aiRoutesDir = path.join(ROOT, 'api/_routes/ai');
+for (const name of readdirSync(aiRoutesDir)) {
+  if (!name.endsWith('.ts')) continue;
+  const full = path.join(aiRoutesDir, name);
+  const content = readFileSync(full, 'utf8');
+  if (!/\bUNTRUSTED_DATA_SYSTEM_RULE\b/.test(content) || !/\b(fenceUntrustedData|redactPiiForAi)\s*\(/.test(content)) {
+    failures.push({
+      rule: 'ai-route-guardrails',
+      file: path.relative(ROOT, full),
+      line: 1,
+      message: 'Every AI route must wire UNTRUSTED_DATA_SYSTEM_RULE and fenceUntrustedData/redactPiiForAi',
+    });
   }
 }
 

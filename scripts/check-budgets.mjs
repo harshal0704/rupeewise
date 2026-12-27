@@ -32,6 +32,14 @@ try {
       errors.push(`Lazy chunk ${file} is ${(size / 1024).toFixed(1)} kB (exceeds ${(LAZY_CHUNK_BUDGET_BYTES / 1024).toFixed(0)} kB budget)`);
     }
   }
+  const initialPatterns = [/^index-/, /^vendor-react-/, /^vendor-auth-/, /^vendor-icons-/, /^Layout-/];
+  let initialBytes = 0;
+  for (const file of files) {
+    if (initialPatterns.some((re) => re.test(file))) {
+      initialBytes += statSync(path.join(assetsDir, file)).size;
+    }
+  }
+  console.log(`[budget] initial shell JS (raw): ${(initialBytes / 1024).toFixed(1)} kB (stretch target <= 460 kB)`);
   console.log(`[budget] largest lazy chunk: ${largest.name} (${(largest.size / 1024).toFixed(1)} kB / ${(LAZY_CHUNK_BUDGET_BYTES / 1024).toFixed(0)} kB)`);
 } catch {
   errors.push('dist/assets not found — run npm run build first');

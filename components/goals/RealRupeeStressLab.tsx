@@ -1,27 +1,47 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { ShieldAlert } from 'lucide-react';
-import { runRealRupeeSorrStress } from '../../lib/realRupeeEngine';
+import {
+  runRealRupeeSorrStress,
+  type SorrStressResult,
+} from '../../lib/realRupeeEngine';
+import { runRealRupeeSorrAsync } from '../../services/workerBridge';
 
 export const RealRupeeStressLab: React.FC = () => {
   const [corpus, setCorpus] = useState(30_000_000);
   const [monthlyExpense, setMonthlyExpense] = useState(80_000);
   const [age, setAge] = useState(50);
   const [crashPct, setCrashPct] = useState(-20);
-
-  const result = useMemo(
-    () =>
-      runRealRupeeSorrStress({
-        startingCorpus: corpus,
-        monthlyExpenseToday: monthlyExpense,
-        currentAge: age,
-        targetAge: 90,
-        baskets: { healthcarePct: 20, educationPct: 10, housingPct: 25, lifestylePct: 45 },
-        earlyCrashShockPct: crashPct,
-        paths: 500,
-        seed: 2026,
-      }),
-    [corpus, monthlyExpense, age, crashPct]
+  const [result, setResult] = useState<SorrStressResult>(() =>
+    runRealRupeeSorrStress({
+      startingCorpus: 30_000_000,
+      monthlyExpenseToday: 80_000,
+      currentAge: 50,
+      targetAge: 90,
+      baskets: { healthcarePct: 20, educationPct: 10, housingPct: 25, lifestylePct: 45 },
+      earlyCrashShockPct: -20,
+      paths: 500,
+      seed: 2026,
+    })
   );
+
+  useEffect(() => {
+    let cancelled = false;
+    void runRealRupeeSorrAsync({
+      startingCorpus: corpus,
+      monthlyExpenseToday: monthlyExpense,
+      currentAge: age,
+      targetAge: 90,
+      baskets: { healthcarePct: 20, educationPct: 10, housingPct: 25, lifestylePct: 45 },
+      earlyCrashShockPct: crashPct,
+      paths: 2000,
+      seed: 2026,
+    }).then((next) => {
+      if (!cancelled) setResult(next);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [corpus, monthlyExpense, age, crashPct]);
 
   return (
     <section className="space-y-4 rounded-2xl border border-surface-3 bg-surface-1 p-4">
@@ -93,7 +113,7 @@ export const RealRupeeStressLab: React.FC = () => {
       </div>
 
       <p className="text-[10px] text-text-muted">
-        Uses Healthcare 12%, Education 11%, Housing 7.5%, Lifestyle 6% baskets and a 3-bucket post-tax withdrawal sequence. Illustrative only.
+        2,000-path worker simulation using Healthcare 12%, Education 11%, Housing 7.5%, Lifestyle 6% baskets and a 3-bucket post-tax withdrawal sequence. Illustrative only.
       </p>
     </section>
   );

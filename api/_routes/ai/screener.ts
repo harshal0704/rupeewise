@@ -3,7 +3,7 @@ import { aiScreenerInputSchema } from '../../../lib/validators';
 import { requireAuth } from '../../_lib/auth';
 import { getQuotes } from '../../_lib/marketProviders';
 import { enforceAiRateLimit, generateAiText, parseAiJson, requireAiConfig } from '../../_lib/ai';
-import { fenceUntrustedData, UNTRUSTED_DATA_SYSTEM_RULE } from '../../_lib/aiGuardrails';
+import { assertNonAdvisoryTone, fenceUntrustedData, UNTRUSTED_DATA_SYSTEM_RULE } from '../../_lib/aiGuardrails';
 import { parseBody, requireMethod, withHandler } from '../../_lib/http';
 import { yahooSymbol } from '../../_lib/rest';
 
@@ -71,13 +71,16 @@ export default withHandler(async (req, res) => {
     };
   });
 
+  const toneCheck = assertNonAdvisoryTone(parsed.summary);
+
   return {
     aiGenerated: true,
     provider: generated.provider,
     model: generated.model,
     usage: generated.usage,
     badge: 'AI-generated stock screening',
-    summary: parsed.summary,
+    summary: toneCheck.text,
+    complianceFlagged: toneCheck.flagged,
     results,
     disclaimer: 'AI-generated screening — not investment advice. Verify fundamentals and market data before acting.',
   };

@@ -1,19 +1,23 @@
 import React, { useMemo, useState } from 'react';
-import { Clock, Home, Briefcase } from 'lucide-react';
+import { Clock, Home, Briefcase, TrendingUp } from 'lucide-react';
 import {
   simulateBuyVsRent,
   simulateCareerBreak,
   simulateJobSwitch,
+  simulatePrepayVsSip,
 } from '../../lib/lifeEventSim';
 
 export const LifeEventTimeMachine: React.FC = () => {
-  const [mode, setMode] = useState<'home' | 'job' | 'break'>('home');
+  const [mode, setMode] = useState<'home' | 'job' | 'break' | 'prepay'>('home');
   const [propertyPrice, setPropertyPrice] = useState(10_000_000);
   const [monthlyRent, setMonthlyRent] = useState(30_000);
   const [currentCtc, setCurrentCtc] = useState(1_500_000);
   const [newCtc, setNewCtc] = useState(2_400_000);
   const [savings, setSavings] = useState(600_000);
   const [essentialSpend, setEssentialSpend] = useState(60_000);
+  const [loanPrincipal, setLoanPrincipal] = useState(4_500_000);
+  const [loanRatePct, setLoanRatePct] = useState(8.75);
+  const [extraMonthly, setExtraMonthly] = useState(15_000);
 
   const homeResult = useMemo(
     () =>
@@ -43,6 +47,19 @@ export const LifeEventTimeMachine: React.FC = () => {
     [savings, essentialSpend]
   );
 
+  const prepayResult = useMemo(() => {
+    const r = loanRatePct / 100 / 12;
+    const n = 240;
+    const emi = r > 0 ? Math.round((loanPrincipal * r * (1 + r) ** n) / ((1 + r) ** n - 1)) : Math.round(loanPrincipal / n);
+    return simulatePrepayVsSip({
+      loanPrincipal,
+      loanRatePct,
+      emi: Math.max(1000, emi),
+      extraMonthly,
+      equityReturnPct: 11,
+    });
+  }, [loanPrincipal, loanRatePct, extraMonthly]);
+
   return (
     <section className="space-y-4 rounded-2xl border border-surface-3 bg-surface-1 p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -50,11 +67,12 @@ export const LifeEventTimeMachine: React.FC = () => {
           <Clock size={16} className="text-primary" />
           <h3 className="text-sm font-bold text-text-primary">Life-Event Time Machine</h3>
         </div>
-        <div className="flex gap-1.5">
+        <div className="flex flex-wrap gap-1.5">
           {[
             { id: 'home' as const, label: 'Buy vs Rent', icon: Home },
             { id: 'job' as const, label: 'Job Switch', icon: Briefcase },
             { id: 'break' as const, label: '6M Break', icon: Clock },
+            { id: 'prepay' as const, label: 'Prepay vs SIP', icon: TrendingUp },
           ].map((item) => (
             <button
               key={item.id}
@@ -168,6 +186,57 @@ export const LifeEventTimeMachine: React.FC = () => {
             </span>
             <span className="text-[11px] text-text-muted tabular-nums">
               10Y SIP pause cost ~₹{breakResult.opportunityCost10YrApprox.toLocaleString('en-IN')}
+            </span>
+          </div>
+        </div>
+      )}
+
+      {mode === 'prepay' && (
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 text-xs">
+          <label className="space-y-1">
+            <span className="text-text-muted">Loan Balance (₹)</span>
+            <input
+              type="number"
+              value={loanPrincipal}
+              onChange={(e) => setLoanPrincipal(Number(e.target.value) || 0)}
+              className="w-full rounded-xl border border-surface-3 bg-surface-2 px-3 py-2 tabular-nums outline-none"
+            />
+          </label>
+          <label className="space-y-1">
+            <span className="text-text-muted">Interest Rate (%)</span>
+            <input
+              type="number"
+              step="0.05"
+              value={loanRatePct}
+              onChange={(e) => setLoanRatePct(Number(e.target.value) || 0)}
+              className="w-full rounded-xl border border-surface-3 bg-surface-2 px-3 py-2 tabular-nums outline-none"
+            />
+          </label>
+          <label className="space-y-1">
+            <span className="text-text-muted">Extra Surplus (₹/mo)</span>
+            <input
+              type="number"
+              value={extraMonthly}
+              onChange={(e) => setExtraMonthly(Number(e.target.value) || 0)}
+              className="w-full rounded-xl border border-surface-3 bg-surface-2 px-3 py-2 tabular-nums outline-none"
+            />
+          </label>
+          <div className="rounded-xl bg-surface-2 p-3">
+            <p className="text-[10px] text-text-muted">Interest Saved (Prepay)</p>
+            <p className="text-base font-bold tabular-nums text-success">
+              ₹{prepayResult.interestSavedPrepay.toLocaleString('en-IN')}
+            </p>
+            <p className="text-[10px] text-text-muted">{prepayResult.monthsSavedPrepay} months earlier</p>
+          </div>
+          <div className="sm:col-span-2 rounded-xl bg-surface-2 p-3 flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <p className="text-[10px] text-text-muted">Est. Equity SIP Gain (Post-12.5% LTCG)</p>
+              <p className="text-base font-bold tabular-nums text-primary">
+                ₹{prepayResult.postTaxSipGains.toLocaleString('en-IN')}
+              </p>
+            </div>
+            <span className="rounded-full bg-surface-1 px-2.5 py-1 text-[11px] font-semibold text-text-primary">
+              {prepayResult.favored === 'sip_post_tax' ? 'SIP ahead (market risk)' : 'Prepay ahead (guaranteed)'}
             </span>
           </div>
         </div>

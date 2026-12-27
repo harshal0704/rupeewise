@@ -75,6 +75,12 @@ export default withHandler(async (req, res) => {
       (await sql`select * from public.challenges where user_id = ${userId} order by created_at desc`) as Row[],
     notifications: async () =>
       (await sql`select * from public.notifications where user_id = ${userId} order by created_at desc`) as Row[],
+    tradeLots: async () =>
+      (await sql`select * from public.trade_lots where user_id = ${userId} order by trade_date asc`) as Row[],
+    replaySessions: async () =>
+      (await sql`select * from public.replay_sessions where user_id = ${userId} order by created_at desc`) as Row[],
+    devicePushTokens: async () =>
+      (await sql`select id, user_id, platform, is_active, created_at, updated_at from public.device_push_tokens where user_id = ${userId} order by created_at desc`) as Row[],
   };
 
   const data: Record<string, unknown[]> = {};

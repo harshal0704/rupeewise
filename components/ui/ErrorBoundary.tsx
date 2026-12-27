@@ -1,5 +1,6 @@
 import React from 'react';
 import { AlertTriangle, RotateCcw } from 'lucide-react';
+import { reportClientError } from '../../services/telemetry';
 
 interface ErrorBoundaryProps {
   children: React.ReactNode;
@@ -25,6 +26,10 @@ export class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoun
 
   override componentDidCatch(error: Error, info: React.ErrorInfo): void {
     console.error('[ErrorBoundary]', error, info.componentStack);
+    reportClientError({
+      message: error?.message || 'Unknown render error',
+      component: this.props.resetKey || 'ErrorBoundary',
+    });
   }
 
   override componentDidUpdate(prevProps: ErrorBoundaryProps): void {

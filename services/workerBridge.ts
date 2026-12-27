@@ -1,5 +1,10 @@
 import { parseBankCsv, type ParsedImportRow } from '../lib/expenseParser';
 import { runMonteCarlo, type MonteCarloParams, type MonteCarloResult } from '../lib/simulationMath';
+import {
+  runRealRupeeSorrStress,
+  type SorrStressInput,
+  type SorrStressResult,
+} from '../lib/realRupeeEngine';
 
 let csvWorker: Worker | null = null;
 let mcWorker: Worker | null = null;
@@ -74,9 +79,41 @@ export async function runMonteCarloAsync(
         else reject(new Error(e.data.error ?? 'Monte Carlo failed'));
       };
       worker.addEventListener('message', onMessage);
-      worker.postMessage({ requestId, params });
+      worker.postMessage({ requestId, kind: 'monte_carlo', params });
     });
   } catch {
     return runMonteCarlo(params);
+  }
+}
+
+/**
+ * Offload multi-basket Indian CPI & SORR stress testing to keep sliders at 60 FPS.
+ */
+export async function runRealRupeeSorrAsync(
+  sorrInput: SorrStressInput
+): Promise<SorrStressResult> {
+  if (!canUseWorkers() || (sorrInput.paths ?? 1000) < 500) {
+    return runRealRupeeSorrStress(sorrInput);
+  }
+  try {
+    if (!mcWorker) {
+      mcWorker = new Worker(new URL('../workers/monteCarlo.worker.ts', import.meta.url), {
+        type: 'module',
+      });
+    }
+    const worker = mcWorker;
+    const requestId = nextReqId();
+    return await new Promise<SorrStressResult>((resolve, reject) => {
+      const onMessage = (e: MessageEvent<{ requestId: string; ok: boolean; sorrResult?: SorrStressResult; error?: string }>) => {
+        if (e.data?.requestId !== requestId) return;
+        worker.removeEventListener('message', onMessage);
+        if (e.data.ok && e.data.sorrResult) resolve(e.data.sorrResult);
+        else reject(new Error(e.data.error ?? 'SORR stress run failed'));
+      };
+      worker.addEventListener('message', onMessage);
+      worker.postMessage({ requestId, kind: 'sorr', sorrInput });
+    });
+  } catch {
+    return runRealRupeeSorrStress(sorrInput);
   }
 }

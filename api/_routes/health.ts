@@ -1,7 +1,35 @@
+import { z } from 'zod';
 import { getDb } from '../_lib/db';
-import { getRequestId, requireMethod, sendJson, withHandler } from '../_lib/http';
+import { getQueryParam, getRequestId, parseBody, requireMethod, sendJson, withHandler } from '../_lib/http';
+import { enforcePublicRateLimit } from '../_lib/rateLimit';
+import { reportTelemetry } from '../_lib/telemetry';
+
+const clientErrSchema = z.object({
+  message: z.string().trim().min(1).max(600),
+  route: z.string().trim().max(200).optional(),
+  component: z.string().trim().max(100).optional(),
+});
 
 export default withHandler(async (req, res) => {
+  const isClientErr =
+    (req.method ?? 'GET').toUpperCase() === 'POST' &&
+    getQueryParam(req, 'client_err') === '1';
+
+  if (isClientErr) {
+    await enforcePublicRateLimit(req, res, 'telemetry:client', 20, 60);
+    const body = await parseBody(req, clientErrSchema);
+    const requestId = getRequestId(req, res);
+    void reportTelemetry({
+      level: 'error',
+      event: 'client.error_boundary',
+      requestId,
+      path: (body.route ?? '/').split('?')[0],
+      message: body.message,
+      meta: { component: body.component ?? 'app' },
+    }).catch(() => undefined);
+    return { accepted: true, requestId };
+  }
+
   requireMethod(req, 'GET');
   const requestId = getRequestId(req, res);
 

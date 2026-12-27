@@ -7,6 +7,12 @@ export interface AiChatMessage {
   content: string;
 }
 
+export interface AiToolCallRecord {
+  tool: string;
+  inputs: Record<string, unknown>;
+  outputs: Record<string, unknown>;
+}
+
 export interface AiChatResponse {
   reply: string;
   provider?: string | null;
@@ -14,6 +20,9 @@ export interface AiChatResponse {
   aiGenerated?: boolean;
   usage?: Record<string, unknown> | null;
   badge?: string;
+  grounded?: boolean;
+  toolCalls?: AiToolCallRecord[];
+  complianceFlagged?: boolean;
 }
 
 export interface AiBriefResponse {

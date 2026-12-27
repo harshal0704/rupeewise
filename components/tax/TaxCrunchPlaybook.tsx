@@ -1,8 +1,9 @@
-import React, { useMemo } from 'react';
-import { CheckCircle2, Circle, Download, Printer } from 'lucide-react';
+import React, { useMemo, useState } from 'react';
+import { CheckCircle2, Circle, Download, FileSpreadsheet, Printer } from 'lucide-react';
 import type { FinancialYear } from '../../lib/taxEngine';
 import { buildCaDossierCsv, buildTaxCrunchPlaybook } from '../../lib/taxPlaybook';
-import type { FifoTaxLotReport } from '../../lib/taxLots';
+import { computeFifoTaxLots, type FifoTaxLotReport } from '../../lib/taxLots';
+import { parseBrokerTradebookCsv } from '../../lib/tradebookParser';
 
 export interface TaxCrunchPlaybookProps {
   fy: FinancialYear;
@@ -19,8 +20,24 @@ export const TaxCrunchPlaybook: React.FC<TaxCrunchPlaybookProps> = ({
   current80C,
   current80D,
   currentNps80CCD,
-  lotReport,
+  lotReport: externalLotReport,
 }) => {
+  const [importedLotReport, setImportedLotReport] = useState<FifoTaxLotReport | null>(null);
+  const [importError, setImportError] = useState<string | null>(null);
+  const lotReport = externalLotReport ?? importedLotReport;
+
+  const handleTradebookFile = async (file: File | null) => {
+    if (!file) return;
+    setImportError(null);
+    const text = await file.text();
+    const fills = parseBrokerTradebookCsv(text);
+    if (fills.length === 0) {
+      setImportError('No valid trade rows detected. Expected Zerodha/Groww CSV headers (symbol, trade_date, trade_type, quantity, price).');
+      return;
+    }
+    setImportedLotReport(computeFifoTaxLots(fills));
+  };
+
   const playbook = useMemo(
     () =>
       buildTaxCrunchPlaybook({
@@ -69,6 +86,15 @@ export const TaxCrunchPlaybook: React.FC<TaxCrunchPlaybookProps> = ({
           </p>
         </div>
         <div className="flex flex-wrap gap-1.5 print:hidden">
+          <label className="inline-flex cursor-pointer items-center gap-1 rounded-xl border border-surface-3 px-2.5 py-1.5 text-[11px] font-semibold hover:bg-surface-2">
+            <FileSpreadsheet size={12} /> Import Tradebook CSV
+            <input
+              type="file"
+              accept=".csv,text/csv"
+              className="hidden"
+              onChange={(e) => void handleTradebookFile(e.target.files?.[0] ?? null)}
+            />
+          </label>
           <button
             type="button"
             onClick={downloadJson}
@@ -94,6 +120,19 @@ export const TaxCrunchPlaybook: React.FC<TaxCrunchPlaybookProps> = ({
           </button>
         </div>
       </div>
+
+      {importError && (
+        <p className="rounded-xl bg-warning/15 px-3 py-2 text-[11px] text-warning">{importError}</p>
+      )}
+      {lotReport && Object.keys(lotReport.unmatchedSellQuantityBySymbol).length > 0 && (
+        <p className="rounded-xl bg-warning/15 px-3 py-2 text-[11px] text-warning">
+          Incomplete buy history detected for:{' '}
+          {Object.entries(lotReport.unmatchedSellQuantityBySymbol)
+            .map(([sym, qty]) => `${sym} (${qty})`)
+            .join(', ')}
+          . Verify cost basis with your CA before filing.
+        </p>
+      )}
 
       <ul className="space-y-2">
         {playbook.checklist.map((item) => (

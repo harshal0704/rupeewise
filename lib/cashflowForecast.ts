@@ -113,35 +113,54 @@ export function forecastCashflow90d(input: {
     }
   }
 
-  // Estimate trailing variable daily spend with weekend vs weekday weighting.
+  // Estimate trailing variable daily spend over calendar days (avoiding sparse-day survivorship bias).
   const variableTotalsByDate = new Map<string, number>();
+  let minTxMs = Infinity;
+  let maxTxMs = -Infinity;
   for (const tx of input.recentTransactions) {
     if (tx.type !== 'debit' || tx.isRecurring || !Number.isFinite(tx.amount) || tx.amount <= 0) continue;
     const d = tx.date.slice(0, 10);
+    const ms = Date.parse(`${d}T00:00:00Z`);
+    if (Number.isFinite(ms)) {
+      if (ms < minTxMs) minTxMs = ms;
+      if (ms > maxTxMs) maxTxMs = ms;
+    }
     variableTotalsByDate.set(d, (variableTotalsByDate.get(d) ?? 0) + tx.amount);
   }
   const cleanDaily = iqrClean([...variableTotalsByDate.values()]);
-  const avgDailyVariable = cleanDaily.length
-    ? cleanDaily.reduce((a, b) => a + b, 0) / cleanDaily.length
-    : 0;
+  const maxAllowed = cleanDaily.length ? Math.max(...cleanDaily) : Infinity;
+  const observedSpanDays =
+    Number.isFinite(minTxMs) && Number.isFinite(maxTxMs)
+      ? Math.max(1, Math.min(90, Math.round((maxTxMs - minTxMs) / 86_400_000) + 1))
+      : 0;
+  const avgDailyVariable =
+    observedSpanDays > 0
+      ? cleanDaily.reduce((a, b) => a + b, 0) / observedSpanDays
+      : 0;
 
+  // Compute weekend vs weekday spend-rate ratio over the observed calendar window.
+  let weekendDays = 0;
+  let weekdayDays = 0;
   let weekendSum = 0;
-  let weekendCnt = 0;
   let weekdaySum = 0;
-  let weekdayCnt = 0;
-  for (const [d, amt] of variableTotalsByDate) {
-    if (amt > (cleanDaily.length ? Math.max(...cleanDaily) : Infinity)) continue;
-    const day = new Date(`${d}T00:00:00Z`).getUTCDay();
-    if (day === 0 || day === 6) {
-      weekendSum += amt;
-      weekendCnt += 1;
-    } else {
-      weekdaySum += amt;
-      weekdayCnt += 1;
+  if (observedSpanDays > 0) {
+    const startMs = maxTxMs - (observedSpanDays - 1) * 86_400_000;
+    for (let offset = 0; offset < observedSpanDays; offset += 1) {
+      const dateStr = new Date(startMs + offset * 86_400_000).toISOString().slice(0, 10);
+      const dow = new Date(`${dateStr}T00:00:00Z`).getUTCDay();
+      const amt = variableTotalsByDate.get(dateStr) ?? 0;
+      const safeAmt = amt > maxAllowed ? 0 : amt;
+      if (dow === 0 || dow === 6) {
+        weekendDays += 1;
+        weekendSum += safeAmt;
+      } else {
+        weekdayDays += 1;
+        weekdaySum += safeAmt;
+      }
     }
   }
-  const wkAvg = weekdayCnt > 0 ? weekdaySum / weekdayCnt : avgDailyVariable;
-  const weAvg = weekendCnt > 0 ? weekendSum / weekendCnt : avgDailyVariable;
+  const wkAvg = weekdayDays > 0 ? weekdaySum / weekdayDays : avgDailyVariable;
+  const weAvg = weekendDays > 0 ? weekendSum / weekendDays : avgDailyVariable;
   const weekendFactor = wkAvg > 0 ? Math.max(0.5, Math.min(2.0, weAvg / wkAvg)) : 1;
 
   const days: DailyCashflowPoint[] = [];

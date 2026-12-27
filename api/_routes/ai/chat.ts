@@ -1,6 +1,6 @@
 import { aiChatInputSchema } from '../../../lib/validators';
 import { requireAuth } from '../../_lib/auth';
-import { AI_DISCLAIMER, enforceAiRateLimit, generateAiText, requireAiConfig } from '../../_lib/ai';
+import { AI_DISCLAIMER, enforceAiRateLimit, generateAiText, resolveAiConfig } from '../../_lib/ai';
 import {
   assertNonAdvisoryTone,
   fenceUntrustedData,
@@ -11,14 +11,38 @@ import {
   runDeterministicFallbackCoach,
   serializeToolResultCapped,
 } from '../../_lib/aiTools';
-import { parseBody, requireMethod, withHandler } from '../../_lib/http';
+import { HttpError, parseBody, requireMethod, withHandler } from '../../_lib/http';
 
 export default withHandler(async (req, res) => {
   requireMethod(req, 'POST');
   const { userId } = await requireAuth(req);
 
   const body = await parseBody(req, aiChatInputSchema);
-  const config = requireAiConfig(req);
+  const lastUserMsg = [...body.messages].reverse().find((m) => m.role === 'user')?.content ?? '';
+  const toolResult = lastUserMsg ? runDeterministicFallbackCoach(lastUserMsg) : null;
+
+  const config = resolveAiConfig(req);
+  if (!config) {
+    if (toolResult) {
+      const summary = Object.entries(toolResult.outputs)
+        .map(([k, v]) => `• **${k}**: ${typeof v === 'number' ? `₹${Math.round(v).toLocaleString('en-IN')}` : String(v)}`)
+        .join('\n');
+      return {
+        reply: `**Deterministic Calculator Reply (AI not configured)** — \`${toolResult.tool}\`\n\n${summary}`,
+        provider: 'rules',
+        model: null,
+        usage: { totalTokens: 0 },
+        aiGenerated: false,
+        grounded: true,
+        badge: 'Deterministic Calculator Reply (AI not configured)',
+        toolCalls: [toolResult],
+        complianceFlagged: false,
+        disclaimer: AI_DISCLAIMER,
+      };
+    }
+    throw new HttpError(503, 'AI provider is not configured', 'AI_NOT_CONFIGURED');
+  }
+
   await enforceAiRateLimit(res, {
     userId,
     endpoint: 'ai-chat',
@@ -27,9 +51,6 @@ export default withHandler(async (req, res) => {
     provider: config.provider,
     model: config.model,
   });
-
-  const lastUserMsg = [...body.messages].reverse().find((m) => m.role === 'user')?.content ?? '';
-  const toolResult = lastUserMsg ? runDeterministicFallbackCoach(lastUserMsg) : null;
   const toolContext = toolResult
     ? `\nVerified deterministic calculation (${toolResult.tool}):\n${fenceUntrustedData('tool_output', serializeToolResultCapped(toolResult), 4_000)}\nUse these exact computed numbers; never invent or alter them.`
     : '';

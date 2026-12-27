@@ -106,7 +106,7 @@ export async function withIdempotency<T>(
         and idempotency_key = ${key}
       limit 1
     `) as StoredIdempotencyRow[];
-    const existing = existingRows[0];
+    let existing = existingRows[0];
 
     if (existing?.expires_at && new Date(existing.expires_at).getTime() <= Date.now()) {
       await sql`
@@ -116,6 +116,18 @@ export async function withIdempotency<T>(
           and idempotency_key = ${key}
       `;
       claimed = await attemptClaim();
+      if (!claimed) {
+        // Re-read the newly claimed row in case a concurrent request won the race.
+        const refreshed = (await sql`
+          select request_hash, status, response_status, response_body, expires_at
+          from public.idempotency_keys
+          where user_id = ${options.userId}
+            and endpoint = ${options.endpoint}
+            and idempotency_key = ${key}
+          limit 1
+        `) as StoredIdempotencyRow[];
+        existing = refreshed[0];
+      }
     }
 
     if (!claimed && existing) {

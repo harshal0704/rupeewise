@@ -283,5 +283,27 @@ export function runDeterministicFallbackCoach(prompt: string): AiToolExecutionRe
       expectedReturnPct: 12,
     });
   }
+  if (/\bloan|emi|prepay\b/.test(lower)) {
+    const principal = parseRupee(amountMatches[0]) ?? 3_000_000;
+    const rate = 8.75;
+    const r = rate / 100 / 12;
+    const n = 240;
+    const emi = Math.round((principal * r * (1 + r) ** n) / ((1 + r) ** n - 1));
+    return executeDeterministicTool('simulate_loan_prepayment', {
+      principal: Math.max(10_000, principal),
+      annualRatePct: rate,
+      emi: Math.max(1_000, emi),
+      extraMonthly: Math.round(emi * 0.1),
+      extraEmisPerYear: 0,
+    });
+  }
+  if (/\bcash\s?flow|runway|liquidity\b/.test(lower)) {
+    const startingBalance = parseRupee(amountMatches[0]) ?? 100_000;
+    return executeDeterministicTool('forecast_90d_cashflow', {
+      startingBalance: Math.max(0, startingBalance),
+      safetyBuffer: 25_000,
+      recurring: [],
+    });
+  }
   return null;
 }

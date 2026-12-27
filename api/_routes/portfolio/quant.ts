@@ -1,18 +1,23 @@
 import { requireAuth } from '../../_lib/auth';
 import { getDb } from '../../_lib/db';
 import { requireMethod, withHandler } from '../../_lib/http';
-import { getHistory } from '../../_lib/marketProviders';
-import { asNumber, asString, type DbRow, yahooSymbol } from '../../_lib/rest';
+import { getHistory, getMutualFund, getQuotes } from '../../_lib/marketProviders';
+import { asNumber, asString, type DbRow, parseJsonArray, yahooSymbol } from '../../_lib/rest';
 import { computeOverlapXRay, computePortfolioQuant, type PriceBar } from '../../../lib/portfolioQuant';
 
 /**
  * Curated, versioned top-10 constituent dataset (Decision 4A — zero paid API vendor lock-in).
  * Explicitly tagged with `asOfMonth` so UI always displays disclosure freshness.
+ * Merged with rows from `public.mf_top_holdings_cache` when present.
  */
-const CURATED_MF_DISCLOSURES: Record<
-  string,
-  { schemeName: string; terPct: number; asOfMonth: string; topHoldings: Array<{ symbol: string; weightPct: number }> }
-> = {
+interface DisclosureEntry {
+  schemeName: string;
+  terPct: number;
+  asOfMonth: string;
+  topHoldings: Array<{ symbol: string; weightPct: number }>;
+}
+
+const CURATED_MF_DISCLOSURES: Record<string, DisclosureEntry> = {
   '120716': {
     schemeName: 'UTI Nifty 50 Index Fund (Direct)',
     terPct: 0.21,
@@ -49,10 +54,16 @@ const CURATED_MF_DISCLOSURES: Record<
   },
 };
 
-function toBars(candles: Array<{ date?: string; close?: number }>): PriceBar[] {
+function toBars(candles: Array<{ time?: string; date?: string; close?: number }>): PriceBar[] {
   return candles
-    .filter((c) => c.date && typeof c.close === 'number' && Number.isFinite(c.close) && c.close > 0)
-    .map((c) => ({ date: String(c.date).slice(0, 10), close: c.close as number }));
+    .filter(
+      (c) =>
+        (c.time || c.date) &&
+        typeof c.close === 'number' &&
+        Number.isFinite(c.close) &&
+        c.close > 0
+    )
+    .map((c) => ({ date: String(c.time ?? c.date).slice(0, 10), close: c.close as number }));
 }
 
 export default withHandler(async (req, _res) => {
@@ -69,20 +80,88 @@ export default withHandler(async (req, _res) => {
   const stockRows = rows.filter((r) => String(r.type ?? '') !== 'mutual_fund');
   const mfRows = rows.filter((r) => String(r.type ?? '') === 'mutual_fund');
 
-  const directStocks = stockRows.map((r) => ({
-    symbol: yahooSymbol(String(r.symbol ?? ''), asString(r.exchange)),
-    value: asNumber(r.quantity) * asNumber(r.avg_price),
-  }));
+  const stockSymbols = stockRows
+    .map((r) => yahooSymbol(String(r.symbol ?? ''), asString(r.exchange)))
+    .filter(Boolean);
+  const mfCodes = [...new Set(mfRows.map((r) => String(r.scheme_code ?? r.symbol ?? '')).filter(Boolean))];
+
+  const [quotes, mfNavs, cachedDisclosuresRows] = await Promise.all([
+    stockSymbols.length > 0 ? getQuotes(stockSymbols, {}).catch(() => []) : Promise.resolve([]),
+    Promise.all(
+      mfCodes.map(async (code) => ({
+        code,
+        detail: await getMutualFund(code, {}).catch(() => null),
+      }))
+    ),
+    mfCodes.length > 0
+      ? (sql`
+          select scheme_code, scheme_name, ter_pct, as_of_month, top_holdings
+          from public.mf_top_holdings_cache
+          where scheme_code in (select jsonb_array_elements_text(${JSON.stringify(mfCodes)}::jsonb))
+        ` as Promise<DbRow[]>).catch(() => [] as DbRow[])
+      : Promise.resolve([] as DbRow[]),
+  ]);
+
+  const quotePriceMap = new Map(
+    quotes
+      .filter((q) => typeof q.price === 'number' && Number.isFinite(q.price) && q.price > 0)
+      .map((q) => [q.symbol.toUpperCase(), q.price as number])
+  );
+  const mfNavMap = new Map(
+    mfNavs
+      .filter((m) => typeof m.detail?.nav === 'number' && Number.isFinite(m.detail.nav) && m.detail.nav > 0)
+      .map((m) => [m.code, m.detail?.nav as number])
+  );
+
+  const disclosureMap = new Map<string, DisclosureEntry>(Object.entries(CURATED_MF_DISCLOSURES));
+  for (const row of cachedDisclosuresRows) {
+    const code = asString(row.scheme_code);
+    const schemeName = asString(row.scheme_name);
+    const asOfMonth = asString(row.as_of_month);
+    if (!code || !schemeName || !asOfMonth) continue;
+    const rawHoldings = parseJsonArray(row.top_holdings);
+    const topHoldings = rawHoldings
+      .map((item) => {
+        if (!item || typeof item !== 'object') return null;
+        const rec = item as Record<string, unknown>;
+        const sym = asString(rec.symbol);
+        const w = asNumber(rec.weightPct ?? rec.weight_pct, NaN);
+        if (!sym || !Number.isFinite(w) || w < 0) return null;
+        return { symbol: sym, weightPct: w };
+      })
+      .filter((x): x is { symbol: string; weightPct: number } => x !== null);
+    disclosureMap.set(code, {
+      schemeName,
+      terPct: asNumber(row.ter_pct, 0.2),
+      asOfMonth,
+      topHoldings,
+    });
+  }
+
+  let usedCostBasisFallback = false;
+  const directStocks = stockRows.map((r) => {
+    const sym = yahooSymbol(String(r.symbol ?? ''), asString(r.exchange));
+    const qty = asNumber(r.quantity);
+    const live = quotePriceMap.get(sym.toUpperCase());
+    if (live === undefined) usedCostBasisFallback = true;
+    return {
+      symbol: sym,
+      value: qty * (live ?? asNumber(r.avg_price)),
+    };
+  });
 
   const mfDisclosures = mfRows
     .map((r) => {
       const code = String(r.scheme_code ?? r.symbol ?? '');
-      const known = CURATED_MF_DISCLOSURES[code];
+      const known = disclosureMap.get(code);
       if (!known) return null;
+      const qty = asNumber(r.quantity);
+      const nav = mfNavMap.get(code);
+      if (nav === undefined) usedCostBasisFallback = true;
       return {
         schemeCode: code,
         schemeName: known.schemeName,
-        value: asNumber(r.quantity) * asNumber(r.avg_price),
+        value: qty * (nav ?? asNumber(r.avg_price)),
         terPct: known.terPct,
         benchmarkTerPct: 0.2,
         asOfMonth: known.asOfMonth,
@@ -117,6 +196,7 @@ export default withHandler(async (req, _res) => {
   return {
     quant,
     overlap,
-    disclosureNote: 'MF overlap uses curated top-10 disclosures explicitly stamped with asOfMonth. Values are indicative.',
+    valuationBasis: usedCostBasisFallback ? 'mixed_or_cost_basis' : 'live_or_cached',
+    disclosureNote: 'MF overlap uses curated/cached top-10 disclosures explicitly stamped with asOfMonth. Values are indicative.',
   };
 });
