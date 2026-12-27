@@ -1,4 +1,4 @@
-import React, { Suspense, lazy, useEffect } from 'react';
+import React, { Suspense, lazy, useEffect, useState } from 'react';
 import {
   BrowserRouter as Router,
   Routes,
@@ -19,6 +19,7 @@ import { initNativeBridge, syncNativeChrome } from './lib/native';
 import OfflineBanner from './components/ui/OfflineBanner';
 import PwaUpdatePrompt from './components/ui/PwaUpdatePrompt';
 import ErrorBoundary from './components/ui/ErrorBoundary';
+import BiometricLockGate from './components/ui/BiometricLockGate';
 
 const Layout = lazy(() => import('./components/Layout'));
 const Dashboard = lazy(() => import('./components/Dashboard'));
@@ -156,6 +157,24 @@ const NativeBridge = () => {
   return null;
 };
 
+const ProtectedBiometricShell = () => {
+  const [lockEnabled, setLockEnabled] = useState(
+    () => typeof window !== 'undefined' && window.localStorage.getItem('rw:biometric-lock') === '1'
+  );
+  useEffect(() => {
+    const sync = () => {
+      setLockEnabled(window.localStorage.getItem('rw:biometric-lock') === '1');
+    };
+    window.addEventListener('rw:biometric-lock-changed', sync);
+    window.addEventListener('storage', sync);
+    return () => {
+      window.removeEventListener('rw:biometric-lock-changed', sync);
+      window.removeEventListener('storage', sync);
+    };
+  }, []);
+  return <BiometricLockGate enabled={lockEnabled}>{withSuspense(<Layout />)}</BiometricLockGate>;
+};
+
 const AppRoutes = () => {
   return (
     <Routes>
@@ -211,7 +230,7 @@ const AppRoutes = () => {
 
       {/* Protected app shell */}
       <Route element={<ProtectedRoute />}>
-        <Route element={withSuspense(<Layout />)}>
+        <Route element={<ProtectedBiometricShell />}>
           <Route path="/" element={<Dashboard />} />
           <Route path="/expenses" element={<ExpenseBook />} />
           <Route path="/invest" element={<SimulationSandbox />} />

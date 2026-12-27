@@ -305,7 +305,15 @@ export const aiCategorizeInputSchema = z.object({
     .max(200),
 });
 export const aiParseDocumentInputSchema = z.object({
-  kind: z.enum(['bank_statement', 'itr', 'invoice', 'receipt']),
+  kind: z.enum([
+    'bank_statement',
+    'itr',
+    'invoice',
+    'receipt',
+    'upi_receipt',
+    'form16_part_b',
+    'contract_note',
+  ]),
   fileName: z.string().max(200).optional(),
   text: z.string().max(200000).optional(),
   imageUrl: z.string().max(2000).optional(),

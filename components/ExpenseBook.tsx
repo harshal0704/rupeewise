@@ -1,6 +1,7 @@
 import React, { Suspense, lazy, useCallback, useEffect, useMemo, useState } from 'react';
 const MandateRadarPanel = lazy(() => import('./expense/MandateRadarPanel'));
 const SplitsSettlementTab = lazy(() => import('./expense/SplitsSettlementTab'));
+const QuickCaptureBar = lazy(() => import('./expense/QuickCaptureBar'));
 import { useSearchParams } from 'react-router-dom';
 import {
   BadgeIndianRupee,
@@ -41,10 +42,10 @@ import { buildExpenseOverview } from '../lib/expenseOverview';
 import {
   BANK_CSV_PRESETS,
   computeTransactionHash,
-  parseBankCsv,
   parseQuickExpense,
   type ParsedImportRow,
 } from '../lib/expenseParser';
+import { parseBankCsvAsync } from '../services/workerBridge';
 import { PageHeader } from './ui/PageHeader';
 import { AmountText } from './ui/AmountText';
 import { Sheet } from './ui/Sheet';
@@ -433,7 +434,8 @@ const ExpenseBook: React.FC = () => {
     if (!file) return;
     const text = await file.text();
     setCsvText(text);
-    setCsvPreview(parseBankCsv(text, csvPreset));
+    const parsed = await parseBankCsvAsync(text, csvPreset);
+    setCsvPreview(parsed);
   };
 
   const importCsvRows = async () => {
@@ -1242,8 +1244,11 @@ const ExpenseBook: React.FC = () => {
                   <select
                     value={csvPreset}
                     onChange={(e) => {
-                      setCsvPreset(e.target.value);
-                      if (csvText) setCsvPreview(parseBankCsv(csvText, e.target.value));
+                      const nextPreset = e.target.value;
+                      setCsvPreset(nextPreset);
+                      if (csvText) {
+                        void parseBankCsvAsync(csvText, nextPreset).then(setCsvPreview);
+                      }
                     }}
                     className="rounded-xl border border-surface-3 bg-surface-2 px-3 py-2.5 text-sm outline-none"
                   >
@@ -1265,8 +1270,9 @@ const ExpenseBook: React.FC = () => {
                 <textarea
                   value={csvText}
                   onChange={(e) => {
-                    setCsvText(e.target.value);
-                    setCsvPreview(parseBankCsv(e.target.value, csvPreset));
+                    const nextText = e.target.value;
+                    setCsvText(nextText);
+                    void parseBankCsvAsync(nextText, csvPreset).then(setCsvPreview);
                   }}
                   placeholder="Or paste CSV statement text here…"
                   rows={4}
@@ -1542,6 +1548,27 @@ const ExpenseBook: React.FC = () => {
           </div>
         }
       >
+        <Suspense fallback={null}>
+          <div className="mb-3">
+            <QuickCaptureBar
+              onParsed={(parsed) => {
+                setQuickOpen(false);
+                setForm({
+                  merchant: parsed.merchant,
+                  amount: String(parsed.amount),
+                  date: parsed.date || todayIST(),
+                  type: parsed.type,
+                  category: parsed.category,
+                  paymentMethod: parsed.paymentMethod,
+                  notes: '',
+                });
+                setFormError('');
+                setSplitEnabled(false);
+                setFormOpen(true);
+              }}
+            />
+          </div>
+        </Suspense>
         <textarea
           value={quickText}
           onChange={(e) => setQuickText(e.target.value)}

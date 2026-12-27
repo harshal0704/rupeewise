@@ -61,7 +61,30 @@ const bankSchema = z.object({
     merchant: z.string().trim().min(1).max(300),
     amount: z.number().finite().positive(),
     type: z.enum(['debit', 'credit']).optional().default('debit'),
+    confidence: z.number().finite().min(0).max(1).optional(),
   })).min(1),
+});
+
+const upiReceiptSchema = z.object({
+  merchant: z.string().trim().min(1).max(200),
+  amount: z.number().finite().positive(),
+  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  utr: z.string().trim().max(40).optional(),
+  status: z.enum(['SUCCESS', 'PENDING', 'FAILED']).default('SUCCESS'),
+  confidence: z.number().finite().min(0).max(1).optional().default(0.8),
+});
+
+const contractNoteSchema = z.object({
+  broker: z.string().trim().min(1).max(100),
+  tradeDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  netObligation: z.number().finite(),
+  totalCharges: z.number().finite().nonnegative().default(0),
+  trades: z.array(z.object({
+    symbol: z.string().trim().min(1).max(40),
+    side: z.enum(['buy', 'sell']),
+    quantity: z.number().finite().positive(),
+    price: z.number().finite().positive(),
+  })).min(1).max(500),
 });
 
 export default withHandler(async (req, res) => {
@@ -97,10 +120,14 @@ export default withHandler(async (req, res) => {
 
   const fencedText = fenceUntrustedData('document_text', body.text ?? '', 40_000);
   let prompt: string;
-  if (body.kind === 'itr') {
+  if (body.kind === 'itr' || body.kind === 'form16_part_b') {
     prompt = `You are analyzing an Indian ITR/Form 16 document. As a Chartered Accountant, extract strict JSON with assessmentYear, financialYear, regime, formType, pan, grossIncome, totalIncome, totalDeductions, taxableIncome, taxPaid, refundAmount, incomeSources, deductions, and summary.\nSource text:\n${fencedText}`;
   } else if (body.kind === 'invoice') {
     prompt = `You are an Indian Chartered Accountant analyzing an invoice or receipt. Extract strict JSON with vendorName, invoiceNumber, invoiceDate, dueDate, subtotal, taxAmount, totalAmount, currency, gstNumber, lineItems, category, expenseType, journalEntry, and summary.\nSource text:\n${fencedText}`;
+  } else if (body.kind === 'upi_receipt') {
+    prompt = `Extract this Indian UPI payment receipt into strict JSON {"merchant":"...","amount":123,"date":"YYYY-MM-DD","utr":"...","status":"SUCCESS","confidence":0.9}.\nSource text:\n${fencedText}`;
+  } else if (body.kind === 'contract_note') {
+    prompt = `Extract this Indian broker contract note into strict JSON {"broker":"...","tradeDate":"YYYY-MM-DD","netObligation":1234,"totalCharges":25,"trades":[{"symbol":"RELIANCE","side":"buy","quantity":10,"price":2500}]}.\nSource text:\n${fencedText}`;
   } else {
     prompt = `Parse this bank statement text into strict JSON {"transactions":[{"date":"YYYY-MM-DD","merchant":"...","amount":123,"type":"debit"}]}. Set type to "credit" for deposits/salary/refunds and "debit" for spends/withdrawals. Ignore balance-only alerts and OTPs.\nSource text:\n${fencedText}`;
   }
@@ -112,15 +139,23 @@ export default withHandler(async (req, res) => {
     image,
   });
 
-  if (body.kind === 'itr') {
+  if (body.kind === 'itr' || body.kind === 'form16_part_b') {
     const parsed = parseAiJson(generated.text, itrSchema);
     const { summary, ...canonical } = parsed;
+    const arithmeticChecks = [
+      {
+        label: 'Gross income minus deductions vs taxable income',
+        expected: Math.max(0, parsed.grossIncome - parsed.totalDeductions),
+        actual: parsed.taxableIncome,
+      },
+    ];
     return {
-      kind: 'itr',
+      kind: body.kind,
       aiGenerated: true,
       provider: generated.provider,
       model: generated.model,
       usage: generated.usage,
+      arithmeticChecks,
       data: {
         assessmentYear: parsed.assessmentYear,
         financialYear: parsed.financialYear,
@@ -132,12 +167,56 @@ export default withHandler(async (req, res) => {
 
   if (body.kind === 'invoice') {
     const parsed = parseAiJson(generated.text, invoiceSchema);
+    const arithmeticChecks = [
+      {
+        label: 'Subtotal + tax vs total amount',
+        expected: parsed.subtotal + parsed.taxAmount,
+        actual: parsed.totalAmount,
+      },
+    ];
     return {
       kind: 'invoice',
       aiGenerated: true,
       provider: generated.provider,
       model: generated.model,
       usage: generated.usage,
+      arithmeticChecks,
+      data: parsed,
+    };
+  }
+
+  if (body.kind === 'upi_receipt') {
+    const parsed = parseAiJson(generated.text, upiReceiptSchema);
+    return {
+      kind: 'upi_receipt',
+      aiGenerated: true,
+      provider: generated.provider,
+      model: generated.model,
+      usage: generated.usage,
+      arithmeticChecks: [],
+      data: parsed,
+    };
+  }
+
+  if (body.kind === 'contract_note') {
+    const parsed = parseAiJson(generated.text, contractNoteSchema);
+    const grossSum = parsed.trades.reduce(
+      (sum, t) => sum + (t.side === 'buy' ? -1 : 1) * t.quantity * t.price,
+      0
+    );
+    return {
+      kind: 'contract_note',
+      aiGenerated: true,
+      provider: generated.provider,
+      model: generated.model,
+      usage: generated.usage,
+      arithmeticChecks: [
+        {
+          label: 'Net trade value minus charges vs net obligation',
+          expected: grossSum - parsed.totalCharges,
+          actual: parsed.netObligation,
+        },
+      ],
       data: parsed,
     };
   }
@@ -149,6 +228,7 @@ export default withHandler(async (req, res) => {
     provider: generated.provider,
     model: generated.model,
     usage: generated.usage,
+    arithmeticChecks: [],
     data: parsed,
   };
 });

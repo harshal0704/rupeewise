@@ -537,6 +537,27 @@ const Settings: React.FC = () => {
             onChange={setPrivacyMode}
           />
           <ToggleRow
+            label="App-switcher shield & biometric lock"
+            description="Masks the screen when backgrounded and prompts FaceID/Biometrics on mobile resume."
+            checked={
+              typeof window !== 'undefined' &&
+              window.localStorage.getItem('rw:biometric-lock') === '1'
+            }
+            onChange={(value) => {
+              if (typeof window !== 'undefined') {
+                if (value) window.localStorage.setItem('rw:biometric-lock', '1');
+                else window.localStorage.removeItem('rw:biometric-lock');
+                window.dispatchEvent(new Event('rw:biometric-lock-changed'));
+                toast(
+                  value
+                    ? 'App-switcher shield & biometric lock enabled.'
+                    : 'App-switcher shield disabled.',
+                  'info'
+                );
+              }
+            }}
+          />
+          <ToggleRow
             label="Animations"
             description="Subtle motion and transitions across the app."
             checked={preferences.animationsEnabled !== false}

@@ -1,4 +1,5 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { Suspense, lazy, useCallback, useEffect, useMemo, useState } from 'react';
+const MoneyPulseWrapped = lazy(() => import('./wrapped/MoneyPulseWrapped'));
 import { Link } from 'react-router-dom';
 import {
   ArrowDown,
@@ -1230,6 +1231,28 @@ const Dashboard: React.FC = () => {
           </Link>
         </section>
       )}
+
+      <Suspense fallback={null}>
+        <MoneyPulseWrapped
+          metrics={{
+            savingsRatePct: Math.max(0, savingsRate),
+            savingsStreakMonths: savingsRate > 0 ? 1 : 0,
+            healthScoreTotal: healthTotal,
+            paperWinRatePct: null,
+            paperExpectancy: null,
+            directVsRegularFeeSavedPct: 0.9,
+            taxRegimeSavedPct:
+              taxResult && Math.max(taxResult.oldRegime.totalTax, taxResult.newRegime.totalTax) > 0
+                ? Math.round(
+                    (taxResult.savings /
+                      Math.max(taxResult.oldRegime.totalTax, taxResult.newRegime.totalTax)) *
+                      1000
+                  ) / 10
+                : 0,
+          }}
+          netWorthOptional={netWorth}
+        />
+      </Suspense>
     </div>
   );
 };

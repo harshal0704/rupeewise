@@ -131,7 +131,7 @@ vercel.json           SPA rewrites, security headers, cron schedules
 | Backend | Vercel Serverless Functions, `@neondatabase/serverless`, `zod`, `fast-xml-parser`, `@vercel/blob` |
 | Database | Neon Postgres with RLS (`auth.uid()`), ordered SQL migrations |
 | PWA / Native | `vite-plugin-pwa@2` (Workbox), Capacitor 9.2 (`core`, `cli`, `android`, `ios`, `app`, `browser`, `status-bar`, `splash-screen`, `haptics`, `preferences`) |
-| Testing | Vitest 5 (352 passing tests across 41 suites + 1 opt-in live-DB RLS suite covering tax, wealth tools, options Greeks, portfolio quant, FIFO tax lots, cashflow forecast, anomaly engine, math, parsers, mappers, guards, API security, AI guardrails, idempotency, rate limits, private blob read, bootstrap CTE, paper trades, offline outbox, client retries/timeouts, cron integrity, native bridge, and Phase 3 features) |
+| Testing | Vitest 5 (356 passing tests across 43 suites + 1 opt-in live-DB RLS suite covering tax, wealth tools, options Greeks, portfolio quant, FIFO tax lots, cashflow forecast, anomaly engine, math, parsers, mappers, guards, API security, AI guardrails, batched market cache, parse-document v2, idempotency, rate limits, private blob read, bootstrap CTE, paper trades, offline outbox, client retries/timeouts, cron integrity, native bridge, and Phase 3 features) |
 
 ---
 

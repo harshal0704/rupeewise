@@ -4,7 +4,8 @@ import { Play, Save, Trash2, TrendingUp } from 'lucide-react';
 import { api } from '../services/api';
 import type { QuoteSummary, RouteLocationState, SavedStrategyRecord } from '../lib/uiTypes';
 import { useDialog } from '../context/DialogContext';
-import { computeBacktestMetrics, runMonteCarlo } from '../lib/simulationMath';
+import { computeBacktestMetrics } from '../lib/simulationMath';
+import { runMonteCarloAsync } from '../services/workerBridge';
 import { AmountText } from './ui/AmountText';
 import { EmptyState } from './ui/EmptyState';
 import { PageHeader } from './ui/PageHeader';
@@ -94,7 +95,9 @@ const SimulationSandbox: React.FC = () => {
     }
   };
 
-  const runSimulation = () => {
+  const [running, setRunning] = useState(false);
+
+  const runSimulation = async () => {
     const start = Math.max(0, Number(startValue) || 0);
     const sip = Math.max(0, Number(monthlySip) || 0);
     const yrs = Math.max(1, Math.min(40, Math.round(Number(years) || 1)));
@@ -109,14 +112,20 @@ const SimulationSandbox: React.FC = () => {
       return;
     }
 
-    const mc = runMonteCarlo({
-      startValue: start > 0 ? start : sip * 12,
-      driftAnnual: drift,
-      volAnnual: vol,
-      years: yrs,
-      paths: pathCount,
-      seed: seedValue,
-    });
+    setRunning(true);
+    let mc;
+    try {
+      mc = await runMonteCarloAsync({
+        startValue: start > 0 ? start : sip * 12,
+        driftAnnual: drift,
+        volAnnual: vol,
+        years: yrs,
+        paths: pathCount,
+        seed: seedValue,
+      });
+    } finally {
+      setRunning(false);
+    }
 
     const months = yrs * 12;
     const monthlyRate = Math.pow(1 + drift, 1 / 12) - 1;
@@ -371,10 +380,11 @@ const SimulationSandbox: React.FC = () => {
             <div className="flex items-end">
               <button
                 type="button"
-                onClick={runSimulation}
-                className="w-full rounded-xl bg-primary px-4 py-2.5 text-sm font-bold text-primary-foreground flex items-center justify-center gap-2"
+                disabled={running}
+                onClick={() => void runSimulation()}
+                className="w-full rounded-xl bg-primary px-4 py-2.5 text-sm font-bold text-primary-foreground flex items-center justify-center gap-2 disabled:opacity-60"
               >
-                <Play size={15} /> Run simulation
+                <Play size={15} /> {running ? 'Simulating…' : 'Run simulation'}
               </button>
             </div>
           </div>

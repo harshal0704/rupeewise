@@ -1,5 +1,5 @@
 import { XMLParser } from 'fast-xml-parser';
-import { getCached, setCached } from './cache';
+import { getCached, getCachedMany, setCached, setCachedMany } from './cache';
 import { getISTParts, getNseMarketStatus, isMarketOpenIST, safeUrl } from '../../lib/format';
 
 export type QuoteStatus = 'live' | 'delayed' | 'last_close' | 'unavailable';
@@ -35,6 +35,10 @@ export interface CacheAdapter {
     ttlSeconds: number,
     source?: string | null
   ): Promise<boolean>;
+  getMany?<T>(keys: string[]): Promise<Map<string, CacheLookup<T>>>;
+  setMany?(
+    entries: Array<{ key: string; payload: unknown; ttlSeconds: number; source?: string | null }>
+  ): Promise<boolean>;
 }
 
 export type FetchLike = (input: string, init?: RequestInit) => Promise<Response>;
@@ -60,6 +64,23 @@ const defaultCache: CacheAdapter = {
   },
   async set(key, payload, ttlSeconds, source = null) {
     return setCached(key, payload, ttlSeconds, source);
+  },
+  async getMany<T>(keys: string[]) {
+    const entries = await getCachedMany<T>(keys, { allowStale: true });
+    const out = new Map<string, CacheLookup<T>>();
+    for (const [k, entry] of entries) {
+      out.set(k, {
+        payload: entry.payload,
+        source: entry.source,
+        fetchedAt: entry.fetchedAt,
+        expiresAt: entry.expiresAt,
+        isStale: entry.isStale,
+      });
+    }
+    return out;
+  },
+  async setMany(entries) {
+    return setCachedMany(entries);
   },
 };
 
@@ -424,7 +445,113 @@ export async function getQuotes(
   symbols: string[],
   options: ProviderOptions = {}
 ): Promise<MarketQuote[]> {
-  return Promise.all(symbols.map((symbol) => getQuote(symbol, options)));
+  if (symbols.length === 0) return [];
+  const cache = options.cache ?? defaultCache;
+  // When a custom cache adapter omits getMany/setMany, delegate directly to getQuote.
+  if (symbols.length === 1 || typeof cache.getMany !== 'function') {
+    return Promise.all(symbols.map((symbol) => getQuote(symbol, options)));
+  }
+
+  const now = options.now ?? new Date();
+  const ttl = quoteTtlSeconds(now);
+  const normalizedList = symbols.map((s) => normalizeSymbol(s));
+  const uniqueSymbols = [...new Set(normalizedList.filter((s): s is string => s !== null))];
+  const keys = uniqueSymbols.map((s) => `quote:v1:${s}`);
+
+  let cachedMap = new Map<string, CacheLookup<MarketQuote>>();
+  try {
+    cachedMap = await cache.getMany<MarketQuote>(keys);
+  } catch {
+    cachedMap = new Map();
+  }
+
+  const resolved = new Map<string, MarketQuote>();
+  const misses: string[] = [];
+  for (const sym of uniqueSymbols) {
+    const entry = cachedMap.get(`quote:v1:${sym}`);
+    if (entry && !entry.isStale) {
+      resolved.set(sym, {
+        ...entry.payload,
+        isStale: false,
+        status: resolveQuoteStatus(entry.payload.asOf, now, false),
+      });
+    } else {
+      misses.push(sym);
+    }
+  }
+
+  if (misses.length > 0) {
+    const fetchImpl = options.fetchImpl ?? defaultFetch;
+    const canCoalesce = !options.fetchImpl && !options.cache;
+    const fetchedEntries: Array<{ key: string; payload: MarketQuote; ttlSeconds: number; source: string }> = [];
+
+    await Promise.all(
+      misses.map(async (sym) => {
+        const key = `quote:v1:${sym}`;
+        const runMiss = async (): Promise<MarketQuote | null> => {
+          try {
+            const result = await fetchYahooChartResult(sym, 'range=1d&interval=1d', fetchImpl, options.timeoutMs);
+            if (!result) return null;
+            return parseChartQuote(sym, result, now);
+          } catch {
+            return null;
+          }
+        };
+
+        let fresh: MarketQuote | null = null;
+        if (canCoalesce) {
+          let inflight = inflightResolves.get(key) as Promise<MarketQuote | null> | undefined;
+          if (!inflight) {
+            inflight = runMiss().finally(() => {
+              inflightResolves.delete(key);
+            });
+            inflightResolves.set(key, inflight);
+          }
+          fresh = await inflight;
+        } else {
+          fresh = await runMiss();
+        }
+
+        if (fresh) {
+          fetchedEntries.push({ key, payload: fresh, ttlSeconds: ttl, source: 'yahoo' });
+          resolved.set(sym, {
+            ...fresh,
+            isStale: false,
+            status: resolveQuoteStatus(fresh.asOf, now, false),
+          });
+        } else {
+          const staleEntry = cachedMap.get(key);
+          if (staleEntry) {
+            resolved.set(sym, {
+              ...staleEntry.payload,
+              isStale: true,
+              status: resolveQuoteStatus(staleEntry.payload.asOf, now, true),
+            });
+          } else {
+            resolved.set(sym, unavailableQuote(sym));
+          }
+        }
+      })
+    );
+
+    if (fetchedEntries.length > 0) {
+      try {
+        if (typeof cache.setMany === 'function') {
+          await cache.setMany(fetchedEntries);
+        } else {
+          await Promise.all(fetchedEntries.map((e) => cache.set(e.key, e.payload, e.ttlSeconds, e.source)));
+        }
+      } catch {
+        // Cache write failures are non-fatal.
+      }
+    }
+  }
+
+  return symbols.map((raw, i) => {
+    const norm = normalizedList[i];
+    if (!norm) return unavailableQuote(typeof raw === 'string' ? raw.slice(0, 30) : '');
+    return resolved.get(norm) ?? unavailableQuote(norm);
+  });
 }
 
 function latestAsOf(quotes: MarketQuote[]): string | null {
